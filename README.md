@@ -45,8 +45,8 @@ The times in the rest of this document are the defaults.
 | `parking.displayAppears` | 10 s | 1 to 120 s | For the parking display to appear, and for each change of its place |
 | `parking.displayDisappears` | 15 s | 1 to 120 s | For the parking display to disappear. The first time can be slow |
 | `parking.displaysSettle` | 1 s | 0.5 to 10 s | How long displays must be unchanged after the parking display was changed |
-| `parking.displaysGoBack` | 5 s | 1 to 120 s | For macOS to return the physical displays by itself |
-| `parking.windowArrives` | 1 s | 0.25 to 10 s | For a window to arrive after a move. After that, macOS refused it |
+| `parking.displaysGoBack` | 5 s | 1 to 120 s | For macOS to return the physical displays by itself, or to list the displays again |
+| `parking.windowArrives` | 1 s | 0.25 to 10 s | For a window to arrive after a move. After that, it was refused or comes too late |
 | `parking.windowsReturn` | 10 s | 2 to 120 s | For all windows to return, if an application does not answer |
 | `parking.fightTime` | 10 s | 1 to 300 s | The longest fight in fights-back |
 | `parking.fightMoves` | 10 | 1 to 100 | The most moves in fights-back |
@@ -176,28 +176,31 @@ All but `plan`, `restore` and `settings` accept `--put-back`, which is explained
 Save your work and quit OmniWM first. Do not touch the displays or the windows during a test, and pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version. The screens may blink.
 
 - **Physical displays:** every display except the parking display, including an iPad.
+- **Two displays that macOS cannot tell apart:** if both have the same macOS identifier, `parktest` knows them only by their place. If one of them moves, it counts as disconnected, and as another display that was connected. `parktest` then never puts it back, and a window from it goes to the main display.
 - **Names:** use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
 - **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
-- **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. Ctrl-Z is ignored.
+- **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. If a window does not go back, `parktest` keeps trying for up to 10 seconds before it removes the display. Ctrl-Z is ignored.
+- **If macOS lists no displays:** no window is hidden and nothing is measured meanwhile. After five seconds, the test stops.
+- **Output that nobody reads**, such as a full pipe, does not keep the windows from returning. Only the result at the end waits for a reader, and Ctrl-C then ends the program.
 - **`kill -9` or a crash:** nothing can return the windows at that moment. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `parktest restore`, then `gather-windows` if a window is still out of reach, then `parktest plan`.
 - **Refusals:** nothing starts if OmniWM or another `parktest` is running, the windows of an earlier `apps` have not been restored, the positions cannot be saved, the settings file has a mistake, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
 
 ### Sleep
 
-When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, not even after Ctrl-C, which it carries out afterwards. The Mac can also run for some minutes with its screens off. That does not count as waking. Then it prints where each hidden window is.
+When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, including the parking display. That holds even after Ctrl-C, which it carries out afterwards. The Mac can also run for some minutes with its screens off. That does not count as waking. Then it prints where each hidden window is.
 
 - **Everything is as before:** the test goes on. Displays that were only missing for a moment are listed in the results, but do not change the exit status.
 - **macOS removed the parking display:** the output says so, and where each window went. The windows return and the test ends. The display is not created again.
-- **A physical display is not as it was:** the windows return and the test ends. The window of a display that is still missing goes to the main display, and its original place is then not saved any more.
+- **A physical display is not as it was:** the windows return and the test ends. A window goes to the main display if its own display is still missing, or if a part of its place was on a missing display. Its original place is then not saved any more.
 - **The displays are not steady after two minutes:** the output says so. The windows return to the displays that are there, and the test ends.
 
 `fights-back` and `reopens` measure times that sleep makes worthless, so they stop. So does any test if the Mac sleeps while the parking display is being added.
 
 ### After a Crash
 
-Before a test creates its display, it saves the place of every window in `~/Library/Application Support/omnipark/parktest-positions.json`. If that fails, nothing moves. The file is deleted when every window is back or closed. A window that is minimized, on another Space or does not go back stays in it. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is simply deleted.
+Before a test creates its display, it saves the place of every window in `~/Library/Application Support/omnipark/parktest-positions.json`. If that fails, nothing moves. The file is deleted when every window is back or closed. A window that is minimized, on another Space or does not go back stays in it. So does a window that macOS moved because of the parking display before it was hidden. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is simply deleted.
 
-`parktest restore` first waits until the displays have been unchanged for five seconds, or for 15 if they are not as they were saved. If that takes more than two minutes, it moves nothing and keeps the file. It then says where it found each window, and returns it to its place and size. A window follows its display if that is somewhere else now, and goes to the main display if its own is not connected. The output names each display that is not where it was before the test, but `restore` never moves or creates a display.
+`parktest restore` first waits until the displays have been unchanged for five seconds, or for 15 if they are not as they were saved. If that takes more than two minutes, it moves nothing and keeps the file. If the Mac sleeps meanwhile, the two minutes start again. It then says where it found each window, and returns it to its place and size. A window follows its display if that is somewhere else now, and goes to the main display if its own is not connected, or if a part of its place was on a display that is not there any more. The output names each display that is not where it was before the test, but `restore` never moves or creates a display.
 
 - **Only the same window is moved:** its process must have the same number and the same start time, and must still list the window.
 - **The window no longer exists:** it is removed from the file. The output names the application.
@@ -219,7 +222,9 @@ The file holds the name, position and size of each physical display with the ide
 
 `parktest` never saves a display setting, and never changes a resolution or refresh rate. Without `--put-back`, it never sets the position of a physical display. If one moves because of the parking display, the test stops before it hides a window and reports the move.
 
-If every display went back by itself, you can run the test again with `--put-back`. It returns a display to exactly where it was if it moves while `parktest` adds, places or removes its own display. If that fails, the test stops and the parking display is removed. A change at any other time may be yours, and so may a new resolution, or a display that is connected or disconnected. The test then stops, and from that moment `parktest` sets no position of a physical display, even with `--put-back`. macOS does not say who moved a display, so do not rearrange displays during a test.
+Once every display is where it was, you can run the test again with `--put-back`. It returns a display to exactly where it was if it moves while `parktest` adds, places or removes its own display. If that fails, the test stops, the parking display is removed and no display is put back any more. A change at any other time may be yours, and so may a new resolution, or a display that is connected or disconnected. The test then stops, and from that moment `parktest` sets no position of a physical display, even with `--put-back`.
+
+macOS does not say who moved a display. `parktest` therefore puts nothing back if a mouse button or a key was used since it began to add or remove its display, because you may have moved the display yourself. Do not touch the mouse or the keyboard in that time if you want the put-back. It asks macOS only when the last click or key press was, never which key. **A limit remains:** a change without a click or a key press looks the same as one by macOS, for example a change by another program, or one that you made just before that moment and that macOS carries out late. `--put-back` can undo such a change, so do not rearrange displays during a test.
 
 If the output says that a display is not where it was, correct it in System Settings > Displays before you run anything else. The output gives the original position.
 
@@ -229,10 +234,10 @@ The comparison at the end is not final if the parking display is still there, if
 
 `fights-back` and `reopens` use Omnipark Test Fighter and Omnipark Test Reopener, which are described below. Each trial opens one test window in the middle of the main display. None of your windows is moved, and none of your applications is quit or opened. The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
 
-- **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first. The output gives the time of each move and return, how often each side moved the window, as measured by `parktest` and as counted by Test Fighter, and where the window ended. A move is **refused** if the window stayed where it was for one second and Test Fighter counted nothing. It is **undone** if Test Fighter counted a return. Times are measured by looking about 50 times a second.
+- **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first. The output gives the time of each move and return, how often each side moved the window, as measured by `parktest` and as counted by Test Fighter, and where the window ended. A move **did not arrive in time** if the window stayed where it was for one second and Test Fighter counted nothing. macOS or the application refused it, or carried it out later. No measurement can tell these apart, so the output says that the next move can be the late one. A move is **undone** if Test Fighter counted a return. Times are measured by looking about 50 times a second.
 - **`reopens`** hides the window, quits the application normally, so that it saves its position, and starts it again while the parking display is still there. The output says which display the window opened on, and whether a physical display showed any of it, from the moment when macOS first listed it until one second after the application reported it. If the window moved in that time, the output gives its first and its last place. Looks are about 0.02 seconds apart, so a shorter flash can be missed. If macOS listed the window too late, the output says what was not measured.
 
-At the end, or after Ctrl-C or an error, the test application is closed first, and then the parking display is removed. `reopens` deletes the position that Test Reopener saved, before it starts and after it ends. If `parktest` itself is killed, the test application closes itself within two seconds. The saved position then stays until the next `reopens`, or until you delete it as shown under Test Applications.
+At the end, or after Ctrl-C or an error, the test application is closed first, and then the parking display is removed. `reopens` deletes the position that Test Reopener saved, and no other setting of it, before it starts and after it ends. If `parktest` itself is killed, the test application closes itself within two seconds. The saved position then stays until the next `reopens`, or until you delete it as shown under Test Applications.
 
 These answers are measurements. A window that wins the fight, or opens in view, does not change the exit status.
 
@@ -248,7 +253,7 @@ The output also gives the name under which macOS listed the parking display. If 
 | `1` | A window or display did not do what it should, even if it was put back, or a test application could not be cleaned up |
 | `2` | Nothing was started, or the test ended early and nothing else went wrong |
 
-`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. `SavedFolder` in `OmniparkMac` is the only code there that writes a file. The tests use a fake Mac with its own clocks, which stands in for the test applications, sleep and crashes too.
+`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. `SavedFolder` in `OmniparkMac` is the only code there that writes a file. While windows are hidden, `parktest` looks at the displays and windows about 20 times a second. On the desk setup, that used about 2% of one processor core, measured without a parking display. For a long `--hold`, a larger `parking.pauseBetweenLooks` reduces it. The tests use a fake Mac with its own clocks, which stands in for the test applications, sleep and crashes too.
 
 ## Check Command
 
@@ -333,7 +338,7 @@ A bad option is explained, opens no window and gives exit status `2`. A script c
 It is always safe to close, quit or force-quit a test application. Only Test Reopener saves anything: its window position. To forget it:
 
 ```sh
-defaults delete io.github.tgoeke.omnipark.test-reopener
+defaults delete io.github.tgoeke.omnipark.test-reopener "NSWindow Frame OmniparkTestReopener"
 ```
 
 ## Live Check

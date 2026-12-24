@@ -59,7 +59,8 @@ extension ParkingTest {
         }
         if kind == .reopener, !mac.forgetSavedPosition() {
             appTrial?.leftovers.append(
-                "The position that \(kind.name) saved could not be deleted. Run defaults delete \(kind.bundleID)")
+                "The position that \(kind.name) saved could not be deleted. Run defaults delete \(kind.bundleID) "
+                    + "\"\(TestAppKind.savedFrameKey)\"")
         }
     }
 
@@ -131,6 +132,7 @@ extension ParkingTest {
     func reopen(_ window: ChosenWindow, at place: ParkingPlace) throws(Stop) {
         mac.say("Hiding, quitting and reopening \(window.application). Press Ctrl-C to stop.")
         appTrial?.reopening = Reopening()
+        try checkOnce(at: place)
         try move(window, to: parkingCorner(at: place))
         _ = try wait(within: limits.arriving, watching: place) { noteHiding(window) }
         // macOS or the application can still change its place.

@@ -10,6 +10,8 @@ enum DisplayReader {
     private static let awakeStart = SuspendingClock.now
     /// By UUID, because an ID can belong to another display after sleep.
     private static let names = Mutex<[String: String]>([:])
+    /// Identifiers that two displays had at the same time.
+    private static let shared = Mutex<Set<String>>([])
     /// What macOS announced since the last look. A short change would be missed between two looks.
     private static let announced = Mutex<[DisplayReading]>([])
 
@@ -53,17 +55,12 @@ enum DisplayReader {
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else {
             return DisplayReading(time: now, displays: nil)
         }
-        var keys: [String: Int] = [:]
         let displays = ids.prefix(Int(count)).map { id in
             let uuid = uuid(id)
-            var key = uuid
-            // Two displays of the same model can look the same to macOS.
-            keys[key, default: 0] += 1
-            if let copies = keys[key], copies > 1 { key += " \(copies)" }
             let mode = CGDisplayCopyDisplayMode(id)
             let name = names.withLock { $0[uuid] }
             return ConnectedDisplay(
-                id: id, key: key, name: name ?? "Display \(id)",
+                id: id, key: uuid, name: name ?? "Display \(id)",
                 vendor: CGDisplayVendorNumber(id), product: CGDisplayModelNumber(id),
                 serial: CGDisplaySerialNumber(id), isMain: CGDisplayIsMain(id) != 0,
                 state: ConnectedDisplay.State(
@@ -73,7 +70,12 @@ enum DisplayReader {
                     isMirror: CGDisplayMirrorsDisplay(id) != kCGNullDirectDisplay),
                 hasName: name != nil, hasMode: mode != nil)
         }
-        return DisplayReading(time: now, displays: displays)
+        // Remembered, because one of them can leave and the other one must keep its key.
+        let known = shared.withLock { keys in
+            keys.formUnion(displays.sharedKeys)
+            return keys
+        }
+        return DisplayReading(time: now, displays: displays.tellingApart(known))
     }
 
     @MainActor

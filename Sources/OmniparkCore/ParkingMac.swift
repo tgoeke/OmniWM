@@ -51,6 +51,9 @@ public protocol ParkingMac: AnyObject {
     var isScreenAsleep: Bool { get }
     /// After Ctrl-C and similar requests.
     var stopWasRequested: Bool { get }
+    /// When somebody last clicked or pressed a key, in the time of `awake`. Nil if macOS does not say.
+    /// Only the moment is read, never which key it was.
+    var lastInput: Duration? { get }
     func wait(_ duration: Duration)
     func say(_ text: String)
 
@@ -72,6 +75,8 @@ public protocol ParkingMac: AnyObject {
     func listedWindows() -> [ListedWindow]?
     /// Where macOS shows the window. Nil if it has closed, and also while it is minimized.
     func frame(of window: Int) -> CGRect?
+    /// The number of the process that has the window now. Nil if macOS lists no such window.
+    func owner(of window: Int) -> Int32?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
 

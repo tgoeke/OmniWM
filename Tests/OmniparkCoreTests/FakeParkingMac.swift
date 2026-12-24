@@ -72,10 +72,12 @@ final class FakeParkingMac: ParkingMac {
 
     var now = Duration.zero
     var stopWasRequested = false
+    var lastInput: Duration?
     /// Applications that do not answer until a time.
     var frozenUntil: [Int32: Duration] = [:]
     private var events: [(time: Duration, run: () -> Void)] = []
     private var unread: [DisplayReading] = []
+    private var sharedKeys: Set<String> = []
 
     // What macOS does. Each can be replaced.
     var createdDisplay: ConnectedDisplay? = display(
@@ -89,6 +91,10 @@ final class FakeParkingMac: ParkingMac {
     /// Runs after a window was moved. The argument is its number.
     var onMove: (Int) -> Void = { _ in }
     var ignoresMoves: Set<Int> = []
+    /// Windows on the parking display when it was removed, although their application would have moved them.
+    private(set) var stranded: Set<Int> = []
+    /// macOS 27 gives no place for a minimized window. Another version could.
+    var givesPlaceOfMinimized = false
     var cannotListDisplays = false
     var lookTakes = Duration.zero
     /// Displays without a usable area, as when AppKit does not know them yet.
@@ -172,6 +178,12 @@ final class FakeParkingMac: ParkingMac {
 
     func move(_ id: UInt32, to origin: CGPoint) { change(id) { $0.state.frame.origin = origin } }
 
+    /// As the owner does in System Settings.
+    func moveByHand(_ id: UInt32, to origin: CGPoint) {
+        lastInput = awake
+        move(id, to: origin)
+    }
+
     /// macOS does not say which resolution is in use.
     func hideMode(_ id: UInt32) {
         change(id) {
@@ -245,7 +257,11 @@ final class FakeParkingMac: ParkingMac {
     func readings() -> [DisplayReading] {
         defer { unread = [] }
         now += lookTakes
-        return unread + [DisplayReading(time: now, displays: cannotListDisplays ? nil : displays)]
+        // The same steps as for the real displays.
+        return (unread + [DisplayReading(time: now, displays: cannotListDisplays ? nil : displays)]).map { reading in
+            sharedKeys.formUnion(reading.displays?.sharedKeys ?? [])
+            return DisplayReading(time: reading.time, displays: reading.displays?.tellingApart(sharedKeys))
+        }
     }
 
     func usableArea(of display: UInt32) -> CGRect? {
@@ -270,6 +286,12 @@ final class FakeParkingMac: ParkingMac {
 
     func removeParkingDisplay() {
         actions.append(.remove)
+        if let parking = displays.first(where: \.hasParkingNumbers) {
+            stranded = Set(windowsByNumber.filter { number, window in
+                let isFrozen = frozenUntil[window.pid].map { now < $0 } ?? false
+                return parking.frame.covers(window.frame) && !ignoresMoves.contains(number) && !isFrozen
+            }.keys)
+        }
         if removes { displays.removeAll { $0.id == Self.parkingID || $0.hasParkingNumbers } }
         onRemove()
     }
@@ -298,10 +320,12 @@ final class FakeParkingMac: ParkingMac {
         }
     }
 
-    /// None for a minimized window, as seen on macOS 27.
+    /// None for a minimized window, as seen on macOS 27, unless `givesPlaceOfMinimized` is set.
     func frame(of window: Int) -> CGRect? {
-        windowsByNumber[window].flatMap { $0.kind == .minimized ? nil : $0.frame }
+        windowsByNumber[window].flatMap { $0.kind == .minimized && !givesPlaceOfMinimized ? nil : $0.frame }
     }
+
+    func owner(of window: Int) -> Int32? { windowsByNumber[window]?.pid }
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         actions.append(.position(window, position))

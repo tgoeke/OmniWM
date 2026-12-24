@@ -14,8 +14,8 @@ extension Fight {
     fileprivate func lines(wasCut: Bool) -> [String] {
         var lines = ["1. What happened each time the window was moved to the parking display?"]
         lines.append(
-            "  parktest: asked for \(moves.count.times("move")), \(carriedOut) carried out, "
-                + "\(refused) refused by macOS")
+            "  parktest: asked for \(moves.count.times("move")), \(arrived) arrived, "
+                + "\(missed) did not arrive in time")
         lines.append(
             "  Test Fighter: moved its window back \(returns.times("time")) as measured by parktest, "
                 + "\((count - countAtStart).times("time")) by its own count")
@@ -31,8 +31,9 @@ extension Fight {
     }
 
     private func text(of move: Move) -> String {
-        if move.wasRefused { return "refused by macOS, the window did not move" }
-        if move.wasTooShort { return "undone before parktest could measure it" }
+        if move.wasMissed { return "did not arrive in time. macOS or the application refused it, or it came later" }
+        let doubt = move.mayBeEarlier ? ". This can be the move before, arriving late" : ""
+        if move.wasTooShort { return "undone before parktest could measure it\(doubt)" }
         guard let arrived = move.arrived, let landed = move.landed else {
             return "not seen to arrive before the fight ended"
         }
@@ -40,7 +41,7 @@ extension Fight {
         let place = isInPlace ? "" : ", but macOS put it \(landed.text)"
         let back = move.returned.map { "moved back \(($0 - arrived).exactText) later" }
             ?? "not moved back before the fight ended"
-        return "arrived after \((arrived - move.asked).exactText)\(place), \(back)"
+        return "arrived after \((arrived - move.asked).exactText)\(place), \(back)\(doubt)"
     }
 }
 

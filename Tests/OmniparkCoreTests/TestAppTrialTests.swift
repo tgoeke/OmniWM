@@ -74,7 +74,7 @@ enum Course: CaseIterable {
         #expect(mac.actions.contains(.position(701, hidden)))
         #expect(mac.actions.filter { $0 == .startApp(.fighter) }.count == 1)
         #expect(mac.now < .seconds(15))
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 carried out, 0 refused by macOS"))
+        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
         #expect(report.lines.contains(
             "  Test Fighter: moved its window back 10 times as measured by parktest, 10 times by its own count"))
         #expect(report.lines.contains("  Move 1: arrived after 0.00 seconds, moved back 0.16 seconds later"))
@@ -100,7 +100,7 @@ enum Course: CaseIterable {
         #expect(report.status == 0 && moves == 1)
         #expect(report.lines.contains(
             "  Test Fighter: moved its window back 0 times as measured by parktest, 0 times by its own count"))
-        #expect(report.lines.contains("  parktest: asked for 1 move, 1 carried out, 0 refused by macOS"))
+        #expect(report.lines.contains("  parktest: asked for 1 move, 1 arrived, 0 did not arrive in time"))
     }
 
     @Test func c2_countsARefusedMove() throws {
@@ -111,23 +111,43 @@ enum Course: CaseIterable {
         }
         let report = try fight()
         #expect(report.status == 0 && moves == 10)
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 9 carried out, 1 refused by macOS"))
-        #expect(report.lines.contains("  Move 2: refused by macOS, the window did not move"))
+        #expect(report.lines.contains("  parktest: asked for 10 moves, 9 arrived, 1 did not arrive in time"))
+        #expect(report.lines.contains("  Move 2: did not arrive in time. macOS or the application refused it, or it came later"))
         #expect(report.text.contains("back 9 times as measured by parktest, 9 times by its own count"))
+    }
+
+    /// The application carries out the first move just after the time for it. Nothing shows which request
+    /// moved the window then, so the report must not say that macOS refused one.
+    @Test func c2_doesNotTakeALateMoveForARefusedOne() throws {
+        mac.ignoresMoves = [701]
+        var isFirst = true
+        mac.onMove = { [mac, hidden] _ in
+            guard isFirst else { return }
+            isFirst = false
+            mac.after(.milliseconds(1050)) {
+                mac.windowsByNumber[701]?.frame.origin = hidden
+                mac.ignoresMoves = []
+            }
+        }
+        let report = try fight()
+        #expect(report.lines.contains(
+            "  Move 1: did not arrive in time. macOS or the application refused it, or it came later"))
+        #expect(report.lines.contains { $0.hasPrefix("  Move 2: arrived after ") && $0.contains("This can be the move before, arriving late") })
+        #expect(!report.text.contains("refused by macOS"))
     }
 
     @Test func c2_stopsAtTheTimeLimitIfEveryMoveIsRefused() throws {
         mac.ignoresMoves = [701]
         let report = try fight()
         #expect((9...10).contains(moves))
-        #expect(report.text.contains(" 0 carried out, "))
+        #expect(report.text.contains(" 0 arrived, "))
         #expect(mac.now < .seconds(17))
     }
 
     @Test func c2_tellsAnUndoneMoveFromARefusedOne() throws {
         mac.fighterPause = .zero
         let report = try fight()
-        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 carried out, 0 refused by macOS"))
+        #expect(report.lines.contains("  parktest: asked for 10 moves, 10 arrived, 0 did not arrive in time"))
         #expect(report.lines.contains("  Move 1: undone before parktest could measure it"))
         #expect(report.text.contains("back 10 times as measured by parktest, 10 times by its own count"))
     }
@@ -159,8 +179,8 @@ enum Course: CaseIterable {
         fight.begin(from: middle, count: 3, at: .milliseconds(200))
         #expect(!look(middle, 4, 220))
         #expect(look(middle, 4, 1200))
-        #expect(fight.moves[1].wasRefused)
-        #expect(fight.returns == 1 && fight.carriedOut == 1 && fight.refused == 1)
+        #expect(fight.moves[1].wasMissed)
+        #expect(fight.returns == 1 && fight.arrived == 1 && fight.missed == 1)
     }
 
     @Test func c2_theFightHasTwoLimits() {
@@ -359,7 +379,7 @@ enum Course: CaseIterable {
         mac.canForget = false
         let report = try reopen()
         #expect(report.status == 1)
-        #expect(report.lines[0].contains("defaults delete io.github.tgoeke.omnipark.test-reopener"))
+        #expect(report.lines[0].contains("defaults delete io.github.tgoeke.omnipark.test-reopener \"NSWindow Frame OmniparkTestReopener\""))
     }
 
     @Test func c6_startsNothingIfAnOldPositionStays() throws {

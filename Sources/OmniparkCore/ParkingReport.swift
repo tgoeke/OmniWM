@@ -75,7 +75,7 @@ public struct ParkingReport: Equatable, Sendable {
         let ends = results.end.arrangement
         let different = results.start.filter { ends[$0.key] != $0.state }
         let added = results.end.filter { display in !results.start.contains { $0.key == display.key } }
-        let lost = results.windows.filter { $0.parkedAt != nil && !$0.hasReturned }
+        let lost = results.windows.filter { $0.end != nil }
         let didStay = different.isEmpty && added.isEmpty
         let isFinal = results.isGone && results.notCompared.isEmpty
         let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step?.isOurs == true || $0.laterStep?.isOurs == true) }
@@ -96,11 +96,15 @@ public struct ParkingReport: Equatable, Sendable {
                 mayBeOurs
                     ? "This may be a result of the parking display. C\(advice)"
                     : "parktest did not undo this. If you did not make the change yourself, c\(advice)")
+        }
+        let putBack = "parktest then returns a display that macOS moves to exactly where it was."
+        if results.stop == .displaysMoved, !didStay || !isFinal {
+            lines.append("Once every display is where it was, you can run the test again with --put-back: \(putBack)")
         } else if isFinal, results.stop == .displaysMoved {
             lines.append(
                 "Every display went back when the parking display was removed. To continue anyway, use "
-                    + "--put-back: parktest then returns a display that macOS moves to exactly where it was.")
-        } else if isFinal, results.stop == .putBackFailed {
+                    + "--put-back: \(putBack)")
+        } else if didStay, isFinal, results.stop == .putBackFailed {
             lines.append("Every display is back where it was.")
         }
         if !results.notCompared.isEmpty {
@@ -205,9 +209,13 @@ extension Stop {
             "The displays did not become steady within \(waited.plainText) after the Mac woke, so the test stopped."
         case .requested: "The test was stopped early."
         case .displaysMoved: "macOS moved a physical display because of the parking display, so the test stopped."
+        case .displaysMovedDuringInput:
+            "A physical display moved while the mouse or the keyboard was used. You may have moved it yourself, so "
+                + "it was not put back and the test stopped."
         case .putBackFailed: "A physical display could not be returned to its place, so the test stopped."
         case .displaysChanged: "A physical display was connected, disconnected or changed, so the test stopped."
         case .displaysUnsteady: "The displays kept changing, so the test stopped."
+        case .displaysNotListed: "macOS did not list the displays any more, so the test stopped."
         case .notCreated: "macOS did not create the parking display."
         case .neverAppeared: "The parking display was created, but macOS did not list it."
         case .wrongNumbers: "macOS gave the parking display other numbers, so the test stopped."
@@ -242,7 +250,7 @@ extension TestedWindow {
     private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden" }
 
     fileprivate var returnText: String {
-        guard parkedAt != nil else { return "not tested" }
+        guard parkedAt != nil || end != nil else { return "not tested" }
         let original = "At the start: \(window.frame.text), scale \(home.state.scale.text)x"
         guard hasReturned, let final else {
             let place = final.map { "it is \($0.text)" }

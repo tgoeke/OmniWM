@@ -66,10 +66,13 @@ enum Stop: Error, Equatable {
     case requested
     /// Because of the parking display, and `--put-back` was not given.
     case displaysMoved
+    /// The same with `--put-back`, but the owner may have done it.
+    case displaysMovedDuringInput
     case putBackFailed
     /// By somebody else.
     case displaysChanged
     case displaysUnsteady
+    case displaysNotListed
     case notCreated, neverAppeared, wrongNumbers
     case notPlaced
     case misplaced(CGRect)
@@ -100,11 +103,11 @@ struct TestedWindow: Sendable {
     var wasUnseen = false
     /// Where it must return to. Differs from the original place only if its display changed.
     var target: CGRect
-    /// Whether its application carried out the request to go to `target`.
+    /// Whether it was seen at `target`, or has no place because it was closed or minimized.
     var wasGivenBack = false
     var final: CGRect?
     var hasReturned = false
-    /// Only for a window that did not return.
+    /// Only for a window that did not return, or that macOS moved because of the parking display.
     var end: WindowState?
 }
 
@@ -138,6 +141,8 @@ public final class ParkingTest {
     private var isCurrent = true
     /// Set while a change to the physical displays is taken as a result of our own display.
     private var step: DisplayStep?
+    /// When `parktest` began to add or remove its display.
+    private var stepStart = Duration.zero
     private var wasCreated = false
     /// Only until its numbers are verified. The ID can change during sleep.
     private var newParkingID: UInt32?
@@ -221,6 +226,8 @@ public final class ParkingTest {
             if hasSlept { try checkOnce(at: place) }
         } catch {
             stop = error
+            // Somebody else may be moving the displays, so the removal must not undo it either.
+            if [.displaysMovedDuringInput, .putBackFailed, .displaysUnsteady].contains(error) { mayPutBack = false }
         }
 
         isCleaningUp = true
@@ -431,7 +438,7 @@ public final class ParkingTest {
             wasAsleep = mac.isAsleep
             let quiet = mac.awake - max(woke, lastDifference)
             // Some displays need longer than others.
-            let isAsExpected = expected.allSatisfy { key, state in
+            let isAsExpected = isParkingAsExpected && expected.allSatisfy { key, state in
                 last.contains { $0.key == key && $0.frame == state.frame }
             }
             isSteady = isCurrent && !last.physical.isEmpty && quiet >= (isAsExpected ? limits.steady : limits.missing)
@@ -446,12 +453,21 @@ public final class ParkingTest {
         return isSteady
     }
 
+    /// Whether the parking display should be there. It is not expected after macOS removed it once.
+    private var isParkingExpected: Bool { newParkingID != nil && step != .removing && !isParkingLost }
+
+    private var isParkingAsExpected: Bool {
+        guard isParkingExpected else { return true }
+        guard let now = parkingDisplay(in: last) else { return false }
+        return parking.map { $0.frame == now.frame } ?? true
+    }
+
     private func noteSleep(for time: Duration, isSteady: Bool) {
         var notes = [
             time > .clockTolerance ? "The Mac slept for \(time.text)." : "macOS announced sleep, but the Mac did not sleep."
         ]
         if !isSteady { notes.append("The displays did not become steady within \(limits.waking.plainText).") }
-        if newParkingID != nil, step != .removing, !isParkingLost, parkingDisplay(in: last) == nil {
+        if isParkingExpected, parkingDisplay(in: last) == nil {
             isParkingLost = true
             notes.append("macOS removed the parking display during sleep. parktest does not create it again.")
         }
@@ -475,7 +491,7 @@ public final class ParkingTest {
         if mac.stopWasRequested { throw .requested }
 
         mac.say("Adding the parking display. The screens may blink.")
-        step = .adding
+        (step, stepStart) = (.adding, mac.awake)
         wasCreated = true
         guard let id = mac.createParkingDisplay() else { throw .notCreated }
         newParkingID = id
@@ -531,8 +547,14 @@ public final class ParkingTest {
             throw .displaysChanged
         }
         if !mayPutBack, !watch.shifts.isEmpty { throw .displaysMoved }
-        return physical.arrangement == expected ? [:] : origins(for: physical)
+        if physical.arrangement == expected { return [:] }
+        if wasUsed { throw .displaysMovedDuringInput }
+        return origins(for: physical)
     }
+
+    /// macOS does not say who moved a display. The owner needs the mouse or the keyboard for it, so a move is
+    /// not put back if one of them was used since `parktest` began to add or remove its display.
+    private var wasUsed: Bool { mac.lastInput.map { $0 >= stepStart } ?? false }
 
     /// Setting the position of a mirror would end the mirroring.
     private func origins(for physical: [ConnectedDisplay]) -> [UInt32: CGPoint] {
@@ -549,7 +571,7 @@ public final class ParkingTest {
         // Without a step of our own, a change until now was made by somebody else.
         observe()
         waitAfterSleep()
-        step = .removing
+        (step, stepStart) = (.removing, mac.awake)
         mac.removeParkingDisplay()
         func isGone(_ displays: [ConnectedDisplay]) -> Bool {
             !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
@@ -558,7 +580,7 @@ public final class ParkingTest {
         waitAfterSleep()
         let physical = observe().physical
         if physical.arrangement != expected {
-            if mayPutBack, physical.arrangement.isOnlyMoved(from: expected) {
+            if mayPutBack, !wasUsed, physical.arrangement.isOnlyMoved(from: expected) {
                 try? apply(origins(for: physical), orElse: .putBackFailed) { $0.physical.arrangement == expected }
             } else {
                 _ = try? settle(within: limits.goingBack) { $0.physical.arrangement == expected }
@@ -571,6 +593,13 @@ public final class ParkingTest {
 
     func checkOnce(at place: ParkingPlace) throws(Stop) {
         var displays = observe()
+        // An earlier list says nothing about where the displays are now.
+        let end = mac.awake + limits.goingBack
+        while !isCurrent, !hasSlept, !mac.stopWasRequested {
+            guard mac.awake < end else { throw .displaysNotListed }
+            mac.wait(limits.pause)
+            displays = observe()
+        }
         if hasSlept {
             let isSteady = waitAfterSleep()
             displays = last
@@ -684,15 +713,16 @@ public final class ParkingTest {
     private func chooseTargets(for moved: [Int], on physical: [ConnectedDisplay]) {
         let visible = mac.usableDisplays(physical)
         guard let main = visible.target else { return }
+        let now = physical.map(\.frame)
         var placement = Placement(area: main.usable)
         for index in moved {
             let original = windows[index].window.frame
             let home = windows[index].home
             // Taken for every window, so that it does not depend on what happened to the others.
             var target = placement.place(original.size)
-            if let now = physical.first(where: { $0.key == home.key }) {
-                let place = original.following(home.frame, to: now.frame)
-                if now.state == home.state || visible.reach(place) { target = place }
+            if let display = physical.first(where: { $0.key == home.key }) {
+                let place = original.following(home.frame, to: display.frame)
+                if display.state == home.state || visible.reach(place), isAllShown(place, of: index, on: now) { target = place }
             }
             guard target != windows[index].target else { continue }
             windows[index].target = target
@@ -700,21 +730,26 @@ public final class ParkingTest {
         }
     }
 
+    /// Whether these displays show as much of the window as at the start.
+    private func isAllShown(_ place: CGRect, of index: Int, on now: [CGRect]) -> Bool {
+        place.isShown(on: now, asMuchAs: windows[index].window.frame, on: watch.start.map(\.frame))
+    }
+
     private func giveBack(_ index: Int) {
         let number = windows[index].window.number
         let target = windows[index].target
         do {
-            try mac.put(number, at: target, limits: limits)
-            windows[index].wasGivenBack = true
+            windows[index].wasGivenBack = try mac.put(number, at: target, limits: limits)
         } catch {
             windows[index].wasGivenBack = false
         }
     }
 
     /// Measures the windows on the displays as they are at the end. A window that is in the right
-    /// place for an earlier arrangement, or that no display shows, has not returned.
+    /// place for an earlier arrangement, or that no display shows, has not returned. Nor has one that was not
+    /// hidden yet, if macOS moved it when the parking display came or went.
     private func checkReturns(on physical: [ConnectedDisplay]) {
-        chooseTargets(for: movedWindows, on: physical)
+        chooseTargets(for: Array(windows.indices), on: physical)
         for index in windows.indices {
             if let final = mac.frame(of: windows[index].window.number) {
                 windows[index].final = final
@@ -722,8 +757,11 @@ public final class ParkingTest {
                 windows[index].hasReturned =
                     final.isWithinOnePoint(of: windows[index].target) && mac.usableDisplays(physical).reach(final)
                     || final.isWithinOnePoint(of: windows[index].window.frame) && mac.usableDisplays(home).reach(final)
+                        && isAllShown(final, of: index, on: physical.map(\.frame))
             }
-            if windows[index].parkedAt != nil, !windows[index].hasReturned { windows[index].end = state(of: windows[index]) }
+            guard wasCreated, !windows[index].hasReturned else { continue }
+            let end = state(of: windows[index])
+            if windows[index].parkedAt != nil || !isOwn && !end.isGone { windows[index].end = end }
         }
     }
 

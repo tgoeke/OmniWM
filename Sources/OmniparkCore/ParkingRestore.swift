@@ -81,8 +81,8 @@ public struct ParkingRestore {
 
     private func restore(_ saved: SavedWindows) -> ParkingReport {
         mac.say("Waiting until the displays are steady.")
-        let end = mac.awake + limits.waking
-        guard var displays = steadyDisplays(like: saved, until: end) else {
+        var end = mac.awake + limits.waking
+        guard var displays = steadyDisplays(like: saved, until: &end) else {
             return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         var mark = mac.sleepMark
@@ -93,13 +93,14 @@ public struct ParkingRestore {
                 found: state.frame.map { "\($0.text), \(displays.nameShowingMost(of: $0))" }, state: state)
         }
         while true {
-            move(&windows, on: displays, since: mark)
-            let isUnchanged = mac.readings().allSatisfy { reading in
+            move(&windows, of: saved, on: displays, since: mark)
+            let isUnchanged = readings(like: saved).allSatisfy { reading in
                 reading.displays?.map { $0.completed(from: displays) }.arrangement == displays.arrangement
             }
             if isUnchanged, !mac.hasSlept(since: mark) { break }
-            // The places were chosen for other displays.
-            guard let now = steadyDisplays(like: saved, until: end) else {
+            // The places were chosen for other displays. After sleep, these get the whole time again.
+            if mac.hasSlept(since: mark) { end = mac.awake + limits.waking }
+            guard let now = steadyDisplays(like: saved, until: &end) else {
                 return ParkingReport(
                     lines: [
                         "The displays kept changing, so the windows may not be in their place.",
@@ -107,6 +108,7 @@ public struct ParkingRestore {
                     ], status: 1)
             }
             (displays, mark) = (now, mac.sleepMark)
+            for index in windows.indices { windows[index].state = mac.state(of: windows[index].saved) }
         }
 
         let visible = mac.usableDisplays(displays.physical)
@@ -123,17 +125,21 @@ public struct ParkingRestore {
     }
 
     /// After waking or a crash, displays can vanish, move and return for some seconds. The wait is
-    /// longer if they are not as they were saved. Nil if they are not steady in time.
-    private func steadyDisplays(like saved: SavedWindows, until end: Duration) -> [ConnectedDisplay]? {
+    /// longer if they are not as they were saved. Nil if they are not steady in time. The time starts again
+    /// when the Mac wakes.
+    private func steadyDisplays(like saved: SavedWindows, until end: inout Duration) -> [ConnectedDisplay]? {
         var displays: [ConnectedDisplay] = []
         var mark = mac.sleepMark
         var quietSince = mac.awake
+        var wasAsleep = mac.isAsleep
         while true {
-            for reading in mac.readings() {
+            for reading in readings(like: saved) {
                 let now = (reading.displays ?? []).map { $0.completed(from: displays) }
                 if now.physical.isEmpty || now.arrangement != displays.arrangement { quietSince = mac.awake }
                 displays = now
             }
+            if wasAsleep && !mac.isAsleep || mac.hasSlept(since: mark) { end = mac.awake + limits.waking }
+            wasAsleep = mac.isAsleep
             if mac.isAsleep || mac.hasSlept(since: mark) { (mark, quietSince) = (mac.sleepMark, mac.awake) }
             let isAsSaved = saved.displays.allSatisfy { display in
                 displays.contains { $0.key == display.key && $0.frame == display.frame }
@@ -144,8 +150,16 @@ public struct ParkingRestore {
         }
     }
 
-    private func move(_ windows: inout [Window], on displays: [ConnectedDisplay], since mark: SleepMark) {
-        chooseTargets(&windows, on: displays)
+    /// If the saved displays had an identifier twice, a display that has it now is still one of two.
+    private func readings(like saved: SavedWindows) -> [DisplayReading] {
+        let shared = Set(saved.displays.compactMap(\.key.sharedKey))
+        return mac.readings().map { DisplayReading(time: $0.time, displays: $0.displays?.tellingApart(shared)) }
+    }
+
+    private func move(
+        _ windows: inout [Window], of saved: SavedWindows, on displays: [ConnectedDisplay], since mark: SleepMark
+    ) {
+        chooseTargets(&windows, on: displays.physical, before: saved.displays.map(\.frame))
         moveOnce(&windows, since: mark)
         // For a window that changed a moment later.
         moveOnce(&windows, since: mark)
@@ -163,8 +177,8 @@ public struct ParkingRestore {
 
     /// The same rule as at the end of a test: a window follows its display, and goes to the main
     /// display if its place is gone.
-    private func chooseTargets(_ windows: inout [Window], on displays: [ConnectedDisplay]) {
-        let visible = mac.usableDisplays(displays.physical)
+    private func chooseTargets(_ windows: inout [Window], on displays: [ConnectedDisplay], before: [CGRect]) {
+        let visible = mac.usableDisplays(displays)
         guard let main = visible.target else { return }
         var placement = Placement(area: main.usable)
         for index in windows.indices {
@@ -173,7 +187,8 @@ public struct ParkingRestore {
             guard let home = windows[index].home, let now = displays.first(where: { $0.key == home.key })
             else { continue }
             let place = original.following(home.frame, to: now.frame)
-            if now.frame == home.frame || visible.reach(place) { windows[index].target = place }
+            let isAllShown = place.isShown(on: displays.map(\.frame), asMuchAs: original, on: before)
+            if now.frame == home.frame || visible.reach(place), isAllShown { windows[index].target = place }
         }
     }
 

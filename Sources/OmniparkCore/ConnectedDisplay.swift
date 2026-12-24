@@ -32,7 +32,7 @@ public struct ConnectedDisplay: Equatable, Sendable {
 
     /// For CoreGraphics. It can change when the display is connected again.
     public var id: UInt32
-    /// Stays the same when the display is connected again.
+    /// Stays the same when the display is connected again. See `tellingApart` for the exception.
     public var key: String
     public var name: String
     public var vendor: UInt32
@@ -96,7 +96,30 @@ extension [ConnectedDisplay] {
     /// Every display except our own parking display.
     var physical: [ConnectedDisplay] { filter { !$0.hasParkingNumbers } }
 
+    /// The identifiers that macOS gives to more than one of these displays.
+    public var sharedKeys: Set<String> { Set(Dictionary(grouping: self, by: \.key).filter { $1.count > 1 }.keys) }
+
+    /// Only their place tells displays with the same identifier apart, so it becomes a part of the key. If such
+    /// a display moves, it counts as another one, because nobody can know which of them it is.
+    public func tellingApart(_ shared: Set<String>) -> [ConnectedDisplay] {
+        map { display in
+            guard shared.contains(display.key) else { return display }
+            var display = display
+            // A mirrored display is at the same place as the other one.
+            display.key += "\(String.placeInKey)\(display.frame.minX), \(display.frame.minY)"
+                + (display.state.isMirror ? ", mirrored" : "")
+            return display
+        }
+    }
+
     var arrangement: Arrangement { Dictionary(map { ($0.key, $0.state) }, uniquingKeysWith: { first, _ in first }) }
+}
+
+extension String {
+    fileprivate static let placeInKey = " at "
+
+    /// The identifier in a key that `tellingApart` made. Nil for any other key.
+    var sharedKey: String? { range(of: Self.placeInKey).map { String(self[..<$0.lowerBound]) } }
 }
 
 extension Arrangement {
@@ -189,6 +212,18 @@ extension CGRect {
     func sharedArea(with other: CGRect) -> CGFloat {
         let shared = intersection(other)
         return shared.isNull ? 0 : shared.width * shared.height
+    }
+
+    /// Whether these displays show as much of a window here as others did of `original`. A window can have been
+    /// on two displays, and one of them can be gone.
+    func isShown(on now: [CGRect], asMuchAs original: CGRect, on before: [CGRect]) -> Bool {
+        // Mirrored displays have the same frame and count once.
+        func area(_ window: CGRect, _ displays: [CGRect]) -> CGFloat {
+            Set(displays.map { [$0.minX, $0.minY, $0.width, $0.height] })
+                .reduce(0) { $0 + CGRect(x: $1[0], y: $1[1], width: $1[2], height: $1[3]).sharedArea(with: window) }
+        }
+        let rounding = 1.0
+        return area(self, now) >= area(original, before) - rounding
     }
 
     /// Touching at an edge is not enough.

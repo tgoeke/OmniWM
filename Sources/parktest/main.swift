@@ -25,7 +25,7 @@ let mac = RunningParkingMac(stop: stop, settings: file.settings)
 if command == .restore {
     // Ctrl-C ends this at once. The saved positions stay, so it can be run again.
     let report = ParkingRestore(on: mac, settings: file).run()
-    say(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
+    sayLast(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
     exit(report.status)
 }
 guard let test = ParkingTest(command, on: mac, settings: file.settings) else {
@@ -38,5 +38,8 @@ guard let test = ParkingTest(command, on: mac, settings: file.settings) else {
 signal(SIGTSTP, SIG_IGN)
 let signals = stop.listen { say("Stopping. The windows return or close first, and then the parking display is removed.", to: STDERR_FILENO) }
 let report = withExtendedLifetime(signals) { test.run() }
-say(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
+// Everything is cleaned up, so Ctrl-C may end the program even if nobody reads the result.
+for source in signals { source.cancel() }
+for number in StopRequest.signals { signal(number, SIG_DFL) }
+sayLast(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
 exit(report.status)
