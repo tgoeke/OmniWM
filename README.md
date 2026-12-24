@@ -169,3 +169,8 @@ The `rank` form matches the WP6 branch `wp6-display-ranks`. It has not been trie
 Nothing here has run in the live app: real app launches, whether every app opens a window when launched in the background,
 focus while windows move between workspaces, the recorder hotkey with a real `omnirec`, and conflicts with other shortcut
 tools.
+
+## License
+
+MIT. See `LICENSE`. One part is not covered by it: the handler in `init.luau` that returns to a native fullscreen window
+follows an example in OmniWM's documentation, which is GPL-2.0-only.
