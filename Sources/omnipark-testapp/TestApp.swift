@@ -1,0 +1,175 @@
+import AppKit
+import TestAppCore
+
+@MainActor
+final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private static let savedFrameName = "OmniparkTestReopener"
+
+    private let kind: TestAppKind
+    private let options: Options
+    private let window: TestWindow
+    private var isFullscreen = false
+    private var fight: FightRules?
+
+    init(kind: TestAppKind, options: Options) {
+        self.kind = kind
+        self.options = options
+        window = TestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false)
+        super.init()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        addQuitMenu()
+        prepareWindow()
+        window.orderFrontRegardless()
+        // Info.plist starts the application in the background, so that opening it takes no focus.
+        NSApp.setActivationPolicy(.regular)
+        Task { await start() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        guard kind == .reopener else { return }
+        window.saveFrame(usingName: Self.savedFrameName)
+        UserDefaults.standard.synchronize()
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { isFullscreen = true }
+    func windowDidExitFullScreen(_ notification: Notification) { isFullscreen = false }
+    func windowDidMove(_ notification: Notification) { fightBack() }
+    func windowDidResize(_ notification: Notification) { fightBack() }
+    func windowDidDeminiaturize(_ notification: Notification) { fightBack() }
+
+    private func prepareWindow() {
+        window.delegate = self
+        window.title = options.title ?? "\(kind.name): safe to close"
+        window.isRestorable = false
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        window.animationBehavior = .none
+        window.collectionBehavior = options.state == .fullscreen ? .fullScreenPrimary : .fullScreenNone
+        window.mayTakeFocus = options.state == .fullscreen
+        // Test Reopener shows what macOS does with a remembered position, so it does not resist.
+        window.staysWherePut = kind != .reopener && options.state != .fullscreen
+
+        if let content = window.contentView {
+            let label = NSTextField(
+                wrappingLabelWithString: "\(kind.name)\nThis is a test window. It is safe to close.")
+            label.alignment = .center
+            label.frame = content.bounds.insetBy(dx: 8, dy: 8)
+            label.autoresizingMask = [.width, .height]
+            content.addSubview(label)
+        }
+
+        window.setFrame(appKitFrame(options.frame), display: false)
+        if kind == .reopener {
+            let found = window.setFrameUsingName(Self.savedFrameName)
+            say(found ? "asked for the remembered position" : "no position is remembered")
+            window.setFrameAutosaveName(Self.savedFrameName)
+        }
+    }
+
+    private func start() async {
+        await settle()
+        switch options.state {
+        case .normal: break
+        case .minimized: window.miniaturize(nil)
+        case .hidden: NSApp.hide(nil)
+        case .fullscreen:
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            window.toggleFullScreen(nil)
+        }
+        for _ in 0..<50 where state != options.state {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+
+        let frame = realFrame
+        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
+        say("opened pid=\(getpid()) window=\(window.windowNumber) "
+            + "frame=\(numbers.joined(separator: ",")) state=\(state.rawValue)")
+        guard state == options.state else {
+            say("\(kind.name): macOS did not make the window \(options.state.rawValue)", to: STDERR_FILENO)
+            exit(1)
+        }
+
+        if kind == .fighter { fight = FightRules(home: frame) }
+        if let seconds = options.freezeSeconds {
+            // Lets the window appear completely first.
+            try? await Task.sleep(for: .milliseconds(500))
+            say("frozen for \(seconds) seconds")
+            blockThisThread(for: .seconds(seconds))
+            say("recovered")
+        }
+    }
+
+    /// Waits until the window stays in one place. Test Reopener only watches. The others
+    /// also ask for their position again if something moved them.
+    private func settle() async {
+        var rule = SettlingRule()
+        for _ in 0..<SettlingRule.mostReadings {
+            try? await Task.sleep(for: SettlingRule.pause)
+            let frame = realFrame
+            if rule.isSettled(at: frame) { return }
+            if window.staysWherePut, !frame.isClose(to: options.frame) {
+                window.setFrame(appKitFrame(options.frame), display: true)
+            }
+        }
+    }
+
+    private func fightBack() {
+        guard canGoBack,
+            fight?.shouldReturn(from: windowListFrame(window.frame)) == true
+        else { return }
+        Task {
+            try? await Task.sleep(for: FightRules.pause)
+            guard canGoBack, let home = fight?.home else {
+                fight?.cancelReturn()
+                return
+            }
+            window.setFrame(appKitFrame(home), display: true)
+            fight?.returned(to: windowListFrame(window.frame))
+            say("moved back \(fight?.count ?? 0)")
+        }
+    }
+
+    private var canGoBack: Bool { !isFullscreen && !window.isMiniaturized }
+
+    private var state: WindowState {
+        if NSApp.isHidden { return .hidden }
+        if window.isMiniaturized { return .minimized }
+        return isFullscreen ? .fullscreen : .normal
+    }
+
+    /// Where macOS shows the window. Only this window is looked up, and only its position is read.
+    private var realFrame: CGRect {
+        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber))
+        guard state == .normal,
+            let bounds = (list as? [[String: Any]])?.first?[kCGWindowBounds as String] as? NSDictionary,
+            let frame = CGRect(dictionaryRepresentation: bounds)
+        else { return windowListFrame(window.frame) }
+        return frame
+    }
+
+    // Changing coordinates works the same in both directions.
+    private func appKitFrame(_ frame: CGRect) -> CGRect {
+        frame.flipped(mainDisplayHeight: NSScreen.screens.first?.frame.height ?? 0)
+    }
+
+    private func windowListFrame(_ frame: CGRect) -> CGRect { appKitFrame(frame) }
+
+    private func addQuitMenu() {
+        let menu = NSMenu()
+        menu.addItem(
+            withTitle: "Quit \(kind.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let item = NSMenuItem()
+        item.submenu = menu
+        NSApp.mainMenu = NSMenu()
+        NSApp.mainMenu?.addItem(item)
+    }
+}
