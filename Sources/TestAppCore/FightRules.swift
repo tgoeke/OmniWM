@@ -32,4 +32,20 @@ public struct FightRules: Sendable {
         count += 1
         ownLanding = frame.isClose(to: home) ? nil : frame
     }
+
+    /// The same, but counts only if the window moved. Gives the lines to print.
+    public mutating func returned(from before: CGRect, to frame: CGRect) -> [String] {
+        guard !frame.isClose(to: before) else {
+            isReturning = false
+            // Something else can have put it back during the pause.
+            if frame.isClose(to: home) { return [] }
+            ownLanding = frame
+            return ["macOS refused the return"]
+        }
+        returned(to: frame)
+        let line = "moved back \(count)"
+        guard ownLanding != nil else { return [line] }
+        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
+        return ["macOS changed the return to \(numbers.joined(separator: ","))", line]
+    }
 }

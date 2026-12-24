@@ -71,6 +71,34 @@ final class MacDesk: Desk {
 
     func windows() -> [Window]? { readWindows() }
 
+    /// An application that does not answer counts as one with a lost window, so that nothing is opened.
+    func isHiddenOnPurpose(_ window: Window) -> Bool {
+        guard let application = NSRunningApplication(processIdentifier: window.pid),
+            application.activationPolicy == .regular, !application.isHidden
+        else { return true }
+        let reported = value(kAXWindowsAttribute, of: AXUIElementCreateApplication(window.pid)) as? [AXUIElement]
+        return reported?.contains {
+            value(kAXMinimizedAttribute, of: $0) as? Bool == true && frame(of: $0)?.isClose(to: window.frame) == true
+        } ?? false
+    }
+
+    private func value(_ attribute: String, of element: AXUIElement) -> CFTypeRef? {
+        var value: CFTypeRef?
+        AXUIElementSetMessagingTimeout(element, Float(settings.time(.rescueRequest).inSeconds))
+        AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        return value
+    }
+
+    private func frame(of window: AXUIElement) -> CGRect? {
+        var frame = CGRect.zero
+        guard let position = value(kAXPositionAttribute, of: window), CFGetTypeID(position) == AXValueGetTypeID(),
+            let size = value(kAXSizeAttribute, of: window), CFGetTypeID(size) == AXValueGetTypeID(),
+            AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin),
+            AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+        else { return nil }
+        return frame
+    }
+
     // MARK: Test windows
 
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? {
@@ -156,8 +184,10 @@ extension Run {
             child.stop()
             child.waitForStop()
         }
+        let output = child.finalOutput()
         self.init(
-            output: child.finalOutput(), status: child.hasEnded ? child.status : -1, seconds: seconds, ended: ended)
+            output: output.text, status: child.hasEnded ? child.status : -1, seconds: seconds, ended: ended,
+            outputIsComplete: output.isComplete)
     }
 }
 

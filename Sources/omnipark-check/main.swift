@@ -67,9 +67,19 @@ case ["save"]:
     print("Saved. Run omnipark-check compare to see what moved, which also deletes the saved positions.")
 
 default:
-    let saved: [Window]?
-    do { saved = try savedPositions().take() } catch { cannotRun("the saved positions could not be read") }
-    guard let saved else { cannotRun("nothing was saved. Run omnipark-check save first") }
-    guard let windows = readWindows() else { cannotRun("macOS gave no window list") }
-    finish(Comparison(before: saved, after: windows).report)
+    do {
+        var status: Int32 = 0
+        try savedPositions().compare(with: readWindows) { report in
+            print(report.lines.joined(separator: "\n"))
+            fflush(nil)
+            status = report.status
+        }
+        exit(status)
+    } catch .nothingSaved {
+        cannotRun("nothing was saved. Run omnipark-check save first")
+    } catch .noWindowList {
+        cannotRun("macOS gave no window list. The saved positions are kept, so run this again")
+    } catch {
+        cannotRun("the saved positions could not be read")
+    }
 }

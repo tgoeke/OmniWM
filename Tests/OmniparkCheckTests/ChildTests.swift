@@ -35,6 +35,15 @@ import Testing
         #expect(run("head -c 300000 /dev/zero | tr '\\0' x").output.count == 300_000)
     }
 
+    /// Another program can still hold the output after this one has ended.
+    @Test func saysIfTheOutputIsNotComplete() throws {
+        let settings = try Settings(json: Data(#"{ "check.lastOutput": 0.1 }"#.utf8))
+        let result = Run(
+            shell, ["-c", "echo one; (sleep 1; echo two) & exit 0"], limit: .seconds(5), children: Children(settings))
+        #expect(result.ended && result.output == "one\n" && !result.outputIsComplete)
+        #expect(run("echo one").outputIsComplete)
+    }
+
     @Test func measuresTheTime() {
         #expect((0.2...3).contains(run("sleep 0.2").seconds))
     }

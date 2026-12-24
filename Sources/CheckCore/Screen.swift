@@ -35,6 +35,9 @@ public struct Screen: Equatable, Sendable {
 
 extension [Screen] {
     func areOutOfReach(_ window: CGRect) -> Bool { !contains { $0.shows(window) } }
+
+    /// A window on another Space is still within a display.
+    func areWhollyBeside(_ window: CGRect) -> Bool { !contains { !$0.isParking && $0.frame.intersects(window) } }
 }
 
 extension CGRect {

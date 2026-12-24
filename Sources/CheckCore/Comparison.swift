@@ -22,8 +22,11 @@ public struct Comparison: Sendable {
                 continue
             }
             old[window.number] = nil
+            // A window of any size can move.
+            if window.frame != match.frame, window.canBeSeen || match.canBeSeen {
+                moved.append(Change(before: match, after: window))
+            }
             guard window.looksReal || match.looksReal else { continue }
-            if window.frame != match.frame { moved.append(Change(before: match, after: window)) }
             if match.isOnScreen, !window.isOnScreen { leftView.append(window) }
             if !match.isOnScreen, window.isOnScreen { cameIntoView.append(window) }
         }

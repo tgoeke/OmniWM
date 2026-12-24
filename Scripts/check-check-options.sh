@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts omnipark-check with bad arguments only, so it opens no window and saves nothing.
-# `make build` builds it first.
+# without-windows.sh makes sure of it, even if the arguments were accepted. `make build` builds it first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,8 +9,8 @@ program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/omnipark
 
 refuses() {
     local status=0 output errors
-    output="$("$program" "$@" 2>/dev/null)" || status=$?
-    errors="$("$program" "$@" 2>&1 >/dev/null)" || true
+    output="$(Scripts/without-windows.sh "$program" "$@" 2>/dev/null)" || status=$?
+    errors="$(Scripts/without-windows.sh "$program" "$@" 2>&1 >/dev/null)" || true
     if [[ $status -ne 2 || -n "$output" || "$errors" != "omnipark-check: expected "*"Usage:"* ]]; then
         echo "FAILED: omnipark-check $*: status $status, output: $output$errors" >&2
         exit 1

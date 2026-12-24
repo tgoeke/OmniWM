@@ -6,7 +6,7 @@ enum Criterion: Int, CaseIterable {
         switch self {
         case .rescue: "A lost window comes back at its size"
         case .nothingElse: "No other window moves"
-        case .dryRun: "--dry-run moves nothing"
+        case .dryRun: "--dry-run lists the lost windows and moves nothing"
         case .frozen: "A frozen application does not hold it up"
         case .statuses: "Exit statuses"
         case .skipped: "Windows hidden on purpose are skipped"

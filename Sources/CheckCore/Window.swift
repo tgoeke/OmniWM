@@ -24,6 +24,9 @@ public struct Window: Codable, Equatable, Sendable {
         self.frame = frame
     }
 
-    /// Leaves out menu bars, invisible helpers and other things that are not really windows.
-    var looksReal: Bool { alpha >= 0.1 && frame.width >= 100 && frame.height >= 50 }
+    /// Leaves out invisible helpers.
+    var canBeSeen: Bool { alpha >= 0.1 && !frame.isEmpty }
+
+    /// Also leaves out menu bars and small helpers, which come and go while someone works.
+    var looksReal: Bool { canBeSeen && frame.width >= 100 && frame.height >= 50 }
 }

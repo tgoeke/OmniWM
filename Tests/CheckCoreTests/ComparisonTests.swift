@@ -77,26 +77,66 @@ import Testing
         #expect(report.status == 0)
     }
 
-    @Test func thingsThatAreNotReallyWindowsDoNotCount() {
-        let before = [window(1, alpha: 0), window(2, width: 40), window(3, onScreen: false)]
-        #expect(compare(before, [window(1, x: 5, alpha: 0), window(2, x: 5, width: 40)]).lines.count == 1)
+    @Test func aSmallWindowCanMoveToo() {
+        let report = compare([window(1, width: 80)], [window(1, x: 200, width: 80)])
+        #expect(report.lines == ["Moved or changed size:", "  Notes: 100,100 80 x 600 to 200,100 80 x 600"])
+        #expect(report.status == 1)
     }
 
-    @Test func savedPositionsArePrivateAndDeleted() throws {
-        let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: path) }
+    @Test func thingsThatAreNotReallyWindowsDoNotCount() {
+        let before = [window(1, alpha: 0), window(2, width: 40), window(3, onScreen: false), window(4, width: 0)]
+        // Small helpers come and go while someone works, so they are not listed.
+        #expect(compare(before, [window(1, x: 5, alpha: 0), window(4, x: 5, width: 0)]).lines.count == 1)
+    }
+
+    // MARK: Saved positions
+
+    private let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
+
+    /// Runs `compare`, and gives the report or what went wrong.
+    @MainActor private func compareSaved(
+        with windows: [Window]?, during: () -> Void = {}
+    ) -> Result<CheckReport, SavedPositions.Problem> {
+        var report: CheckReport?
+        do {
+            try SavedPositions(path: path).compare(with: { windows }) {
+                report = $0
+                during()
+            }
+        } catch { return .failure(error) }
+        return report.map { .success($0) } ?? .failure(.nothingSaved)
+    }
+
+    @MainActor @Test func savedPositionsArePrivateAndDeleted() throws {
+        defer { unlink(path) }
         let saved = SavedPositions(path: path)
         let windows = [window(1, x: 0.1), window(2, isTest: true)]
-        #expect(try saved.take() == nil)
+        #expect(compareSaved(with: windows) == .failure(.nothingSaved))
         try saved.save([])
         try saved.save(windows)
         let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
-        #expect(try saved.take() == windows)
+        #expect(try compareSaved(with: windows).get().status == 0)
         #expect(!FileManager.default.fileExists(atPath: path))
 
         try Data("damaged".utf8).write(to: URL(filePath: path))
-        #expect(throws: (any Error).self) { try saved.take() }
+        #expect(compareSaved(with: windows) == .failure(.unreadable))
         #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
+    @MainActor @Test func savedPositionsAreKeptIfNothingWasCompared() throws {
+        defer { unlink(path) }
+        try SavedPositions(path: path).save([window(1)])
+        #expect(compareSaved(with: nil) == .failure(.noWindowList))
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
+    }
+
+    @MainActor @Test func newerPositionsAreKept() throws {
+        defer { unlink(path) }
+        let saved = SavedPositions(path: path)
+        try saved.save([window(1)])
+        #expect(try compareSaved(with: [window(1)], during: { try? saved.save([window(1, x: 5)]) }).get().status == 0)
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 0)
+        #expect(compareSaved(with: []) == .failure(.nothingSaved))
     }
 }
