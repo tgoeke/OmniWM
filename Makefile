@@ -15,6 +15,7 @@ check: build test apps live-check-build
 	./Scripts/check-gather-options.sh
 	./Scripts/check-check-options.sh
 	./Scripts/check-parktest-options.sh
+	./Scripts/check-settings.sh
 	@echo "make check passed"
 
 build:

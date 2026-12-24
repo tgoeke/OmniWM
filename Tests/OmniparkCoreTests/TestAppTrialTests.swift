@@ -1,4 +1,5 @@
 import CoreGraphics
+import OmniparkSettings
 import TestAppCore
 import Testing
 
@@ -32,7 +33,7 @@ enum Course: CaseIterable {
     /// Every run must leave the owner's windows alone, and close the test application and forget
     /// its position before the display goes away.
     private func run(_ command: ParkingCommand) throws -> ParkingReport {
-        let report = try #require(ParkingTest(command, on: mac)).run()
+        let report = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
         #expect(mac.creations <= 1)
         #expect(mac.actions.count { $0 == .remove } == mac.creations)
         #expect(mac.movedWindows.isSubset(of: [701]))

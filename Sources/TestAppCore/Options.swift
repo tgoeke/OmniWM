@@ -9,7 +9,6 @@ public struct OptionError: Error, Equatable, CustomStringConvertible {
 }
 
 public struct Options: Equatable, Sendable {
-    public static let longestRun = 70 * 60
     public static let freezeRange = 1...60
 
     /// Measured from the top left corner of the main display, as in the macOS window list.
@@ -17,9 +16,10 @@ public struct Options: Equatable, Sendable {
     public var state = WindowState.normal
     public var title: String?
     public var freezeSeconds: Int?
-    public var closeAfterSeconds = longestRun
+    public var closeAfterSeconds: Int
 
-    public init(kind: TestAppKind, arguments: [String]) throws(OptionError) {
+    public init(kind: TestAppKind, arguments: [String], longestRun: Int) throws(OptionError) {
+        closeAfterSeconds = longestRun
         var seen: Set<String> = []
         var rest = arguments[...]
         while let option = rest.popFirst() {
@@ -48,8 +48,8 @@ public struct Options: Equatable, Sendable {
                     throw OptionError(description: "--title must have 1 to 200 characters")
                 }
                 title = value
-            case "--freeze": freezeSeconds = try Self.seconds(option, value, Self.freezeRange)
-            default: closeAfterSeconds = try Self.seconds(option, value, 1...Self.longestRun)
+            case "--freeze": freezeSeconds = try Self.wholeNumber(option, value, Self.freezeRange)
+            default: closeAfterSeconds = try Self.wholeNumber(option, value, 1...longestRun)
             }
         }
         if kind == .frozen, freezeSeconds == nil {
@@ -57,7 +57,7 @@ public struct Options: Equatable, Sendable {
         }
     }
 
-    private static func seconds(
+    private static func wholeNumber(
         _ option: String, _ value: String, _ range: ClosedRange<Int>
     ) throws(OptionError) -> Int {
         guard let number = Int(value), range.contains(number) else {

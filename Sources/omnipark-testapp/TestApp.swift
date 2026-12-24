@@ -1,4 +1,5 @@
 import AppKit
+import OmniparkSettings
 import TestAppCore
 
 @MainActor
@@ -7,13 +8,15 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private let kind: TestAppKind
     private let options: Options
+    private let settings: Settings
     private let window: TestWindow
     private var isFullscreen = false
     private var fight: FightRules?
 
-    init(kind: TestAppKind, options: Options) {
+    init(kind: TestAppKind, options: Options, settings: Settings) {
         self.kind = kind
         self.options = options
+        self.settings = settings
         window = TestWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -85,8 +88,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             window.toggleFullScreen(nil)
         }
-        for _ in 0..<50 where state != options.state {
-            try? await Task.sleep(for: .milliseconds(100))
+        let end = ContinuousClock.now + settings.time(.testAppsStateChanges)
+        while state != options.state, ContinuousClock.now < end {
+            try? await Task.sleep(for: settings.time(.testAppsPauseBetweenLooks))
         }
 
         let frame = realFrame
@@ -101,9 +105,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if kind == .fighter { fight = FightRules(home: frame) }
         if let seconds = options.freezeSeconds {
             // Lets the window appear completely first.
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: settings.time(.testAppsPauseBeforeFreezing))
             say("frozen for \(seconds) seconds")
-            blockThisThread(for: .seconds(seconds))
+            blockThisThread(for: .seconds(seconds), pause: settings.time(.testAppsPauseWhileFrozen))
             say("recovered")
         }
     }
@@ -111,9 +115,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Waits until the window stays in one place. Test Reopener only watches. The others
     /// also ask for their position again if something moved them.
     private func settle() async {
-        var rule = SettlingRule()
-        for _ in 0..<SettlingRule.mostReadings {
-            try? await Task.sleep(for: SettlingRule.pause)
+        var rule = SettlingRule(readingsNeeded: settings.count(.testAppsEqualLooks))
+        for _ in 0..<settings.count(.testAppsMostLooks) {
+            try? await Task.sleep(for: settings.time(.testAppsPauseBetweenLooks))
             let frame = realFrame
             if rule.isSettled(at: frame) { return }
             if window.staysWherePut, !frame.isClose(to: options.frame) {
@@ -127,7 +131,7 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             fight?.shouldReturn(from: windowListFrame(window.frame)) == true
         else { return }
         Task {
-            try? await Task.sleep(for: FightRules.pause)
+            try? await Task.sleep(for: settings.time(.testAppsPauseBeforeFightingBack))
             guard canGoBack, let home = fight?.home else {
                 fight?.cancelReturn()
                 return

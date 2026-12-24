@@ -1,4 +1,5 @@
 import CoreGraphics
+import OmniparkSettings
 import Testing
 
 @testable import OmniparkCore
@@ -11,7 +12,7 @@ import Testing
 
     /// Every run must create one display at most, and return the windows before it goes away.
     private func run(_ command: ParkingCommand = .own(putBack: false)) throws -> ParkingReport {
-        let report = try #require(ParkingTest(command, on: mac)).run()
+        let report = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
         #expect(mac.creations <= 1)
         #expect(mac.actions.count { $0 == .remove } == mac.creations)
         if let removal = mac.actions.firstIndex(of: .remove) {

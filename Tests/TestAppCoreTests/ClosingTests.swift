@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+import OmniparkSettings
 import TestAppCore
 
 @Suite struct ClosingTests {
@@ -12,12 +13,17 @@ import TestAppCore
     }
 
     @Test func freezingBlocksForTheWholeTime() {
-        let time = ContinuousClock().measure { blockThisThread(for: .milliseconds(300)) }
+        let time = ContinuousClock().measure { blockThisThread(for: .milliseconds(300), pause: .milliseconds(20)) }
         #expect(time >= .milliseconds(300))
     }
 
-    @Test func frozenProgramClosesWhenItsStarterIsKilled() async throws {
-        let (starter, probe) = try startProbe(limit: 30)
+    /// With the default, and with the longest pause that the settings accept.
+    @Test(arguments: [
+        Setting.testAppsPauseBetweenParentChecks.definition.standard,
+        Setting.testAppsPauseBetweenParentChecks.definition.range.upperBound,
+    ])
+    func frozenProgramClosesWhenItsStarterIsKilled(pause: Double) async throws {
+        let (starter, probe) = try startProbe(limit: 30, pause: pause)
         defer { kill(probe, SIGKILL) }
         try await Task.sleep(for: .milliseconds(600))
         #expect(isRunning(probe))
@@ -26,7 +32,7 @@ import TestAppCore
     }
 
     @Test func frozenProgramClosesAtTheTimeLimit() async throws {
-        let (starter, probe) = try startProbe(limit: 1)
+        let (starter, probe) = try startProbe(limit: 1, pause: 0.25)
         defer {
             kill(probe, SIGKILL)
             starter.terminate()
@@ -36,12 +42,12 @@ import TestAppCore
     }
 
     /// A shell starts the probe, so that the shell can be killed without touching the test.
-    private func startProbe(limit: Int) throws -> (Process, pid_t) {
+    private func startProbe(limit: Int, pause: Double) throws -> (Process, pid_t) {
         let folder = Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent()
         let starter = Process()
         let output = Pipe()
         starter.executableURL = URL(filePath: "/bin/sh")
-        starter.arguments = ["-c", "\"$0\" \"$1\" & wait", folder.appending(path: "WatchdogProbe").path, "\(limit)"]
+        starter.arguments = ["-c", "\"$0\" \"$1\" \"$2\" & wait", folder.appending(path: "WatchdogProbe").path, "\(limit)", "\(pause)"]
         starter.standardOutput = output
         try starter.run()
         let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)

@@ -22,6 +22,12 @@ enum WindowState {
     var isGone: Bool { if case .gone = self { true } else { false } }
 }
 
+extension Duration {
+    /// Nothing waits for this long, so it is not a setting. The two clocks are read one after the other,
+    /// and a smaller difference between them does not show that the Mac slept.
+    static let clockTolerance = Duration.milliseconds(500)
+}
+
 /// How often macOS announced sleep, and how long the Mac slept in all.
 struct SleepMark: Equatable {
     var count: Int
@@ -33,7 +39,7 @@ extension ParkingMac {
 
     /// Whether the Mac slept, or is about to. The two clocks show it even if the announcement comes late.
     func hasSlept(since mark: SleepMark) -> Bool {
-        sleeps != mark.count || now - awake - mark.time > .milliseconds(500)
+        sleeps != mark.count || now - awake - mark.time > .clockTolerance
     }
 }
 

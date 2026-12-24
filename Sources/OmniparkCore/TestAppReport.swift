@@ -93,5 +93,5 @@ extension ConnectedDisplay? {
 }
 
 extension Int {
-    fileprivate func times(_ word: String) -> String { "\(self) \(word)\(self == 1 ? "" : "s")" }
+    func times(_ word: String) -> String { "\(self) \(word)\(self == 1 ? "" : "s")" }
 }

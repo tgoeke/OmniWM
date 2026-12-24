@@ -1,20 +1,23 @@
 import Foundation
+import OmniparkSettings
 import Synchronization
 
 /// A program that this command started, with everything it printed.
 final class Child: Sendable {
     let pid: pid_t
+    private let settings: Settings
     private let process: Process
     private let running: DispatchGroup
     private let reading = DispatchGroup()
     private let bytes = Mutex<[UInt8]>([])
 
-    fileprivate init(_ program: URL, _ arguments: [String]) throws {
+    fileprivate init(_ program: URL, _ arguments: [String], _ settings: Settings) throws {
         let process = Process()
         let running = DispatchGroup()
         let pipe = Pipe()
         process.executableURL = program
         process.arguments = arguments
+        process.environment = settings.environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = pipe
@@ -24,6 +27,7 @@ final class Child: Sendable {
             running.leave()
             throw error
         }
+        self.settings = settings
         self.process = process
         self.running = running
         pid = process.processIdentifier
@@ -42,14 +46,14 @@ final class Child: Sendable {
     }
 
     var output: String { bytes.withLock { String(decoding: $0, as: UTF8.self) } }
-    var hasEnded: Bool { waitForEnd(0) }
+    var hasEnded: Bool { waitForEnd(.zero) }
 
     @discardableResult
-    func waitForEnd(_ seconds: Double) -> Bool { running.wait(timeout: .now() + seconds) == .success }
+    func waitForEnd(_ limit: Duration) -> Bool { running.wait(timeout: .now() + limit.inSeconds) == .success }
 
     /// Everything that was printed, once the program has ended.
     func finalOutput() -> String {
-        _ = reading.wait(timeout: .now() + 1)
+        _ = reading.wait(timeout: .now() + settings.time(.checkLastOutput).inSeconds)
         return output
     }
 
@@ -60,6 +64,8 @@ final class Child: Sendable {
     func stop() {
         if !hasEnded { kill(pid, SIGKILL) }
     }
+
+    func waitForStop() { waitForEnd(settings.time(.checkProgramEnds)) }
 }
 
 /// Every program that was started, so that none stays behind.
@@ -71,14 +77,17 @@ final class Children: Sendable {
         var children: [Child] = []
     }
 
+    private let settings: Settings
     private let state = Mutex(State())
+
+    init(_ settings: Settings) { self.settings = settings }
 
     var areStopped: Bool { state.withLock(\.isStopped) }
 
     func start(_ program: URL, _ arguments: [String]) throws -> Child {
         try state.withLock { state in
             guard !state.isStopped else { throw Stopped() }
-            let child = try Child(program, arguments)
+            let child = try Child(program, arguments, settings)
             state.children.append(child)
             return child
         }
@@ -92,7 +101,7 @@ final class Children: Sendable {
             return state.children
         }
         for child in children { child.stop() }
-        for child in children { child.waitForEnd(2) }
+        for child in children { child.waitForStop() }
     }
 }
 

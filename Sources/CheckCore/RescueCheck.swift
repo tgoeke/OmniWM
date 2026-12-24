@@ -1,10 +1,9 @@
 import CoreGraphics
+import OmniparkSettings
 import TestAppCore
 
 /// Loses test windows, runs `gather-windows` and judges what happened.
 @MainActor public struct RescueCheck {
-    /// The same for every run of `gather-windows`. No case may take longer.
-    static let timeLimit = 10.0
     private static let freshSize = CGSize(width: 420, height: 300)
 
     private struct CannotCheck: Error {
@@ -19,6 +18,7 @@ import TestAppCore
 
     private let desk: any Desk
     private let title: String
+    private let settings: Settings
     private var results = Results()
     private var hasOpened = false
     /// Test windows that must be left alone, and in which state they are.
@@ -27,8 +27,8 @@ import TestAppCore
     private let displays: Set<String>
 
     /// `marker` must be a text that appears nowhere else.
-    public static func run(on desk: any Desk, withFullscreen: Bool, marker: String) -> CheckReport {
-        var check = RescueCheck(desk: desk, title: marker)
+    public static func run(on desk: any Desk, withFullscreen: Bool, marker: String, settings: Settings) -> CheckReport {
+        var check = RescueCheck(desk: desk, title: marker, settings: settings)
         var reason: String?
         do throws(CannotCheck) {
             try check.checkEverything(withFullscreen: withFullscreen)
@@ -36,15 +36,21 @@ import TestAppCore
             reason = error.reason
         }
         desk.closeAll()
+        var report: CheckReport
         if let reason, !check.hasOpened, !check.results.hasFailure {
-            return CheckReport(lines: [reason, "No test window was opened and nothing was moved."], status: 2)
+            report = CheckReport(lines: [reason, "No test window was opened and nothing was moved."], status: 2)
+        } else {
+            report = check.results.report(stoppedBecause: reason)
         }
-        return check.results.report(stoppedBecause: reason)
+        // A changed time can be the reason why nothing was opened.
+        report.lines += settings.changes(for: .check)
+        return report
     }
 
-    private init(desk: any Desk, title: String) {
+    private init(desk: any Desk, title: String, settings: Settings) {
         self.desk = desk
         self.title = title
+        self.settings = settings
         displays = Self.displays(of: desk)
     }
 
@@ -187,7 +193,7 @@ import TestAppCore
         }
         let pass = try rescue([lost])
         if desk.isStillFrozen(frozen) {
-            results.measured(.frozen, "took \(pass.real.time) of \(Int(Self.timeLimit)) s at most")
+            results.measured(.frozen, "took \(pass.real.time) of \(settings.text(.checkRescueTime)) at most")
             // An indented line counts moved windows, so it does not say that something is wrong.
             let isNamed = pass.real.output.split(separator: "\n").contains {
                 $0.contains(TestAppKind.frozen.name) && !$0.hasPrefix(" ")
@@ -217,7 +223,7 @@ import TestAppCore
         checkCounts(from: atStart, to: try rescue([]).real)
         desk.closeAll()
         // The display goes back to its ordinary Space.
-        desk.wait(1.5)
+        desk.wait(settings.time(.checkFullscreenCloses))
     }
 
     // MARK: Running and judging
@@ -234,9 +240,10 @@ import TestAppCore
         let before = try windows()
         try confirmSameDisplays()
         try confirmNoneIsLost(before)
-        let run = desk.gatherWindows(arguments, limit: Self.timeLimit)
+        // The same for every run. No case may take longer.
+        let run = desk.gatherWindows(arguments, limit: settings.time(.checkRescueTime))
         // A window can still be on its way.
-        desk.wait(0.5)
+        desk.wait(settings.time(.checkPauseAfterRescue))
         let after = try windows()
         try confirmSameDisplays()
         runs += 1
@@ -248,7 +255,7 @@ import TestAppCore
         judgeSkipped(before: before, after: after)
 
         guard run.ended else {
-            results.failed(.frozen, "did not finish within \(Int(Self.timeLimit)) s, and was stopped")
+            results.failed(.frozen, "did not finish within \(settings.text(.checkRescueTime)), and was stopped")
             throw CannotCheck(reason: "gather-windows did not finish, so the check ended early.")
         }
         try confirmAllWereChecked(by: run)
@@ -323,11 +330,15 @@ import TestAppCore
     /// Waits until macOS no longer lists them, or they would seem to disappear during the next run.
     private func close(_ numbers: [Int]) throws(CannotCheck) {
         desk.close(numbers)
-        for _ in 0..<20 {
-            guard try windows().contains(where: { numbers.contains($0.number) }) else { return }
-            desk.wait(0.1)
+        let pause = settings.time(.checkPauseBetweenWindowLists)
+        var waited = Duration.zero
+        while try windows().contains(where: { numbers.contains($0.number) }) {
+            guard waited < settings.time(.checkWindowCloses) else {
+                throw CannotCheck(reason: "macOS still lists a test window that was closed.")
+            }
+            desk.wait(pause)
+            waited += pause
         }
-        throw CannotCheck(reason: "macOS still lists a test window that was closed.")
     }
 
     private func lostWindow(_ number: Int, in windows: [Window]) -> Window? {

@@ -1,4 +1,5 @@
 import CoreGraphics
+import OmniparkSettings
 import TestAppCore
 
 @testable import CheckCore
@@ -57,6 +58,10 @@ final class FakeDesk: Desk {
     private(set) var everOpened = 0
     private(set) var runs: [[String]] = []
     private(set) var said: [String] = []
+    private(set) var waits: [Duration] = []
+    private(set) var limits: Set<Duration> = []
+    /// macOS keeps listing them.
+    var neverForgetsClosedWindows = false
     /// Closed, but listed until the next wait, as macOS can do.
     private var closing: Set<Int> = []
     private var title = ""
@@ -89,7 +94,9 @@ final class FakeDesk: Desk {
     func closeAll() { close(Array(kinds.keys)) }
     func say(_ text: String) { said.append(text) }
 
-    func wait(_ seconds: Double) {
+    func wait(_ duration: Duration) {
+        waits.append(duration)
+        guard !neverForgetsClosedWindows else { return }
         list?.removeAll { closing.contains($0.number) }
         closing = []
     }
@@ -100,12 +107,13 @@ final class FakeDesk: Desk {
 
     // MARK: The stand-in
 
-    func gatherWindows(_ arguments: [String], limit: Double) -> Run {
+    func gatherWindows(_ arguments: [String], limit: Duration) -> Run {
         beforeRun(self, arguments)
         runs.append(arguments)
+        limits.insert(limit)
         let hasFrozen = kinds.values.contains(.frozen)
         if fault == .neverEnds || fault == .neverEndsWithAFrozenApplication && hasFrozen && arguments.isEmpty {
-            return Run(output: "", status: 137, seconds: limit, ended: false)
+            return Run(output: "", status: 137, seconds: limit.inSeconds, ended: false)
         }
         if arguments == ["--no-such-option"] {
             let status: Int32 = fault == .acceptsAnything || fault == .alwaysSaysZero ? 0 : 2

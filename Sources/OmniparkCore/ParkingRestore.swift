@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 
 /// `parktest restore`: returns the windows that a killed `parktest apps` left hidden. It creates no
 /// display and moves none.
@@ -16,16 +17,20 @@ public struct ParkingRestore {
     }
 
     private let mac: any ParkingMac
+    private let file: SettingsFile
     private let limits: ParkingLimits
 
-    public init(on mac: any ParkingMac, limits: ParkingLimits = ParkingLimits()) {
+    /// With a bad settings file, it says what is wrong and uses the defaults.
+    public init(on mac: any ParkingMac, settings file: SettingsFile) {
         self.mac = mac
-        self.limits = limits
+        self.file = file
+        limits = ParkingLimits(file.settings)
     }
 
     private var gatherWindows: String { mac.gatherWindows ?? "gather-windows" }
 
     public func run() -> ParkingReport {
+        if let problem = file.problem { mac.say(problem + "\nThe defaults are used.") }
         if let problem = mac.lockProblem() { return stopped([problem]) }
         let saved: SavedWindows
         switch SavedFile(on: mac) {
@@ -51,7 +56,7 @@ public struct ParkingRestore {
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
         guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
-        return restore(saved)
+        return restore(saved).adding(file.settings.changes(for: .parktest))
     }
 
     // MARK: Nothing is moved
@@ -78,7 +83,7 @@ public struct ParkingRestore {
         mac.say("Waiting until the displays are steady.")
         let end = mac.awake + limits.waking
         guard var displays = steadyDisplays(like: saved, until: end) else {
-            return kept(["The displays did not become steady within two minutes, or macOS listed none."])
+            return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         var mark = mac.sleepMark
         var windows = saved.windows.map { window in
@@ -141,16 +146,19 @@ public struct ParkingRestore {
 
     private func move(_ windows: inout [Window], on displays: [ConnectedDisplay], since mark: SleepMark) {
         chooseTargets(&windows, on: displays)
-        // The second time is for a window that changed a moment later.
-        for _ in 0..<2 {
-            for index in windows.indices where windows[index].state.isOpen && !mac.hasSlept(since: mark) {
-                guard let target = windows[index].target else { continue }
-                let number = windows[index].saved.number
-                if mac.frame(of: number)?.isWithinOnePoint(of: target) ?? true { continue }
-                do { try mac.put(number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
-            }
-            mac.wait(.milliseconds(400))
+        moveOnce(&windows, since: mark)
+        // For a window that changed a moment later.
+        moveOnce(&windows, since: mark)
+    }
+
+    private func moveOnce(_ windows: inout [Window], since mark: SleepMark) {
+        for index in windows.indices where windows[index].state.isOpen && !mac.hasSlept(since: mark) {
+            guard let target = windows[index].target else { continue }
+            let number = windows[index].saved.number
+            if mac.frame(of: number)?.isWithinOnePoint(of: target) ?? true { continue }
+            do { try mac.put(number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
         }
+        mac.wait(limits.lastLookPause)
     }
 
     /// The same rule as at the end of a test: a window follows its display, and goes to the main

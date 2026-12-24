@@ -1,4 +1,5 @@
 import Foundation
+import OmniparkSettings
 import Synchronization
 
 typealias Instant = ContinuousClock.Instant
@@ -23,6 +24,6 @@ func runTogether<Key: Hashable & Sendable, Value: Sendable>(
             group.leave()
         }
     }
-    _ = group.wait(timeout: .now() + max(0, (deadline - .now) / .seconds(1)))
+    _ = group.wait(timeout: .now() + max(0, (deadline - .now).inSeconds))
     return results.value.withLock { $0 }
 }

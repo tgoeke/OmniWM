@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import TestAppCore
+import OmniparkSettings
 import Testing
 
 @testable import OmniparkCore
@@ -168,11 +168,11 @@ import Testing
     }
 
     @Test func c11_limits() {
-        let limits = Limits()
-        #expect(Limits.request == .seconds(1) && limits.whole == .seconds(8))
+        let limits = Limits(Settings())
+        #expect(limits.request == .seconds(1) && limits.whole == .seconds(8))
         // A slow application leaves time for the others.
         #expect(limits.moving - limits.reading >= .seconds(3) && limits.moving < limits.whole)
-        #expect(limits.whole + Limits.lastLook < Limits.watchdog && Limits.watchdog < .seconds(10))
+        #expect(limits.whole + limits.lastLook < limits.watchdog && limits.watchdog < .seconds(10))
     }
 
     @Test func c11_aLateAnswerMovesNothing() async throws {
@@ -241,10 +241,10 @@ import Testing
     }
 
     @Test func c13_waitsForAWindowThatMovesBackLater() throws {
-        #expect(Limits().settle >= FightRules.pause * 2)
+        #expect(Limits(Settings()).settle >= Settings().time(.testAppsPauseBeforeFightingBack) * 2)
         let mac = FakeMac(behaviors: [1: .movesBackLater])
         mac.add(notes, lost)
-        var limits = Limits()
+        var limits = Limits(Settings())
         limits.settle = .milliseconds(60)
         let report = try gather(on: mac, limits: limits)
         #expect(report.status == 1)
@@ -392,7 +392,7 @@ import Testing
     }
 
     private var short: Limits {
-        var limits = Limits()
+        var limits = Limits(Settings())
         limits.reading = .milliseconds(500)
         limits.moving = .milliseconds(1000)
         limits.whole = .milliseconds(1100)

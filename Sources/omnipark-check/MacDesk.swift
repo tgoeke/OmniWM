@@ -1,25 +1,26 @@
 import AppKit
 import ApplicationServices
 import CheckCore
+import OmniparkSettings
 import TestAppCore
 
 /// The Mac that this command runs on.
 @MainActor
 final class MacDesk: Desk {
-    private static let secondsFrozen = 45
-
     private let gatherWindows: URL
     private let applications: URL
     private let children: Children
+    private let settings: Settings
     private var open: [Int: Child] = [:]
 
     /// Nil if the programs that it needs were not built.
-    init?(children: Children) {
+    init?(children: Children, settings: Settings) {
         guard let folder = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
         else { return nil }
         gatherWindows = folder.appending(path: "gather-windows")
         applications = Self.testApplications(near: folder)
         self.children = children
+        self.settings = settings
         let programs = [gatherWindows, Self.program(.windows, in: applications), Self.program(.frozen, in: applications)]
         guard programs.allSatisfy({ FileManager.default.isExecutableFile(atPath: $0.path) }) else { return nil }
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
@@ -76,7 +77,7 @@ final class MacDesk: Desk {
         let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
         var arguments = ["--frame", numbers.joined(separator: ",")]
         if kind == .frozen {
-            arguments += ["--freeze", "\(Self.secondsFrozen)"]
+            arguments += ["--freeze", "\(settings.count(.checkTimeFrozen))"]
         } else {
             arguments += ["--state", kind.rawValue, "--title", title]
         }
@@ -84,7 +85,9 @@ final class MacDesk: Desk {
         guard let child = try? children.start(program, arguments) else { return nil }
 
         let sign = kind == .frozen ? "frozen for " : "opened "
-        wait(10) { child.hasEnded || child.output.contains(sign) && child.output.hasSuffix("\n") }
+        wait(settings.time(.checkTestWindowOpens)) {
+            child.hasEnded || child.output.contains(sign) && child.output.hasSuffix("\n")
+        }
         guard !child.hasEnded, child.output.contains(sign), let number = Self.windowNumber(in: child.output) else {
             child.stop()
             return nil
@@ -93,7 +96,9 @@ final class MacDesk: Desk {
         let isInView = kind != .minimized && kind != .hidden
         // macOS may still be drawing the window on its way to the Dock. One that is wholly
         // outside every display may never count as on screen.
-        wait(isInView ? 1 : 3) { windows()?.first { $0.number == number }?.isOnScreen == isInView }
+        wait(settings.time(isInView ? .checkWindowComesIntoView : .checkWindowLeavesView)) {
+            windows()?.first { $0.number == number }?.isOnScreen == isInView
+        }
         return number
     }
 
@@ -109,7 +114,7 @@ final class MacDesk: Desk {
     func close(_ windows: [Int]) {
         let closing = windows.compactMap { open.removeValue(forKey: $0) }
         for child in closing { child.stop() }
-        for child in closing { child.waitForEnd(2) }
+        for child in closing { child.waitForStop() }
     }
 
     func closeAll() {
@@ -119,7 +124,7 @@ final class MacDesk: Desk {
 
     // MARK: Running the command
 
-    func gatherWindows(_ arguments: [String], limit: Double) -> Run {
+    func gatherWindows(_ arguments: [String], limit: Duration) -> Run {
         CheckCore.Run(gatherWindows, arguments, limit: limit, children: children)
     }
 
@@ -127,28 +132,29 @@ final class MacDesk: Desk {
         try? FileHandle.standardOutput.write(contentsOf: Data("\(text)\n".utf8))
     }
 
-    func wait(_ seconds: Double) { wait(seconds) { false } }
+    func wait(_ duration: Duration) { wait(duration) { false } }
 
     /// Lets the run loop work, because AppKit updates displays and applications there.
-    private func wait(_ seconds: Double, until done: () -> Bool) {
-        let end = Date(timeIntervalSinceNow: seconds)
-        while Date() < end, !done() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+    private func wait(_ duration: Duration, until done: () -> Bool) {
+        let end = Date(timeIntervalSinceNow: duration.inSeconds)
+        let pause = settings.time(.checkPauseBetweenLooks).inSeconds
+        while Date() < end, !done() { RunLoop.main.run(until: Date(timeIntervalSinceNow: pause)) }
     }
 }
 
 extension Run {
     /// Runs a program and measures it from outside.
-    init(_ program: URL, _ arguments: [String], limit: Double, children: Children) {
+    init(_ program: URL, _ arguments: [String], limit: Duration, children: Children) {
         let start = ContinuousClock.now
         guard let child = try? children.start(program, arguments) else {
             self.init(output: "", status: 127, seconds: 0)
             return
         }
         let ended = child.waitForEnd(limit)
-        let seconds = (ContinuousClock.now - start) / .seconds(1)
+        let seconds = (ContinuousClock.now - start).inSeconds
         if !ended {
             child.stop()
-            child.waitForEnd(2)
+            child.waitForStop()
         }
         self.init(
             output: child.finalOutput(), status: child.hasEnded ? child.status : -1, seconds: seconds, ended: ended)

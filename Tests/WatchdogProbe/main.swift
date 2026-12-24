@@ -1,11 +1,11 @@
 import Foundation
 import TestAppCore
 
-// Usage: WatchdogProbe LIMIT-IN-SECONDS. The main thread stays frozen for a minute.
+// Usage: WatchdogProbe LIMIT PAUSE, in seconds. The main thread stays frozen for a minute.
 let parent = getppid()
-let limit = CommandLine.arguments.dropFirst().first.flatMap { Int($0) } ?? 30
-startWatchdog(ClosingRule(parent: parent, limit: .seconds(limit)))
+let numbers = CommandLine.arguments.dropFirst().compactMap { Double($0) }
+startWatchdog(ClosingRule(parent: parent, limit: .seconds(numbers[0])), pause: .seconds(numbers[1]))
 print(getpid())
 fflush(nil)
-blockThisThread(for: .seconds(60))
+blockThisThread(for: .seconds(60), pause: .milliseconds(20))
 exit(3)

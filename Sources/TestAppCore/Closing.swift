@@ -1,4 +1,5 @@
 import Foundation
+import OmniparkSettings
 
 /// Decides when a test application must close itself.
 public struct ClosingRule: Sendable {
@@ -21,13 +22,14 @@ public struct ClosingRule: Sendable {
 /// `close` must not wait for the main thread or for output to be read.
 public func startWatchdog(
     _ rule: ClosingRule,
+    pause: Duration,
     currentParent: @escaping @Sendable () -> pid_t = { getppid() },
     close: @escaping @Sendable () -> Void = { _exit(0) }
 ) {
     let start = ContinuousClock.now
     let thread = Thread {
         while !rule.mustClose(currentParent: currentParent(), elapsed: ContinuousClock.now - start) {
-            usleep(250_000)
+            Thread.sleep(forTimeInterval: pause.inSeconds)
         }
         close()
     }
@@ -36,9 +38,9 @@ public func startWatchdog(
 }
 
 /// Freezes whatever runs on this thread. On the main thread, that is the whole application.
-public func blockThisThread(for duration: Duration) {
+public func blockThisThread(for duration: Duration, pause: Duration) {
     let end = ContinuousClock.now + duration
     while ContinuousClock.now < end {
-        usleep(20_000)
+        Thread.sleep(forTimeInterval: pause.inSeconds)
     }
 }

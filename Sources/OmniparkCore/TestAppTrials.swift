@@ -91,8 +91,8 @@ extension ParkingTest {
 
     func fight(_ window: ChosenWindow, at place: ParkingPlace) throws(Stop) {
         mac.say(
-            "Moving the test window to the parking display, up to \(limits.fightMoves) times in "
-                + "\(limits.fightTime.components.seconds) seconds. Press Ctrl-C to stop.")
+            "Moving the test window to the parking display, up to \(limits.fightMoves.times("time")) in "
+                + "\(limits.fightTime.plainText). Press Ctrl-C to stop.")
         let target = parkingCorner(at: place)
         var fight = Fight(
             start: mac.now, mostMoves: limits.fightMoves, longest: limits.fightTime,
@@ -118,7 +118,7 @@ extension ParkingTest {
 
     private func finishFight(_ window: ChosenWindow) {
         // The last line that Test Fighter prints can be on its way.
-        mac.wait(.milliseconds(200))
+        mac.wait(limits.lastOutput)
         let displays = observe()
         let final = mac.frame(of: window.number)
         appTrial?.fight?.final = final

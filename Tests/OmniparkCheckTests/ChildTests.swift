@@ -1,6 +1,7 @@
 import CheckCore
 import Dispatch
 import Foundation
+import OmniparkSettings
 import Testing
 
 @testable import omnipark_check
@@ -9,8 +10,8 @@ import Testing
 @Suite struct ChildTests {
     private let shell = URL(filePath: "/bin/sh")
 
-    private func run(_ script: String, limit: Double = 5) -> Run {
-        Run(shell, ["-c", script], limit: limit, children: Children())
+    private func run(_ script: String, limit: Duration = .seconds(5)) -> Run {
+        Run(shell, ["-c", script], limit: limit, children: Children(Settings()))
     }
 
     @Test func readsBothOutputsAndTheStatus() {
@@ -18,6 +19,16 @@ import Testing
         #expect(result.output == "one\ntwo\n")
         #expect(result.status == 3)
         #expect(result.ended)
+    }
+
+    /// Not those of the file, which can have been changed since this program read it.
+    @Test func getsTheSettings() throws {
+        let settings = try Settings(json: Data(#"{ "rescue.request": 0.3 }"#.utf8))
+        for (settings, text) in [(settings, #"{"rescue.request":0.3}"#), (Settings(), "{}")] {
+            let children = Children(settings)
+            let result = Run(shell, ["-c", "echo \"$OMNIPARK_SETTINGS\""], limit: .seconds(5), children: children)
+            #expect(result.output == text + "\n")
+        }
     }
 
     @Test func readsMoreThanAPipeHolds() {
@@ -29,7 +40,7 @@ import Testing
     }
 
     @Test func stopsAProgramThatNeverEnds() {
-        let result = run("echo started; trap '' TERM INT; while :; do sleep 0.05; done", limit: 0.4)
+        let result = run("echo started; trap '' TERM INT; while :; do sleep 0.05; done", limit: .milliseconds(400))
         #expect(!result.ended)
         #expect(result.status == 128 + SIGKILL)
         #expect(result.output == "started\n")
@@ -38,11 +49,11 @@ import Testing
 
     @Test func aProgramThatCrashesHasAnotherStatus() {
         #expect(run("kill -SEGV $$").status == 128 + SIGSEGV)
-        #expect(Run(URL(filePath: "/no/such/program"), [], limit: 1, children: Children()).status == 127)
+        #expect(Run(URL(filePath: "/no/such/program"), [], limit: .seconds(1), children: Children(Settings())).status == 127)
     }
 
     @Test func aSignalStopsEveryChild() throws {
-        let children = Children()
+        let children = Children(Settings())
         let first = try children.start(URL(filePath: "/bin/sleep"), ["30"])
         let second = try children.start(URL(filePath: "/bin/sleep"), ["30"])
         let ended = DispatchSemaphore(value: 0)
@@ -56,10 +67,10 @@ import Testing
     }
 
     @Test func moreCanBeStartedAfterClosingAll() throws {
-        let children = Children()
+        let children = Children(Settings())
         let child = try children.start(URL(filePath: "/bin/sleep"), ["30"])
         children.stopAll()
         #expect(child.hasEnded)
-        #expect(try children.start(shell, ["-c", "true"]).waitForEnd(5))
+        #expect(try children.start(shell, ["-c", "true"]).waitForEnd(.seconds(5)))
     }
 }

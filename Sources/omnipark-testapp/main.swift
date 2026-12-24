@@ -1,4 +1,5 @@
 import AppKit
+import OmniparkSettings
 import TestAppCore
 
 let parent = getppid()
@@ -20,9 +21,13 @@ guard let kind = Bundle.main.bundleIdentifier.flatMap(TestAppKind.init(bundleID:
     refuse("omnipark-testapp: use one of the four applications that Scripts/make-test-apps.sh builds")
 }
 
+let file = SettingsFile.fromStarter()
+let settings = file.settings
+
 let options: Options
 do {
-    options = try Options(kind: kind, arguments: Array(CommandLine.arguments.dropFirst()))
+    options = try Options(kind: kind, arguments: Array(CommandLine.arguments.dropFirst()),
+        longestRun: settings.count(.testAppsLongestRun))
 } catch {
     refuse("\(kind.name): \(error)\n\(kind.usage)")
 }
@@ -35,7 +40,12 @@ guard parent != 1 else {
 // Without this, App Nap could slow the watchdog down.
 let activity = ProcessInfo.processInfo.beginActivity(
     options: .userInitiatedAllowingIdleSystemSleep, reason: "Close on time")
-startWatchdog(ClosingRule(parent: parent, limit: .seconds(options.closeAfterSeconds)))
+startWatchdog(
+    ClosingRule(parent: parent, limit: .seconds(options.closeAfterSeconds)),
+    pause: settings.time(.testAppsPauseBetweenParentChecks))
+
+// After the watchdog has started, because this waits if nobody reads it.
+if let problem = file.problem { say(problem + "\nThe defaults are used.", to: STDERR_FILENO) }
 
 // These last only while the application runs. They stop AppKit from saving its state
 // and from opening the options as documents.
@@ -45,6 +55,6 @@ UserDefaults.standard.register(defaults: [
     "NSTreatUnknownArgumentsAsOpen": "NO",
 ])
 
-let testApp = TestApp(kind: kind, options: options)
+let testApp = TestApp(kind: kind, options: options, settings: settings)
 NSApplication.shared.delegate = testApp
 NSApplication.shared.run()

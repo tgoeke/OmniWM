@@ -1,5 +1,7 @@
 import CoreGraphics
+import Foundation
 import OmniparkCore
+import OmniparkSettings
 import Testing
 
 @testable import CheckCore
@@ -8,8 +10,8 @@ import Testing
 @MainActor @Suite struct RescueCheckTests {
     private let marker = "marker12345"
 
-    private func check(_ desk: FakeDesk, fullscreen: Bool = false) -> CheckReport {
-        RescueCheck.run(on: desk, withFullscreen: fullscreen, marker: marker)
+    private func check(_ desk: FakeDesk, fullscreen: Bool = false, settings: Settings = Settings()) -> CheckReport {
+        RescueCheck.run(on: desk, withFullscreen: fullscreen, marker: marker, settings: settings)
     }
 
     private func numbers(_ word: String, in report: CheckReport) -> Set<Int> {
@@ -31,7 +33,7 @@ import Testing
         #expect(desk.said.count == 1)
         #expect(desk.said.first?.contains("do not move, open or close windows") == true)
         #expect(desk.kinds.isEmpty)
-        desk.wait(1)
+        desk.wait(.seconds(1))
         #expect(desk.list?.count == 2)
     }
 
@@ -260,6 +262,49 @@ import Testing
         let report = check(desk)
         #expect(numbers("not run", in: report) == [4])
         #expect(report.status == 2)
+    }
+
+    // MARK: Settings, story S1.08
+
+    @Test func settings_c3_theCheckUsesThem() throws {
+        let standard = FakeDesk()
+        #expect(!check(standard, fullscreen: true).lines.contains("Changed settings:"))
+        #expect(standard.limits == [.seconds(10)])
+        #expect(Set(standard.waits) == [.milliseconds(500), .milliseconds(100), .milliseconds(1500)])
+
+        let desk = FakeDesk()
+        let settings = try Settings(json: Data("""
+            { "check.rescueTime": 12.5, "check.pauseAfterRescue": 0.6, "check.pauseBetweenWindowLists": 0.2,
+              "check.fullscreenCloses": 3 }
+            """.utf8))
+        let report = check(desk, fullscreen: true, settings: settings)
+        #expect(report.status == 0 && desk.limits == [.milliseconds(12_500)])
+        #expect(Set(desk.waits) == [.milliseconds(600), .milliseconds(200), .seconds(3)])
+        #expect(report.lines[3].contains("of 12.5 s at most"))
+        #expect(report.lines.suffix(5) == [
+            "Changed settings:", "  check.rescueTime: 12.5 s, default 10 s", "  check.fullscreenCloses: 3 s, default 1.5 s",
+            "  check.pauseAfterRescue: 0.6 s, default 0.5 s", "  check.pauseBetweenWindowLists: 0.2 s, default 0.1 s",
+        ])
+    }
+
+    /// A short time can be the reason why an application did not answer.
+    @Test func settings_c8_namesThemEvenIfNothingWasOpened() throws {
+        let desk = FakeDesk()
+        desk.doesNotAnswer = "Notes"
+        let report = check(desk, settings: try Settings(json: Data(#"{ "rescue.request": 0.1 }"#.utf8)))
+        #expect(report.status == 2 && desk.everOpened == 0)
+        #expect(report.lines.suffix(3) == [
+            "No test window was opened and nothing was moved.", "Changed settings:", "  rescue.request: 0.1 s, default 1 s",
+        ])
+    }
+
+    @Test(arguments: [("{}", 2), (#"{ "check.windowCloses": 4 }"#, 4)])
+    func settings_c3_waitsForAClosedWindow(_ json: String, _ seconds: Int) throws {
+        let desk = FakeDesk()
+        desk.neverForgetsClosedWindows = true
+        let report = check(desk, settings: try Settings(json: Data(json.utf8)))
+        #expect(report.lines.contains("macOS still lists a test window that was closed."))
+        #expect(desk.waits.filter { $0 == .milliseconds(100) }.reduce(.zero, +) == .seconds(seconds))
     }
 
     // MARK: What is out of reach

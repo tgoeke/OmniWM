@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import OmniparkCore
+import OmniparkSettings
 import Synchronization
 
 /// The Mac that this command runs on. Displays and applications are read once, at the start.
@@ -14,10 +15,13 @@ public final class RunningMac: Mac {
     public let terminalName: String?
     public let displays: [Display]
     public let applications: [Application]
+    /// For an application to answer one request.
+    private let request: Duration
     private let elements = Mutex<[Element]>([])
 
     @MainActor
-    public init() {
+    public init(request: Duration) {
+        self.request = request
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalName = Self.findTerminalName()
@@ -122,7 +126,7 @@ public final class RunningMac: Mac {
     private func element(_ window: Int) -> AXUIElement { elements.withLock { $0[window] }.reference }
 
     private func limitWaiting(for element: AXUIElement) {
-        AXUIElementSetMessagingTimeout(element, Float(Limits.request / .seconds(1)))
+        AXUIElementSetMessagingTimeout(element, Float(request.inSeconds))
     }
 
     /// Reads several attributes with one request. Nil if the window has closed.

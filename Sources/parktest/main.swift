@@ -1,6 +1,7 @@
 import Foundation
 import OmniparkCore
 import OmniparkMac
+import OmniparkSettings
 
 // Output that nobody reads must not end the test before the windows are back.
 signal(SIGPIPE, SIG_IGN)
@@ -13,15 +14,21 @@ do {
     exit(2)
 }
 
+let file = SettingsFile()
+if let answer = ParkingReport.withoutMac(command, settings: file) {
+    say(answer.text, to: command == .settings ? STDOUT_FILENO : STDERR_FILENO)
+    exit(answer.status)
+}
+
 let stop = StopRequest()
-let mac = RunningParkingMac(stop: stop)
+let mac = RunningParkingMac(stop: stop, settings: file.settings)
 if command == .restore {
     // Ctrl-C ends this at once. The saved positions stay, so it can be run again.
-    let report = ParkingRestore(on: mac).run()
+    let report = ParkingRestore(on: mac, settings: file).run()
     say(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
     exit(report.status)
 }
-guard let test = ParkingTest(command, on: mac) else {
+guard let test = ParkingTest(command, on: mac, settings: file.settings) else {
     let plan = ParkingReport.plan(on: mac)
     say(plan.text, to: plan.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
     exit(plan.status)

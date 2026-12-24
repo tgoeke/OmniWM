@@ -1,0 +1,276 @@
+import CoreGraphics
+import Foundation
+import OmniparkSettings
+import Testing
+
+@testable import OmniparkCore
+
+/// What `parktest` and `gather-windows` do with the settings. The numbers are those of the acceptance
+/// criteria in story S1.08.
+@MainActor
+@Suite final class SettingsUseTests {
+    private let mac = FakeParkingMac()
+    private let notesPlace = rect(-2000, 0, 800, 600)
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+
+    init() throws {
+        mac.add(1, notes, notesPlace)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private func settings(_ json: String) throws -> Settings { try Settings(json: Data(json.utf8)) }
+
+    private func file(_ json: String) throws -> SettingsFile {
+        let file = folder.appending(path: "settings.json")
+        try Data(json.utf8).write(to: file)
+        return SettingsFile(path: file.path)
+    }
+
+    private func run(_ json: String, _ command: ParkingCommand = .apps(["Notes"], putBack: false)) throws -> ParkingReport {
+        try #require(ParkingTest(command, on: mac, settings: settings(json))).run()
+    }
+
+    /// When a window was moved, and when the hiding was announced.
+    private var moves: [Duration] {
+        zip(mac.actions, mac.actionTimes).compactMap { if case .position = $0 { $1 } else { nil } }
+    }
+
+    // MARK: 2 and 3
+
+    @Test(arguments: [("{}", 20.0, "20 seconds"), (#"{ "parking.timeHidden": 2.5 }"#, 2.5, "2.5 seconds"), (#"{ "parking.timeHidden": 90 }"#, 90, "90 seconds")])
+    func c3_hidesForTheChosenTime(_ json: String, _ seconds: Double, _ text: String) throws {
+        #expect(try run(json).status == 0)
+        let time = try #require(moves.last) - moves[0]
+        #expect(time >= .seconds(seconds) && time < .seconds(seconds + 1))
+        #expect(mac.messages.contains { $0.contains("Hiding 1 window for \(text). ") })
+    }
+
+    @Test func c3_theFightHasTheChosenLimits() throws {
+        let report = try run(#"{ "parking.fightMoves": 3 }"#, .fightsBack(putBack: false))
+        #expect(report.text.contains("The fight ended after 3 moves"))
+        #expect(mac.messages.contains { $0.contains("up to 3 times in 10 seconds.") })
+    }
+
+    @Test func c3_everyTimeOfParktestComesFromItsSetting() throws {
+        func limits(_ name: String, _ value: Double) throws -> ParkingLimits {
+            ParkingLimits(try settings("{ \"parking.\(name)\": \(value) }"))
+        }
+        #expect(try limits("timeHidden", 3).hidden == .seconds(3))
+        #expect(try limits("displaysSettle", 2).quiet == .seconds(2))
+        #expect(try limits("displayAppears", 3).appearing == .seconds(3))
+        #expect(try limits("displayDisappears", 3).leaving == .seconds(3))
+        #expect(try limits("displaysGoBack", 3).goingBack == .seconds(3))
+        #expect(try limits("windowArrives", 3).arriving == .seconds(3))
+        #expect(try limits("windowsReturn", 3).returning == .seconds(3))
+        #expect(try limits("ownWindowsAppear", 3).ownWindows == .seconds(3))
+        #expect(try limits("pauseBetweenLooks", 0.25).pause == .milliseconds(250))
+        #expect(try limits("pauseBetweenReturns", 0.25).returnPause == .milliseconds(250))
+        #expect(try limits("pauseBeforeLastLook", 0.25).lastLookPause == .milliseconds(250))
+        #expect(try limits("steadyAfterSleep", 3).steady == .seconds(3))
+        #expect(try limits("displayMissingAfterSleep", 30).missing == .seconds(30))
+        #expect(try limits("longestWaitAfterSleep", 30).waking == .seconds(30))
+        #expect(try limits("fightMoves", 3).fightMoves == 3)
+        #expect(try limits("fightTime", 3).fightTime == .seconds(3))
+        #expect(try limits("pauseBetweenTrialLooks", 0.03).look == .milliseconds(30))
+        #expect(try limits("testAppOpens", 3).opening == .seconds(3))
+        #expect(try limits("testAppQuits", 3).quitting == .seconds(3))
+        #expect(try limits("testAppCloses", 3).closing == .seconds(3))
+        #expect(try limits("testAppRests", 3).resting == .seconds(3))
+        #expect(try limits("testAppLastOutput", 3).lastOutput == .seconds(3))
+    }
+
+    @Test func c3_everyTimeOfTheRescueComesFromItsSetting() throws {
+        let limits = Limits(try settings("""
+            { "rescue.request": 0.5, "rescue.reading": 3, "rescue.moving": 5, "rescue.whole": 6,
+              "rescue.pauseBeforeLastLook": 0.3, "rescue.lastWindowList": 0.7, "rescue.macOSDoesNotAnswer": 7 }
+            """))
+        #expect(limits.request == .milliseconds(500) && limits.reading == .seconds(3) && limits.moving == .seconds(5))
+        #expect(limits.whole == .seconds(6) && limits.settle == .milliseconds(300))
+        #expect(limits.lastLook == .milliseconds(700) && limits.watchdog == .seconds(7))
+    }
+
+    /// The run has used up its time, and macOS needs half a second for the list. A longer
+    /// `rescue.lastWindowList` is used even if `rescue.request` is shorter.
+    @Test(arguments: [(3.0, true), (0.1, false)])
+    func c3_theWindowListHasTheChosenTime(_ seconds: Double, _ arrives: Bool) throws {
+        let limits = Limits(try settings("""
+            { "rescue.request": 0.1, "rescue.lastWindowList": \(seconds), "rescue.macOSDoesNotAnswer": 12,
+              "check.rescueTime": 13 }
+            """))
+        let mac = FakeMac(listTakes: 0.5)
+        let report = Gather(try GatherOptions(["--dry-run"]), limits: limits, start: .now - limits.whole).run(on: mac)
+        #expect(report.text.contains("macOS gave no window list") != arrives, "\(report.text)")
+    }
+
+    // MARK: 4
+
+    /// The Mac sleeps after a minute, and Ctrl-C asks for the windows back. Gives the time from waking to
+    /// the first move.
+    private func returnAfterSleep(_ json: String, _ onWaking: @escaping () -> Void) throws -> Duration {
+        var woke = Duration.zero
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30), onWaking: onWaking)
+            mac.stopWasRequested = true
+            woke = mac.now
+        }
+        _ = try run(json, .apps(["Notes"], putBack: false, hold: 10))
+        return try #require(moves.first { $0 > .seconds(50) }) - woke
+    }
+
+    private func expect(_ time: Duration, about seconds: Int) {
+        #expect(time >= .seconds(seconds) && time < .seconds(seconds + 1), "\(time)")
+    }
+
+    @Test(arguments: [("{}", 5), (#"{ "parking.steadyAfterSleep": 9 }"#, 9)])
+    func c4_waitsForSteadyDisplays(_ json: String, _ seconds: Int) throws {
+        expect(try returnAfterSleep(json) {}, about: seconds)
+        #expect(mac.frame(of: 1) == notesPlace)
+    }
+
+    @Test(arguments: [("{}", 15), (#"{ "parking.displayMissingAfterSleep": 30 }"#, 30)], [true, false])
+    func c4_waitsLongerIfADisplayIsMissingOrHasMoved(_ wait: (json: String, seconds: Int), isMissing: Bool) throws {
+        let time = try returnAfterSleep(wait.json) { [mac] in
+            if isMissing { mac.displays.removeAll { $0.id == 4 } } else { mac.move(4, to: CGPoint(x: 3360, y: 0)) }
+        }
+        expect(time, about: wait.seconds)
+        #expect(mac.frame(of: 1) == notesPlace)
+    }
+
+    @Test(arguments: [("{}", 120, "2 minutes"), (#"{ "parking.longestWaitAfterSleep": 45 }"#, 45, "45 seconds")])
+    func c4_stopsWaiting(_ json: String, _ seconds: Int, _ text: String) throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30))
+            for second in 0..<400 { mac.after(.seconds(second)) { mac.move(4, to: CGPoint(x: 3360, y: second % 2)) } }
+        }
+        let report = try run(json, .apps(["Notes"], putBack: false, hold: 10))
+        expect(try #require(moves.first { $0 > .seconds(50) }) - .seconds(90), about: seconds)
+        #expect(report.text.contains("The displays did not become steady within \(text) after the Mac woke"))
+        #expect(report.text.contains("The displays did not become steady within \(text)."))
+    }
+
+    /// Ten steady seconds with a missing display are not enough when the time is up.
+    @Test func c4_aMissingDisplayIsNotSteadyAtTheLimit() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) { mac.displays.removeAll { $0.id == 3 } }
+            for second in stride(from: 0, through: 110, by: 2) {
+                mac.after(.seconds(second)) { mac.move(4, to: CGPoint(x: 3360, y: second % 4 == 0 ? -1079 : 0)) }
+            }
+        }
+        #expect(try run("{}", .apps(["Notes"], putBack: false, hold: 10)).text.contains("did not become steady"))
+    }
+
+    /// The longest times that fit together leave room for slow looks and for a display that vanishes late.
+    @Test(arguments: [
+        #"{ "parking.displayMissingAfterSleep": 114.9 }"#,
+        #"{ "parking.steadyAfterSleep": 10, "parking.displayMissingAfterSleep": 10, "parking.longestWaitAfterSleep": 20.1 }"#,
+    ], [Duration.zero, .milliseconds(45)])
+    func c4_theLongestAcceptedTimesStillWork(_ json: String, look: Duration) throws {
+        for isMissing in [true, false] {
+            let crashed = try crash()
+            if isMissing { crashed.displays.removeAll { $0.id == 4 } }
+            crashed.lookTakes = look
+            let report = ParkingRestore(on: crashed, settings: try file(json)).run()
+            #expect(crashed.frame(of: 1) == notesPlace && !report.text.contains("did not become steady"))
+        }
+    }
+
+    @Test(arguments: [Duration.zero, .milliseconds(45)])
+    func c4_aDisplayThatVanishesLateIsWaitedFor(look: Duration) throws {
+        mac.lookTakes = look
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) { mac.after(.seconds(1)) { mac.displays.removeAll { $0.id == 4 } } }
+        }
+        let report = try run(
+            #"{ "parking.displayMissingAfterSleep": 114.9 }"#, .apps(["Notes"], putBack: false, hold: 10))
+        #expect(!report.text.contains("did not become steady"))
+        #expect(mac.frame(of: 1) == notesPlace)
+    }
+
+    private func crash() throws -> FakeParkingMac {
+        var crashed: FakeParkingMac?
+        mac.at(.seconds(60)) { [mac] in crashed = mac.afterCrash() }
+        _ = try run("{}", .apps(["Notes"], putBack: false, hold: 10))
+        return try #require(crashed)
+    }
+
+    @Test(arguments: [
+        ("{}", 5, 15), (#"{ "parking.steadyAfterSleep": 8, "parking.displayMissingAfterSleep": 20 }"#, 8, 20),
+    ], ["there", "missing", "moved"])
+    func c4_restoreWaitsInTheSameWay(_ wait: (json: String, steady: Int, missing: Int), display: String) throws {
+        let crashed = try crash()
+        if display == "missing" { crashed.displays.removeAll { $0.id == 4 } }
+        if display == "moved" { crashed.move(4, to: CGPoint(x: 3360, y: 0)) }
+        _ = ParkingRestore(on: crashed, settings: try file(wait.json)).run()
+        expect(try #require(crashed.actionTimes.first { $0 > .zero }), about: display == "there" ? wait.steady : wait.missing)
+        #expect(crashed.frame(of: 1) == notesPlace)
+    }
+
+    @Test func c4_restoreStopsWaiting() throws {
+        let crashed = try crash()
+        for second in 0..<400 { crashed.at(.seconds(second)) { crashed.move(4, to: CGPoint(x: 3360, y: second % 2)) } }
+        let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.longestWaitAfterSleep": 45 }"#)).run()
+        expect(crashed.now, about: 45)
+        #expect(report.status == 2 && report.text.contains("within 45 seconds") && crashed.actions.isEmpty)
+        #expect(report.lines.last == "  parking.longestWaitAfterSleep: 45 s, default 120 s")
+    }
+
+    // MARK: 5 and 6
+
+    @Test func c5_listsTheSettings() throws {
+        #expect(try ParkingCommand(["settings"]) == .settings)
+        for option in ["--put-back", "--hold", "x"] { #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(["settings", option]) } }
+        let good = try #require(ParkingReport.withoutMac(.settings, settings: file(#"{ "parking.timeHidden": 5 }"#)))
+        #expect(good.status == 0 && good.lines.contains { $0.hasPrefix("* parking.timeHidden: 5 s") })
+        let bad = try #require(ParkingReport.withoutMac(.settings, settings: file("no")))
+        #expect(bad.status == 2 && bad.lines.contains { $0.hasPrefix("  parking.timeHidden: 20 s") })
+        #expect(ParkingTest(.settings, on: mac, settings: Settings()) == nil)
+    }
+
+    @Test(arguments: [
+        ParkingCommand.plan, .own(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false),
+        .reopens(putBack: false),
+    ])
+    func c6_aBadFileStopsEveryTest(_ command: ParkingCommand) throws {
+        #expect(ParkingReport.withoutMac(command, settings: try file("{}")) == nil)
+        let report = try #require(ParkingReport.withoutMac(command, settings: file(#"{ "parking.timeHidden": 0 }"#)))
+        #expect(report.status == 2 && report.isRefusal)
+        #expect(report.text.contains("parking.timeHidden must be a number of seconds from 1 to 3600, not 0"))
+        #expect(report.text.contains("No window was moved and no display was created."))
+    }
+
+    // MARK: 7
+
+    @Test(arguments: ["no", #"{ "parking.steadyAfterSleep": 50 }"#, #"{ "parking.steadyAfterSleep": 2, "x": 1 }"#])
+    func c7_restoreWorksWithABadFile(_ json: String) throws {
+        let crashed = try crash()
+        #expect(crashed.frame(of: 1) != notesPlace)
+        let file = try file(json)
+        #expect(ParkingReport.withoutMac(.restore, settings: file) == nil)
+        let report = ParkingRestore(on: crashed, settings: file).run()
+        #expect(report.status == 0 && crashed.frame(of: 1) == notesPlace && crashed.saved == nil)
+        #expect(crashed.messages.first == "\(try #require(file.problem))\nThe defaults are used.")
+        expect(try #require(crashed.actionTimes.first), about: 5)
+        #expect(!report.text.contains("Changed settings"))
+    }
+
+    // MARK: 8 and 9
+
+    @Test func c8_theResultsNameEachChangedSetting() throws {
+        let json = #"{ "parking.timeHidden": 5, "parking.windowsReturn": 12, "check.stopEnds": 9 }"#
+        #expect(try run(json).lines.suffix(3) == [
+            "Changed settings:", "  parking.timeHidden: 5 s, default 20 s", "  parking.windowsReturn: 12 s, default 10 s",
+        ])
+        #expect(try !run("{}").text.contains("Changed settings"))
+        let report = ParkingRestore(on: try crash(), settings: try file(json)).run()
+        #expect(report.status == 0 && report.lines.suffix(3).first == "Changed settings:")
+    }
+
+    @Test func c9_theOptionWins() throws {
+        let report = try run(#"{ "parking.timeHidden": 5 }"#, .apps(["Notes"], putBack: false, hold: 10))
+        #expect(report.status == 0 && mac.now >= .seconds(600))
+        #expect(mac.messages.contains { $0.contains("for 10 minutes.") })
+        // The setting was not used.
+        #expect(!report.text.contains("Changed settings"))
+    }
+}

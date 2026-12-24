@@ -2,6 +2,7 @@ import CVirtualDisplay
 import Dispatch
 import Foundation
 import OmniparkCore
+import OmniparkSettings
 import TestAppCore
 import Testing
 
@@ -14,7 +15,7 @@ import Testing
         #expect(canNumberAccessibilityWindows)
     }
 
-    @Test func aLockIsHeldOnceAndFreedWithItsFile() throws {
+    @Test func aLockIsHeldOnceAndFreedWithItsFile() async throws {
         let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID()).lock").path
         defer { try? FileManager.default.removeItem(atPath: path) }
         // The file alone, as a crash leaves it, does not count.
@@ -22,7 +23,8 @@ import Testing
         #expect(flock(other, LOCK_EX | LOCK_NB) == 0)
         #expect(FileLock(path: path).result == .busy)
         close(other)
-        #expect(FileLock(path: path).result == .taken)
+        // A program that another test starts at this moment shares the file until it runs.
+        #expect(try await wait { FileLock(path: path).result == .taken })
         #expect(FileLock(path: path).result == .busy)
         #expect(FileLock(path: "/no/such/folder/lock").result == .failed)
     }
@@ -56,8 +58,8 @@ import Testing
 
     // MARK: Starting a test application, tried with small programs without a window
 
-    private func start(_ script: String) throws -> TestAppProcess {
-        try TestAppProcess(URL(filePath: "/bin/sh"), ["-c", script])
+    private func start(_ script: String, _ settings: Settings = Settings()) throws -> TestAppProcess {
+        try TestAppProcess(URL(filePath: "/bin/sh"), ["-c", script], settings: settings)
     }
 
     private func wait(until isDone: () -> Bool) async throws -> Bool {
@@ -77,13 +79,19 @@ import Testing
         #expect(getpgid(program.status.pid) != getpgrp())
     }
 
+    @Test func aTestApplicationGetsTheSettings() async throws {
+        let settings = try Settings(json: Data(#"{ "testApps.equalLooks": 7 }"#.utf8))
+        let program = try start("echo \"$OMNIPARK_SETTINGS\"", settings)
+        #expect(try await wait { program.status.output == "{\"testApps.equalLooks\":7}\n" })
+    }
+
     @Test func tellsANormalEndFromAnother() async throws {
         for (script, end) in [("exit 0", true), ("exit 3", false), ("kill -SEGV $$", false)] {
             let program = try start(script)
             #expect(try await wait { program.status.end != nil })
             #expect((program.status.end == .normal) == end)
         }
-        #expect(throws: (any Error).self) { try TestAppProcess(URL(filePath: "/no/such/program"), []) }
+        #expect(throws: (any Error).self) { try TestAppProcess(URL(filePath: "/no/such/program"), [], settings: Settings()) }
     }
 
     @Test func killsAProgramThatIgnoresRequests() async throws {

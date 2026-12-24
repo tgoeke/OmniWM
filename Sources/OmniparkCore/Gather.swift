@@ -1,24 +1,31 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 
-/// Times are measured from the start of the run.
+/// The settings of the group `rescue`, which says what each one is for. Times are measured from the
+/// start of the run.
 public struct Limits: Sendable {
     /// For one request to an application.
-    public static let request = Duration.seconds(1)
-
-    /// For the window list after an application used up the time.
-    static let lastLook = Duration.milliseconds(500)
-    /// Ends a run in which macOS itself does not answer.
-    public static let watchdog = Duration.milliseconds(9500)
-
+    public var request: Duration
     /// A slow application must leave time to move the windows of the others.
-    public var reading = Duration.seconds(4)
-    public var moving = Duration.milliseconds(7500)
-    public var whole = Duration.seconds(8)
-    /// The wait before the last look at a window that was moved.
-    public var settle = Duration.milliseconds(400)
+    var reading: Duration
+    var moving: Duration
+    var whole: Duration
+    var settle: Duration
+    /// At least this long for a window list, even after an application used up the time.
+    var lastLook: Duration
+    /// Ends a run in which macOS itself does not answer.
+    public var watchdog: Duration
 
-    public init() {}
+    public init(_ settings: Settings) {
+        request = settings.time(.rescueRequest)
+        reading = settings.time(.rescueReading)
+        moving = settings.time(.rescueMoving)
+        whole = settings.time(.rescueWhole)
+        settle = settings.time(.rescuePauseBeforeLastLook)
+        lastLook = settings.time(.rescueLastWindowList)
+        watchdog = settings.time(.rescueMacOSDoesNotAnswer)
+    }
 }
 
 /// One run of `gather-windows`.
@@ -27,7 +34,7 @@ public struct Gather: Sendable {
     let limits: Limits
     let start: ContinuousClock.Instant
 
-    public init(_ options: GatherOptions, limits: Limits = Limits(), start: ContinuousClock.Instant = .now) {
+    public init(_ options: GatherOptions, limits: Limits, start: ContinuousClock.Instant) {
         self.options = options
         self.limits = limits
         self.start = start
@@ -131,14 +138,14 @@ public struct Gather: Sendable {
     /// window that was moved.
     private func lookAgain(at mac: any MacReader, _ seen: Seen, _ findings: inout Findings) {
         guard !findings.leftBehind.isEmpty else { return }
-        if options.dryRun { Thread.sleep(forTimeInterval: limits.settle / .seconds(1)) }
+        if options.dryRun { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
         guard let listed = listedWindows(on: mac) else { return }
         let list = WindowList(listed.filter { seen.lost.contains($0.number) }, reported: seen.reported)
         findings.leftBehind = LeftBehind(list, reported: seen.reported, displays: mac.displays)
     }
 
     private func listedWindows(on mac: any MacReader) -> [ListedWindow]? {
-        let deadline = max(start + limits.whole, .now + Limits.lastLook)
-        return runTogether([0], until: min(deadline, .now + Limits.request)) { _ in mac.listedWindows() }[0] ?? nil
+        let deadline = max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook)
+        return runTogether([0], until: deadline) { _ in mac.listedWindows() }[0] ?? nil
     }
 }

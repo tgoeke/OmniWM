@@ -17,12 +17,12 @@ import TestAppCore
     }
 
     @Test func aWindowThatKeepsMovingNeverSettles() {
-        let readings = (0..<SettlingRule.mostReadings).map { asked.offsetBy(dx: CGFloat($0), dy: 0) }
+        let readings = (0..<20).map { asked.offsetBy(dx: CGFloat($0), dy: 0) }
         #expect(!answers(for: readings).contains(true))
     }
 
     private func answers(for readings: [CGRect]) -> [Bool] {
-        var rule = SettlingRule()
+        var rule = SettlingRule(readingsNeeded: 5)
         return readings.map { rule.isSettled(at: $0) }
     }
 }

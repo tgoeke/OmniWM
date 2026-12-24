@@ -1,6 +1,8 @@
 import Foundation
 import OmniparkCore
 import OmniparkMac
+import OmniparkSettings
+import Synchronization
 
 let start = ContinuousClock.now
 
@@ -20,14 +22,28 @@ do {
     exit(2)
 }
 
-// Every step after RunningMac() has its own limit, so this only ends a run that has moved nothing.
+// A mistake in the settings must never stop a rescue. So it is named after the rescue: writing waits if
+// nobody reads the output.
+let file = SettingsFile.fromStarter()
+let mistakes = file.problem.map { $0 + "\nThe defaults were used." }
+let limits = Limits(file.settings)
+/// The exit status, once the rescue is over.
+let finished = Mutex<Int32?>(nil)
+
+// Every step after RunningMac(request:) has its own limit, so this only ends a run that has moved nothing,
+// or one whose output nobody reads.
 Thread.detachNewThread {
-    Thread.sleep(forTimeInterval: Limits.watchdog / .seconds(1))
+    Thread.sleep(forTimeInterval: max(0, (start + limits.watchdog - .now).inSeconds))
+    if let status = finished.withLock({ $0 }) { _exit(status) }
     say("macOS did not answer. Nothing was moved.", to: STDERR_FILENO)
+    // Short enough for a pipe that nobody reads.
+    if let mistakes { say(String(mistakes.prefix(4000)), to: STDERR_FILENO) }
     _exit(2)
 }
 
-let report = Gather(options, start: start).run(on: RunningMac())
+let report = Gather(options, limits: limits, start: start).run(on: RunningMac(request: limits.request))
+finished.withLock { $0 = report.status }
 say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
+if let mistakes { say(mistakes, to: STDERR_FILENO) }
 // Leaves threads behind that still wait for an application.
 _exit(report.status)

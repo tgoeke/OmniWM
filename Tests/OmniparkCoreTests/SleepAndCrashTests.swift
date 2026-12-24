@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 import Testing
 
 @testable import OmniparkCore
@@ -19,14 +20,14 @@ import Testing
     }
 
     private func run(_ command: ParkingCommand? = nil) throws -> ParkingReport {
-        let report = try #require(ParkingTest(command ?? both, on: mac)).run()
+        let report = try #require(ParkingTest(command ?? both, on: mac, settings: Settings())).run()
         #expect(mac.creations <= 1)
         return report
     }
 
     private func restore(_ mac: FakeParkingMac) -> ParkingReport {
         let before = mac.actions.count
-        let report = ParkingRestore(on: mac).run()
+        let report = ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run()
         #expect(!mac.actions[before...].contains { if case .origins = $0 { true } else { $0 == .create || $0 == .remove } })
         return report
     }
@@ -258,7 +259,7 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 1)
-        #expect(report.text.contains("The displays did not become steady within two minutes after the Mac woke"))
+        #expect(report.text.contains("The displays did not become steady within 2 minutes after the Mac woke"))
         #expect(mac.awake >= .seconds(180) && mac.awake < .seconds(200))
         // Its display is not there.
         #expect(mac.frame(of: 1) == rect(0, 30, 800, 600))
@@ -585,11 +586,11 @@ import Testing
     @Test(arguments: [ParkingCommand.own(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false)])
     func c8_refusesUntilTheWindowsAreRestored(_ command: ParkingCommand) throws {
         let crashed = try crash()
-        let report = try #require(ParkingTest(command, on: crashed)).run()
+        let report = try #require(ParkingTest(command, on: crashed, settings: Settings())).run()
         #expect(report.isRefusal && report.lines[0].contains("Run parktest restore first."))
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
         _ = restore(crashed)
-        #expect(try #require(ParkingTest(command, on: crashed)).run().status == 0)
+        #expect(try #require(ParkingTest(command, on: crashed, settings: Settings())).run().status == 0)
     }
 
     @Test(arguments: [ParkingCommand.own(putBack: false, hold: 10), .fightsBack(putBack: false), .reopens(putBack: false)])
@@ -598,7 +599,7 @@ import Testing
         mac.at(.seconds(3)) { [mac] in crashed = [mac.afterCrash(), mac.afterCrash()] }
         _ = try run(command)
         try #require(crashed.count == 2 && crashed.allSatisfy { $0.saved != nil })
-        #expect(try #require(ParkingTest(both, on: crashed[0])).run().status == 0)
+        #expect(try #require(ParkingTest(both, on: crashed[0], settings: Settings())).run().status == 0)
         let report = restore(crashed[1])
         #expect(report.status == 0 && report.lines[0].contains("nothing to restore"))
         #expect(crashed[1].actions.isEmpty && crashed[1].saved == nil)
@@ -616,12 +617,12 @@ import Testing
         for data in damaged {
             let crashed = mac.afterCrash()
             crashed.saved = data
-            #expect(try #require(ParkingTest(both, on: crashed)).run().lines[0].contains("parktest restore"))
+            #expect(try #require(ParkingTest(both, on: crashed, settings: Settings())).run().lines[0].contains("parktest restore"))
             let report = restore(crashed)
             #expect(report.status == 2 && report.lines[0].contains("damaged"))
             #expect(report.lines.contains("No window was moved."))
             #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside == data)
-            #expect(try #require(ParkingTest(both, on: crashed)).run().status == 0)
+            #expect(try #require(ParkingTest(both, on: crashed, settings: Settings())).run().status == 0)
         }
     }
 

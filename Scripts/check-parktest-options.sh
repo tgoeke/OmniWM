@@ -18,7 +18,7 @@ refuses() {
     fi
 }
 
-refuses "expected plan, own, apps, fights-back, reopens or restore"
+refuses "expected plan, own, apps, fights-back, reopens, restore or settings"
 refuses "unknown command --no-such-option" --no-such-option
 refuses "unknown option --no-such-option" plan --no-such-option
 refuses "unknown option --put-back" plan --put-back
@@ -30,6 +30,7 @@ refuses "--hold must be followed" own --hold
 refuses "--hold must be followed" apps --apps Notes --hold 61
 refuses "unknown option --hold" reopens --hold 10
 refuses "unknown option --put-back" restore --put-back
+refuses "unknown option --hold" settings --hold 10
 refuses "--apps must be followed" apps
 refuses "--apps must be followed" apps --put-back --apps ""
 

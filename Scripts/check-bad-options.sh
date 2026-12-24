@@ -21,7 +21,8 @@ refuses() {
 for word in Windows Frozen Fighter Reopener; do
     refuses "$word" "unknown option --no-such-option" --no-such-option
     refuses "$word" "--frame must be" --frame 0,0,10,10
-    refuses "$word" "--close-after must be" --close-after 4201
+    # More than any setting allows, so that no window can open.
+    refuses "$word" "--close-after must be" --close-after 86401
 done
 refuses Windows "--state must be" --state sideways
 refuses Frozen "--freeze must be" --freeze 0

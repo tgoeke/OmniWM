@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 
 /// What a test measured.
 struct ParkingResults {
@@ -20,6 +21,7 @@ struct ParkingResults {
     var sleepNotes: [String]
     /// Something that went wrong with the saved positions, or that still needs them.
     var savedNote: String?
+    var changedSettings: [String]
     var ended: Duration
 }
 
@@ -40,6 +42,15 @@ public struct ParkingReport: Equatable, Sendable {
     static func refused(_ reasons: [String]) -> ParkingReport {
         ParkingReport(lines: reasons + ["No window was moved and no display was created."], status: 2)
     }
+
+    /// The whole answer of `parktest settings`, and of any command that a bad settings file stops.
+    public static func withoutMac(_ command: ParkingCommand, settings file: SettingsFile) -> ParkingReport? {
+        if command == .settings { return ParkingReport(lines: file.list, status: file.problem == nil ? 0 : 2) }
+        guard command != .restore, let problem = file.problem else { return nil }
+        return refused([problem, "Run parktest settings to see every setting."])
+    }
+
+    func adding(_ more: [String]) -> ParkingReport { ParkingReport(lines: lines + more, status: status) }
 
     /// For `parktest plan`, which only reads.
     @MainActor
@@ -147,6 +158,7 @@ public struct ParkingReport: Equatable, Sendable {
             lines.append("The put-back lasts only until parktest ends. Run parktest plan now to check the displays.")
         }
 
+        lines += results.changedSettings
         self.lines = lines
         isRefusal = false
         let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && results.savedNote == nil && isFinal && hasRightName
@@ -189,8 +201,8 @@ extension Stop {
         switch self {
         case .notSaved: "The positions of the windows could not be saved, so no window was moved."
         case .slept: "The Mac slept, so the test stopped."
-        case .unsteadyAfterSleep:
-            "The displays did not become steady within two minutes after the Mac woke, so the test stopped."
+        case .unsteadyAfterSleep(let waited):
+            "The displays did not become steady within \(waited.plainText) after the Mac woke, so the test stopped."
         case .requested: "The test was stopped early."
         case .displaysMoved: "macOS moved a physical display because of the parking display, so the test stopped."
         case .putBackFailed: "A physical display could not be returned to its place, so the test stopped."
@@ -301,6 +313,6 @@ extension CGFloat {
 }
 
 extension Duration {
-    var text: String { String(format: "%.1f seconds", self / .seconds(1)) }
-    var exactText: String { String(format: "%.2f seconds", self / .seconds(1)) }
+    var text: String { String(format: "%.1f seconds", inSeconds) }
+    var exactText: String { String(format: "%.2f seconds", inSeconds) }
 }

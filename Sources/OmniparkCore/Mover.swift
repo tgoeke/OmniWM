@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 import Synchronization
 
 struct Move: Sendable {
@@ -43,7 +44,7 @@ final class Mover: Sendable {
     private func move(_ moves: [Move]) throws {
         for move in moves { try self.move(move) }
         // Some applications put their windows back a moment later.
-        Thread.sleep(forTimeInterval: settle / .seconds(1))
+        Thread.sleep(forTimeInterval: settle.inSeconds)
         for move in moves {
             guard let frame = try readBack(move), !frame.hasSize(of: move.target) else { continue }
             // A window that was put back is left there. Only a changed size is corrected.

@@ -40,8 +40,8 @@ public enum TestWindow: String, Sendable {
     /// macOS can still list the windows for a moment.
     func close(_ windows: [Int])
     func closeAll()
-    func gatherWindows(_ arguments: [String], limit: Double) -> Run
-    func wait(_ seconds: Double)
+    func gatherWindows(_ arguments: [String], limit: Duration) -> Run
+    func wait(_ duration: Duration)
     /// Tells the owner something at once.
     func say(_ text: String)
 }

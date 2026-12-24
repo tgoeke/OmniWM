@@ -1,0 +1,85 @@
+#!/bin/bash
+# Starts the programs with settings files in a temporary home folder. It opens and moves no window:
+# parktest only lists, omnipark-check is refused, and gather-windows runs with --dry-run.
+# `make build` builds them first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+read -r -a flags <<< "${SWIFT_FLAGS:-}"
+programs="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"
+home="$(mktemp -d)"
+trap 'rm -rf "$home"' EXIT
+# macOS gives this folder to a program instead of the real home folder.
+export CFFIXED_USER_HOME="$home"
+file="$home/.config/omnipark/settings.json"
+
+fail() {
+    echo "FAILED: $1" >&2
+    exit 1
+}
+
+# Usage: expect STATUS TEXT PROGRAM ARGUMENTS
+expect() {
+    local wanted="$1" text="$2" program="$3" status=0 output
+    shift 3
+    output="$("$programs/$program" "$@" 2>&1)" || status=$?
+    [[ $status -eq $wanted ]] || fail "$program $*: status $status, output: $output"
+    [[ "$output" == *"$text"* ]] || fail "$program $*: no \"$text\" in: $output"
+}
+
+# Also proves that the owner's own file is not used below.
+expect 0 "Settings file: $file" parktest settings
+expect 0 "It does not exist" parktest settings
+[[ -z "$(ls -A "$home")" ]] || fail "a file was created"
+
+mkdir -p "$(dirname "$file")"
+echo '{ "parking.timeHidden": 5 }' > "$file"
+expect 0 "* parking.timeHidden: 5 s (changed, default 20 s" parktest settings
+
+echo '{ "parking.timeHidden": 0 }' > "$file"
+mistake="parking.timeHidden must be a number of seconds from 1 to 3600, not 0"
+expect 2 "$mistake" parktest settings
+expect 2 "  parking.timeHidden: 20 s (default" parktest settings
+expect 2 "$mistake" parktest plan
+expect 2 "No window was moved and no display was created." parktest plan
+expect 2 "$mistake" omnipark-check save
+
+# The rescue goes on. Its exit status depends on the windows that are open now.
+output="$("$programs/gather-windows" --dry-run 2>&1)" || true
+[[ "$output" == *"$mistake"*"The defaults were used."* ]] || fail "gather-windows did not name the mistake"
+[[ "$output" == *"Skipped: "* || "$output" == *"Nothing was moved."* ]] || fail "gather-windows did not go on"
+
+# Nor does a message that nobody reads, however long it is. The command ends by itself after 9.5 seconds.
+awk 'BEGIN { printf "{"; for (i = 0; i < 9000; i++) printf "%s\"n%d\":1", i ? "," : "", i; print "}" }' > "$file"
+mkfifo "$home/unread"
+exec 3<> "$home/unread"
+"$programs/gather-windows" --dry-run >&3 2>&3 &
+rescue=$!
+for ((tenth = 0; tenth < 200; tenth++)); do
+    kill -0 "$rescue" 2> /dev/null || break
+    sleep 0.1
+done
+if kill -0 "$rescue" 2> /dev/null; then
+    kill -9 "$rescue"
+    fail "gather-windows never ended, because nobody read its output"
+fi
+wait "$rescue" || true
+output="$(dd bs=8192 count=1 <&3 2> /dev/null)"
+exec 3>&-
+# The result comes first.
+result="${output%%Mistakes in the settings file*}"
+[[ "$output" == *"Mistakes in the settings file"* ]] || fail "gather-windows did not name the mistakes: $output"
+[[ "$result" == *"Skipped: "* || "$result" == *"Nothing was moved."* ]] || fail "gather-windows gave no result first"
+[[ "$result" != *"macOS did not answer"* ]] || fail "gather-windows did not go on"
+
+# Programs that a tool starts get its settings, and do not look at the file, which is bad here. Exit status 2
+# comes from the option, so no window opens.
+export OMNIPARK_SETTINGS='{"testApps.longestRun":4000}'
+output="$("$programs/gather-windows" --dry-run 2>&1)" || true
+[[ "$output" != *"settings file"* ]] || fail "gather-windows read the file and not the settings that it was given"
+app=".build/test-apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows"
+output="$("$app" --close-after 86401 2>&1)" && fail "a bad option was accepted"
+[[ "$output" == *"from 1 to 4000"* ]] || fail "a test application did not use the settings that it was given: $output"
+unset OMNIPARK_SETTINGS
+
+echo "The settings file is used, and a bad one does not stop a rescue"

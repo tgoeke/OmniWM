@@ -1,5 +1,6 @@
 import AppKit
 import OmniparkCore
+import OmniparkSettings
 import Synchronization
 import TestAppCore
 
@@ -9,10 +10,11 @@ final class TestAppProcess: Sendable {
     private let process = Process()
     private let bytes = Mutex<[UInt8]>([])
 
-    init(_ program: URL, _ arguments: [String]) throws {
+    init(_ program: URL, _ arguments: [String], settings: Settings) throws {
         let pipe = Pipe()
         process.executableURL = program
         process.arguments = arguments
+        process.environment = settings.environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice

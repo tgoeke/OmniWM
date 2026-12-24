@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 import TestAppCore
 
 @testable import OmniparkCore
@@ -89,6 +90,7 @@ final class FakeParkingMac: ParkingMac {
     var onMove: (Int) -> Void = { _ in }
     var ignoresMoves: Set<Int> = []
     var cannotListDisplays = false
+    var lookTakes = Duration.zero
     /// Displays without a usable area, as when AppKit does not know them yet.
     var unknownToAppKit: Set<UInt32> = []
 
@@ -114,7 +116,7 @@ final class FakeParkingMac: ParkingMac {
     var reportedWindow: Int?
     /// How much further from home each return of Test Fighter ends.
     var fighterMiss: CGFloat = 0
-    var fighterPause = FightRules.pause
+    var fighterPause = Settings().time(.testAppsPauseBeforeFightingBack)
     var fighterFightsBack = true
     /// Nil ignores the request to quit.
     var quitEnd: TestAppStatus.End? = .normal
@@ -242,6 +244,7 @@ final class FakeParkingMac: ParkingMac {
 
     func readings() -> [DisplayReading] {
         defer { unread = [] }
+        now += lookTakes
         return unread + [DisplayReading(time: now, displays: cannotListDisplays ? nil : displays)]
     }
 
@@ -318,7 +321,7 @@ final class FakeParkingMac: ParkingMac {
 
     func startTestApp(_ kind: TestAppKind, _ arguments: [String]) -> Bool {
         actions.append(.startApp(kind))
-        guard let options = try? Options(kind: kind, arguments: arguments) else { return false }
+        guard let options = try? Options(kind: kind, arguments: arguments, longestRun: 4200) else { return false }
         starts += 1
         let start = starts
         testAppKind = kind

@@ -1,40 +1,60 @@
 import CoreGraphics
+import OmniparkSettings
 import TestAppCore
 
-public struct ParkingLimits: Sendable {
-    public var hidden = Duration.seconds(20)
-    /// The displays have settled when nothing has changed for this long.
-    var quiet = Duration.seconds(1)
-    var appearing = Duration.seconds(10)
-    /// The first removal of a virtual display can be slow.
-    var leaving = Duration.seconds(15)
-    /// For macOS to return physical displays by itself.
-    var goingBack = Duration.seconds(5)
-    /// For a window to arrive after a move.
-    var arriving = Duration.seconds(1)
-    /// For applications that do not answer when their windows must return.
-    var returning = Duration.seconds(10)
-    var pause = Duration.milliseconds(50)
+/// The settings of the group `parking`, which says what each one is for.
+struct ParkingLimits: Sendable {
+    var hidden: Duration
+    let quiet: Duration
+    let appearing: Duration
+    let leaving: Duration
+    let goingBack: Duration
+    let arriving: Duration
+    let returning: Duration
+    let ownWindows: Duration
+    let pause: Duration
+    let returnPause: Duration
+    let lastLookPause: Duration
 
     // After sleep
-    /// The displays are steady when nothing has changed for this long.
-    var steady = Duration.seconds(5)
-    /// The same if a display is missing, because some need longer than others.
-    var missing = Duration.seconds(15)
-    var waking = Duration.seconds(120)
+    let steady: Duration
+    let missing: Duration
+    let waking: Duration
 
     // For the test applications
-    var fightMoves = 10
-    var fightTime = Duration.seconds(10)
-    /// Short, because the moves of a fight are timed.
-    var look = Duration.milliseconds(20)
-    var opening = Duration.seconds(10)
-    var quitting = Duration.seconds(5)
-    var closing = Duration.seconds(2)
-    /// How long a window is watched before its application quits, and after it opened again.
-    var resting = Duration.seconds(1)
+    let fightMoves: Int
+    let fightTime: Duration
+    let look: Duration
+    let opening: Duration
+    let quitting: Duration
+    let closing: Duration
+    let resting: Duration
+    let lastOutput: Duration
 
-    public init() {}
+    init(_ settings: Settings) {
+        hidden = settings.time(.parkingTimeHidden)
+        quiet = settings.time(.parkingDisplaysSettle)
+        appearing = settings.time(.parkingDisplayAppears)
+        leaving = settings.time(.parkingDisplayDisappears)
+        goingBack = settings.time(.parkingDisplaysGoBack)
+        arriving = settings.time(.parkingWindowArrives)
+        returning = settings.time(.parkingWindowsReturn)
+        ownWindows = settings.time(.parkingOwnWindowsAppear)
+        pause = settings.time(.parkingPauseBetweenLooks)
+        returnPause = settings.time(.parkingPauseBetweenReturns)
+        lastLookPause = settings.time(.parkingPauseBeforeLastLook)
+        steady = settings.time(.parkingSteadyAfterSleep)
+        missing = settings.time(.parkingDisplayMissingAfterSleep)
+        waking = settings.time(.parkingLongestWaitAfterSleep)
+        fightMoves = settings.count(.parkingFightMoves)
+        fightTime = settings.time(.parkingFightTime)
+        look = settings.time(.parkingPauseBetweenTrialLooks)
+        opening = settings.time(.parkingTestAppOpens)
+        quitting = settings.time(.parkingTestAppQuits)
+        closing = settings.time(.parkingTestAppCloses)
+        resting = settings.time(.parkingTestAppRests)
+        lastOutput = settings.time(.parkingTestAppLastOutput)
+    }
 }
 
 /// Why a test ended early.
@@ -42,7 +62,7 @@ enum Stop: Error, Equatable {
     case notSaved
     /// During a step or a trial that sleep makes worthless.
     case slept
-    case unsteadyAfterSleep
+    case unsteadyAfterSleep(waited: Duration)
     case requested
     /// Because of the parking display, and `--put-back` was not given.
     case displaysMoved
@@ -100,6 +120,8 @@ public final class ParkingTest {
 
     let mac: any ParkingMac
     let limits: ParkingLimits
+    /// For the results.
+    private let changedSettings: [String]
     private let trial: Trial
     /// Turned off for good at the first change that may be the owner's.
     private var mayPutBack: Bool
@@ -132,21 +154,24 @@ public final class ParkingTest {
     private(set) var testWindow: ChosenWindow?
 
     /// Nil for a command that starts no test.
-    public init?(_ command: ParkingCommand, on mac: any ParkingMac, limits: ParkingLimits = ParkingLimits()) {
-        var limits = limits
+    public init?(_ command: ParkingCommand, on mac: any ParkingMac, settings: Settings) {
+        var limits = ParkingLimits(settings)
+        var chosenTime: Duration?
         switch command {
-        case .plan, .restore: return nil
+        case .plan, .restore, .settings: return nil
         case .own(let putBack, let hold):
             (trial, mayPutBack) = (.own, putBack)
-            if let hold { limits.hidden = .seconds(60 * hold) }
+            chosenTime = hold.map(Duration.minutes)
         case .apps(let names, let putBack, let hold):
             (trial, mayPutBack) = (.apps(names), putBack)
-            if let hold { limits.hidden = .seconds(60 * hold) }
+            chosenTime = hold.map(Duration.minutes)
         case .fightsBack(let putBack): (trial, mayPutBack) = (.testApp(.fighter), putBack)
         case .reopens(let putBack): (trial, mayPutBack) = (.testApp(.reopener), putBack)
         }
+        if let chosenTime { limits.hidden = chosenTime }
         self.mac = mac
         self.limits = limits
+        changedSettings = settings.changes(for: .parktest, except: chosenTime == nil ? [] : [.parkingTimeHidden])
         knownSleep = mac.sleepMark
     }
 
@@ -218,7 +243,7 @@ public final class ParkingTest {
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts, isGone: isGone, parking: parking,
                 gatherWindows: mac.gatherWindows ?? "gather-windows",
-                sleepNotes: sleepNotes, savedNote: savedNote, ended: mac.now))
+                sleepNotes: sleepNotes, savedNote: savedNote, changedSettings: changedSettings, ended: mac.now))
     }
 
     private var isOwn: Bool { if case .own = trial { true } else { false } }
@@ -300,7 +325,7 @@ public final class ParkingTest {
         let numbers = mac.openOwnWindows(
             at: homes.map(startingPlace))
         // Lets the windows appear completely first.
-        mac.wait(.milliseconds(500))
+        mac.wait(limits.ownWindows)
         var opened: [ChosenWindow] = []
         for (index, home) in homes.enumerated() {
             guard index < numbers.count, let frame = mac.frame(of: numbers[index]), home.frame.contains(frame)
@@ -405,9 +430,12 @@ public final class ParkingTest {
             if isDark || wasAsleep && !mac.isAsleep { woke = mac.awake }
             wasAsleep = mac.isAsleep
             let quiet = mac.awake - max(woke, lastDifference)
-            isSteady = isCurrent && !last.physical.isEmpty && quiet >= limits.steady
-            let isComplete = expected.keys.allSatisfy { key in last.contains { $0.key == key } }
-            if isSteady, !mac.isAsleep, isComplete || quiet >= limits.missing { break }
+            // Some displays need longer than others.
+            let isAsExpected = expected.allSatisfy { key, state in
+                last.contains { $0.key == key && $0.frame == state.frame }
+            }
+            isSteady = isCurrent && !last.physical.isEmpty && quiet >= (isAsExpected ? limits.steady : limits.missing)
+            if isSteady, !mac.isAsleep { break }
             // Without news that the Mac has woken, the limit ends the wait too.
             if mac.awake - woke >= limits.waking { break }
             mac.wait(limits.pause)
@@ -420,9 +448,9 @@ public final class ParkingTest {
 
     private func noteSleep(for time: Duration, isSteady: Bool) {
         var notes = [
-            time > .milliseconds(500) ? "The Mac slept for \(time.text)." : "macOS announced sleep, but the Mac did not sleep."
+            time > .clockTolerance ? "The Mac slept for \(time.text)." : "macOS announced sleep, but the Mac did not sleep."
         ]
-        if !isSteady { notes.append("The displays did not become steady within two minutes.") }
+        if !isSteady { notes.append("The displays did not become steady within \(limits.waking.plainText).") }
         if newParkingID != nil, step != .removing, !isParkingLost, parkingDisplay(in: last) == nil {
             isParkingLost = true
             notes.append("macOS removed the parking display during sleep. parktest does not create it again.")
@@ -548,7 +576,7 @@ public final class ParkingTest {
             displays = last
             if isSteady { measureWindows(displays) }
             if case .testApp = trial { throw .slept }
-            if !isSteady { throw .unsteadyAfterSleep }
+            if !isSteady { throw .unsteadyAfterSleep(waited: limits.waking) }
         }
         if mac.stopWasRequested { throw .requested }
         if somebodyChangedDisplays { throw .displaysChanged }
@@ -582,10 +610,8 @@ public final class ParkingTest {
     }
 
     private func hideWindows(at place: ParkingPlace) throws(Stop) {
-        let seconds = limits.hidden.components.seconds
-        let time = seconds < 60 ? "\(seconds) seconds" : seconds == 60 ? "1 minute" : "\(seconds / 60) minutes"
         mac.say(
-            "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for \(time). "
+            "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for \(limits.hidden.plainText). "
                 + "Press Ctrl-C to stop.")
         let corner = parkingCorner(at: place)
         for index in windows.indices {
@@ -629,12 +655,12 @@ public final class ParkingTest {
             }
             chooseTargets(for: moved, on: observe().physical)
             for index in moved where !windows[index].wasGivenBack && !hasSlept { giveBack(index) }
-            mac.wait(.milliseconds(200))
+            mac.wait(limits.returnPause)
             observe()
             guard isReturnComplete(moved) || mac.awake >= end else { continue }
 
             // Some applications change their windows a moment later.
-            mac.wait(.milliseconds(400))
+            mac.wait(limits.lastLookPause)
             chooseTargets(for: moved, on: observe().physical)
             for index in moved where !hasSlept {
                 let frame = mac.frame(of: windows[index].window.number)

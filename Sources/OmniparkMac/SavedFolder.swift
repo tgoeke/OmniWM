@@ -35,14 +35,14 @@ struct SavedFolder {
         }
         defer { close(saved) }
         var about = stat()
-        let limit = 1_000_000
+        let mostBytes = 1_000_000
         guard fstat(saved, &about) == 0, about.st_mode & S_IFMT == S_IFREG, about.st_uid == geteuid(),
-            about.st_size <= limit
+            about.st_size <= mostBytes
         else { throw Unreadable() }
-        var bytes = [UInt8](repeating: 0, count: limit)
+        var bytes = [UInt8](repeating: 0, count: mostBytes)
         var count = 0
-        while count < limit {
-            let more = bytes.withUnsafeMutableBytes { Darwin.read(saved, $0.baseAddress! + count, limit - count) }
+        while count < mostBytes {
+            let more = bytes.withUnsafeMutableBytes { Darwin.read(saved, $0.baseAddress! + count, mostBytes - count) }
             if more < 0, errno == EINTR { continue }
             guard more >= 0 else { throw Unreadable() }
             if more == 0 { break }

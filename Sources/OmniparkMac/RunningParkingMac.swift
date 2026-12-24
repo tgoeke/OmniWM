@@ -2,13 +2,15 @@ import AppKit
 import CVirtualDisplay
 import Foundation
 import OmniparkCore
+import OmniparkSettings
 import TestAppCore
 
 /// The Mac that `parktest` runs on.
 @MainActor
 public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegate {
-    private let mac = RunningMac()
+    private let mac: RunningMac
     private let stop: StopRequest
+    private let settings: Settings
     private var parkingDisplay: CVirtualDisplay?
     private var wasCreated = false
     private var ownWindows: [Int: OwnWindow] = [:]
@@ -19,8 +21,10 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public private(set) var sleeps = 0
     public private(set) var isAsleep = false
 
-    public init(stop: StopRequest) {
+    public init(stop: StopRequest, settings: Settings) {
+        mac = RunningMac(request: settings.time(.rescueRequest))
         self.stop = stop
+        self.settings = settings
         super.init()
         NSApp.delegate = self
         // Lets AppKit follow the displays, for their names and usable areas.
@@ -89,7 +93,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         let end = awake + duration
         while awake < end {
             autoreleasepool {
-                let rest = Date(timeIntervalSinceNow: (end - awake) / .seconds(1))
+                let rest = Date(timeIntervalSinceNow: (end - awake).inSeconds)
                 if let event = NSApp.nextEvent(matching: .any, until: rest, inMode: .default, dequeue: true) {
                     NSApp.sendEvent(event)
                 }
@@ -192,7 +196,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public func startTestApp(_ kind: TestAppKind, _ arguments: [String]) -> Bool {
         guard testProcess?.status.end != nil || testProcess == nil, let program = TestAppProcess.program(kind)
         else { return false }
-        guard let started = try? TestAppProcess(program, arguments) else { return false }
+        guard let started = try? TestAppProcess(program, arguments, settings: settings) else { return false }
         testProcess = started
         return true
     }

@@ -12,7 +12,100 @@ The first versions of `gather-windows` and `parktest` were deleted on December 2
 make check
 ```
 
-This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. `gather-windows` runs once, with `--dry-run`. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+
+## Settings
+
+Every wait and timeout is a setting, and so are three counts: the moves of a fight, and two for how a test window settles. Without a file, every tool uses the defaults. To change some, write only those in `~/.config/omnipark/settings.json`. For example, to give a slow monitor 30 seconds after sleep:
+
+```json
+{ "parking.displayMissingAfterSleep": 30 }
+```
+
+Times are in seconds, and decimals are accepted. The next run uses the file. Nothing has to be built again. A run reads it once, at the start, and passes the settings on to the programs that it starts, so a change during a run counts from the next one. No tool creates or changes it.
+
+`parktest settings` lists every setting with its value, default, accepted values and purpose, marks the changed ones and names the file. It changes nothing, and gives exit status `2` if the file has a mistake.
+
+- **A mistake in the file:** the output names each one and what is accepted. `parktest` and `omnipark-check` then open and move nothing, and exit with `2`. `gather-windows` and `parktest restore` say what is wrong and continue with **all** of the defaults. `gather-windows` says it after the rescue. So do the test applications.
+- **Times that depend on each other** are checked together. For example, `rescue.reading` must end before `rescue.moving` does. For a longer rescue you therefore change several times: `rescue.moving`, `rescue.whole`, `rescue.macOSDoesNotAnswer`, `check.rescueTime` and `check.timeFrozen`. The output says which one is next. After sleep, `parking.displayMissingAfterSleep` and `parking.steadyAfterSleep` together must be less than `parking.longestWaitAfterSleep`, so that there is time left if a display changes late.
+- **Results:** `parktest` and `omnipark-check rescue` end their results with each changed setting that they use, so that recorded results can be compared.
+- **`--hold`** wins over `parking.timeHidden`.
+- **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
+
+The times in the rest of this document are the defaults.
+
+### `parking`: `parktest`
+
+| Name | Default | Accepts | What It Is For |
+| --- | --- | --- | --- |
+| `parking.timeHidden` | 20 s | 1 to 3600 s | How long own and apps keep windows hidden. The option --hold wins |
+| `parking.steadyAfterSleep` | 5 s | 1 to 60 s | After sleep, how long the displays must be unchanged |
+| `parking.displayMissingAfterSleep` | 15 s | 1 to 300 s | The same if a display is missing or has moved |
+| `parking.longestWaitAfterSleep` | 120 s | 10 to 1800 s | The longest wait for steady displays after sleep and in restore |
+| `parking.displayAppears` | 10 s | 1 to 120 s | For the parking display to appear, and for each change of its place |
+| `parking.displayDisappears` | 15 s | 1 to 120 s | For the parking display to disappear. The first time can be slow |
+| `parking.displaysSettle` | 1 s | 0.5 to 10 s | How long displays must be unchanged after the parking display was changed |
+| `parking.displaysGoBack` | 5 s | 1 to 120 s | For macOS to return the physical displays by itself |
+| `parking.windowArrives` | 1 s | 0.25 to 10 s | For a window to arrive after a move. After that, macOS refused it |
+| `parking.windowsReturn` | 10 s | 2 to 120 s | For all windows to return, if an application does not answer |
+| `parking.fightTime` | 10 s | 1 to 300 s | The longest fight in fights-back |
+| `parking.fightMoves` | 10 | 1 to 100 | The most moves in fights-back |
+| `parking.testAppOpens` | 10 s | 1 to 120 s | For a test application to open its window |
+| `parking.testAppQuits` | 5 s | 0.5 to 120 s | For a test application to quit normally in reopens |
+| `parking.testAppCloses` | 2 s | 0.5 to 30 s | For a test application to end after it was closed by force |
+| `parking.testAppRests` | 1 s | 0.1 to 60 s | In reopens, how long the window is watched before quitting and after opening |
+| `parking.testAppLastOutput` | 0.2 s | 0.05 to 5 s | In fights-back, for the last count of Test Fighter to arrive |
+| `parking.ownWindowsAppear` | 0.5 s | 0.1 to 10 s | For the test windows of own to appear |
+| `parking.pauseBetweenLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at displays and windows |
+| `parking.pauseBetweenTrialLooks` | 0.02 s | 0.01 to 0.25 s | The same in fights-back and reopens, where moves are timed |
+| `parking.pauseBetweenReturns` | 0.2 s | 0.05 to 1 s | Between two attempts to return windows |
+| `parking.pauseBeforeLastLook` | 0.4 s | 0.05 to 1 s | Before the last look at returned windows, because some change a moment later |
+
+### `rescue`: `gather-windows`
+
+| Name | Default | Accepts | What It Is For |
+| --- | --- | --- | --- |
+| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. parktest uses it too |
+| `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
+| `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
+| `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
+| `rescue.pauseBeforeLastLook` | 0.4 s | 0.05 to 5 s | Before the last look at moved windows, because some go back a moment later |
+| `rescue.lastWindowList` | 0.5 s | 0.1 to 5 s | The least time for a window list from macOS, even if the rest is used up |
+| `rescue.macOSDoesNotAnswer` | 9.5 s | 2 to 27 s | From the start until the command gives up because macOS itself does not answer |
+
+### `check`: `omnipark-check`
+
+| Name | Default | Accepts | What It Is For |
+| --- | --- | --- | --- |
+| `check.rescueTime` | 10 s | 2.5 to 28 s | The longest time that a rescue may take |
+| `check.timeFrozen` | 45 s | 6 to 60 s | How long the frozen test application does not answer |
+| `check.testWindowOpens` | 10 s | 1 to 120 s | For a test window to open |
+| `check.windowComesIntoView` | 1 s | 0.1 to 10 s | For macOS to list a new test window as in view |
+| `check.windowLeavesView` | 3 s | 0.1 to 30 s | For a minimized or hidden test window to leave the view |
+| `check.windowCloses` | 2 s | 0.5 to 30 s | For macOS to stop listing a closed test window |
+| `check.fullscreenCloses` | 1.5 s | 0.5 to 30 s | For the display to go back after the fullscreen window has closed |
+| `check.programEnds` | 2 s | 0.5 to 10 s | For a program to end after it was stopped by force |
+| `check.lastOutput` | 1 s | 0.1 to 10 s | For the last output of a program that has ended |
+| `check.stopEnds` | 10 s | 1 to 60 s | After Ctrl-C, for the test windows to close |
+| `check.pauseAfterRescue` | 0.5 s | 0.1 to 5 s | After each run of gather-windows, because a window can still be moving |
+| `check.pauseBetweenLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at a test window that opens |
+| `check.pauseBetweenWindowLists` | 0.1 s | 0.01 to 0.25 s | Between two looks at the window list after closing a test window |
+
+### `testApps`: Test applications
+
+| Name | Default | Accepts | What It Is For |
+| --- | --- | --- | --- |
+| `testApps.pauseBetweenLooks` | 0.1 s | 0.02 to 1 s | Between two looks of a test application at its own new window |
+| `testApps.equalLooks` | 5 | 2 to 50 | Equal looks in a row after which the window has settled |
+| `testApps.mostLooks` | 20 | 2 to 100 | The most looks while the window settles |
+| `testApps.stateChanges` | 5 s | 0.5 to 60 s | For the window to be minimized, hidden or fullscreen |
+| `testApps.pauseBeforeFightingBack` | 0.15 s | 0.05 to 2 s | Before Test Fighter moves its window back |
+| `testApps.pauseBeforeFreezing` | 0.5 s | 0.1 to 10 s | Before Test Frozen stops answering, so that its window appears completely |
+| `testApps.pauseWhileFrozen` | 0.02 s | 0.01 to 0.25 s | Between two looks at the clock while Test Frozen is frozen |
+| `testApps.pauseBetweenParentChecks` | 0.25 s | 0.05 to 1 s | Between two looks at whether the program that started it still runs |
+| `testApps.longestRun` | 4200 s | 3900 to 86400 s | After this time a test application closes itself |
+
+`OmniparkSettings` has the list, and reads and checks the file. A test fails if this table differs from the code, or if a fixed wait is added to it.
 
 ## Rescue Command
 
@@ -65,6 +158,7 @@ make apps
 .build/release/parktest fights-back
 .build/release/parktest reopens
 .build/release/parktest restore
+.build/release/parktest settings
 ```
 
 | Command | What It Does |
@@ -75,8 +169,9 @@ make apps
 | `fights-back` | Hides a test window that moves itself back, up to 10 times in 10 seconds. Needs Accessibility |
 | `reopens` | Quits a test application while its window is hidden, and opens it again. Needs Accessibility |
 | `restore` | Returns the windows that a killed `apps` left hidden. Needs Accessibility |
+| `settings` | Lists every wait and timeout. See Settings above. It changes nothing |
 
-All but `plan` and `restore` accept `--put-back`, which is explained below. `own` and `apps` also accept `--hold MINUTES`, a whole number from 1 to 60. The windows then stay hidden for that long, or until Ctrl-C. The time goes on while the Mac sleeps.
+All but `plan`, `restore` and `settings` accept `--put-back`, which is explained below. `own` and `apps` also accept `--hold MINUTES`, a whole number from 1 to 60. The windows then stay hidden for that long, or until Ctrl-C. The time goes on while the Mac sleeps.
 
 Save your work and quit OmniWM first. Do not touch the displays or the windows during a test, and pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version. The screens may blink.
 
@@ -85,11 +180,11 @@ Save your work and quit OmniWM first. Do not touch the displays or the windows d
 - **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
 - **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. Ctrl-Z is ignored.
 - **`kill -9` or a crash:** nothing can return the windows at that moment. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `parktest restore`, then `gather-windows` if a window is still out of reach, then `parktest plan`.
-- **Refusals:** nothing starts if OmniWM or another `parktest` is running, the windows of an earlier `apps` have not been restored, the positions cannot be saved, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
+- **Refusals:** nothing starts if OmniWM or another `parktest` is running, the windows of an earlier `apps` have not been restored, the positions cannot be saved, the settings file has a mistake, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
 
 ### Sleep
 
-When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing, not even after Ctrl-C, which it carries out afterwards. The Mac can also run for some minutes with its screens off. That does not count as waking. Then it prints where each hidden window is.
+When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing or has moved, not even after Ctrl-C, which it carries out afterwards. The Mac can also run for some minutes with its screens off. That does not count as waking. Then it prints where each hidden window is.
 
 - **Everything is as before:** the test goes on. Displays that were only missing for a moment are listed in the results, but do not change the exit status.
 - **macOS removed the parking display:** the output says so, and where each window went. The windows return and the test ends. The display is not created again.
@@ -202,7 +297,7 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 
 Leaving out `--fullscreen` does not change the exit status. Window titles are never read, printed or saved.
 
-`CheckCore` compares and judges. It shares no code with `gather-windows`, so that a mistake in one is not repeated in the other. The tests give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.
+`CheckCore` compares and judges. It shares only the settings with `gather-windows`, so that a mistake in one is not repeated in the other. The tests give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.
 
 ## Test Applications
 
@@ -216,7 +311,7 @@ Leaving out `--fullscreen` does not change the exit status. Window titles are ne
 All four also accept:
 
 - `--frame X,Y,WIDTH,HEIGHT`: whole points, measured from the top left corner of the main display. Positions to the left of it or above it are negative. The smallest size is 200 x 100. Test Reopener uses this only when it remembers no position.
-- `--close-after SECONDS`: close earlier than the limit of 70 minutes (4200 seconds).
+- `--close-after SECONDS`: close earlier than the limit, which is 70 minutes (4200 seconds) by default.
 
 Start the program inside the application, not with `open` or Finder. It closes itself when the program that started it ends, and refuses to start if it cannot tell which one that was.
 

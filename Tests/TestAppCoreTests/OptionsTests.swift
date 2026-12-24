@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct OptionsTests {
     @Test func defaults() throws {
-        let options = try Options(kind: .windows, arguments: [])
+        let options = try Options(kind: .windows, arguments: [], longestRun: 4200)
         #expect(options.state == .normal)
         #expect(options.title == nil)
         #expect(options.closeAfterSeconds == 70 * 60)
@@ -14,7 +14,8 @@ import Testing
     @Test func readsEveryWindowsOption() throws {
         let options = try Options(
             kind: .windows,
-            arguments: ["--frame", "-390,20,400,300", "--state", "hidden", "--title", "marker", "--close-after", "9"])
+            arguments: ["--frame", "-390,20,400,300", "--state", "hidden", "--title", "marker", "--close-after", "9"],
+            longestRun: 4200)
         #expect(options.frame == CGRect(x: -390, y: 20, width: 400, height: 300))
         #expect(options.state == .hidden)
         #expect(options.title == "marker")
@@ -22,11 +23,11 @@ import Testing
     }
 
     @Test(arguments: WindowState.allCases) func readsEveryState(state: WindowState) throws {
-        #expect(try Options(kind: .windows, arguments: ["--state", state.rawValue]).state == state)
+        #expect(try Options(kind: .windows, arguments: ["--state", state.rawValue], longestRun: 4200).state == state)
     }
 
     @Test(arguments: [1, 60]) func acceptsFreezeLimits(seconds: Int) throws {
-        #expect(try Options(kind: .frozen, arguments: ["--freeze", "\(seconds)"]).freezeSeconds == seconds)
+        #expect(try Options(kind: .frozen, arguments: ["--freeze", "\(seconds)"], longestRun: 4200).freezeSeconds == seconds)
     }
 
     @Test(arguments: [
@@ -37,20 +38,20 @@ import Testing
         ["--close-after", "1.5"], ["--state", "hidden", "--state", "normal"],
     ])
     func refusesForWindows(arguments: [String]) {
-        #expect(throws: OptionError.self) { try Options(kind: .windows, arguments: arguments) }
+        #expect(throws: OptionError.self) { try Options(kind: .windows, arguments: arguments, longestRun: 4200) }
     }
 
     @Test(arguments: [[], ["--freeze"], ["--freeze", "0"], ["--freeze", "61"], ["--freeze", "-1"], ["--freeze", "soon"]])
     func refusesForFrozen(arguments: [String]) {
-        #expect(throws: OptionError.self) { try Options(kind: .frozen, arguments: arguments) }
+        #expect(throws: OptionError.self) { try Options(kind: .frozen, arguments: arguments, longestRun: 4200) }
     }
 
     @Test(arguments: [TestAppKind.fighter, .reopener, .frozen]) func onlyWindowsHasTitleAndState(kind: TestAppKind) {
         #expect(throws: OptionError(description: "unknown option --title")) {
-            try Options(kind: kind, arguments: ["--title", "x"])
+            try Options(kind: kind, arguments: ["--title", "x"], longestRun: 4200)
         }
         #expect(throws: OptionError(description: "unknown option --state")) {
-            try Options(kind: kind, arguments: ["--state", "hidden"])
+            try Options(kind: kind, arguments: ["--state", "hidden"], longestRun: 4200)
         }
     }
 

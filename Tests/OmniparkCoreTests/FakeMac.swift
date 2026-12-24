@@ -1,5 +1,7 @@
 import CoreGraphics
 import Dispatch
+import Foundation
+import OmniparkSettings
 import Synchronization
 
 @testable import OmniparkCore
@@ -63,6 +65,7 @@ final class FakeMac: Mac {
     let applications: [Application]
     let givesList: Bool
     let ended: Set<Int32>
+    let listTakes: Double
     private let behaviors: [Int32: Behavior]
     private let state = Mutex(State())
     private let ice = DispatchSemaphore(value: 0)
@@ -70,7 +73,7 @@ final class FakeMac: Mac {
     init(
         displays: [Display] = desk, applications: [Application] = [notes, safari],
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
-        givesList: Bool = true, ended: Set<Int32> = []
+        givesList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -79,6 +82,7 @@ final class FakeMac: Mac {
         self.terminalName = terminalName
         self.givesList = givesList
         self.ended = ended
+        self.listTakes = listTakes
     }
 
     /// Windows that are added first are in front.
@@ -121,6 +125,7 @@ final class FakeMac: Mac {
 
     func listedWindows() -> [ListedWindow]? {
         guard givesList else { return nil }
+        if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
         return state.withLock { state in
             state.listReads += 1
             return state.windows
@@ -211,7 +216,7 @@ let lost = rect(5051, 200, 800, 600)
 let inView = rect(3500, 100, 900, 700)
 
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil) throws -> Report {
-    var quick = Limits()
+    var quick = Limits(Settings())
     quick.settle = .zero
-    return Gather(try GatherOptions(arguments), limits: limits ?? quick).run(on: mac)
+    return Gather(try GatherOptions(arguments), limits: limits ?? quick, start: .now).run(on: mac)
 }
