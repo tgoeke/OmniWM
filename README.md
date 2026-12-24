@@ -17,9 +17,9 @@ Set aside about 20 minutes. Save your work first. OmniWM must not be running. Do
 Paste this into a terminal. The last line lets that terminal find the programs, so repeat it in any other terminal you use.
 
 ```sh
-cd /Users/devopsterus/current/omni/omnipark
+cd ~/current/omni/omnipark
 /usr/bin/swift build -c release
-export PATH="/Users/devopsterus/current/omni/omnipark/.build/release:$PATH"
+export PATH="$HOME/current/omni/omnipark/.build/release:$PATH"
 ```
 
 ### 2. Look, without changing anything
@@ -29,7 +29,7 @@ parktest plan
 gather-windows --dry-run
 ```
 
-`plan` lists your displays and where the parking display would go: the bottom-right corner of the LG Ultra HD.
+`plan` lists your displays and where the parking display would go: the outer corner of one display.
 If either says that the Accessibility permission is missing, turn it on for the terminal it names, then quit and reopen that terminal.
 
 ### 3. Test with parktest's own windows
@@ -54,7 +54,7 @@ corner. If you use it here, add it to the commands below too. Without it, parkte
 
 ### 4. Test with three of your applications
 
-Open the applications yourself, with one ordinary window each. Include one on the U32J59x. Don't choose the terminal you are using.
+Open the applications yourself, with one ordinary window each. If one of your displays is not Retina, include a window on it. Don't choose the terminal you are using.
 
 ```sh
 parktest apps --apps "Notes,Slack,Google Chrome"
@@ -121,13 +121,13 @@ It leaves minimized windows, hidden applications and fullscreen windows alone, a
 
 If the macOS main display is virtual, such as a BetterDisplay virtual screen, windows go to the largest real display instead. macOS says
 which displays are virtual through a private function. Without it, every display except "OmniWM Parking" counts as real. A window that
-is already on another virtual display counts as within reach, because an iPad or AirPlay screen can be one too. `--all` moves it.
+is already on another virtual display counts as within reach, because a tablet or AirPlay screen can be one too. `--all` moves it.
 
 To have it available everywhere:
 
 ```sh
 mkdir -p ~/.local/bin
-cp /Users/devopsterus/current/omni/omnipark/.build/release/gather-windows ~/.local/bin/gather-windows
+cp ~/current/omni/omnipark/.build/release/gather-windows ~/.local/bin/gather-windows
 ~/.local/bin/gather-windows --dry-run
 ```
 
