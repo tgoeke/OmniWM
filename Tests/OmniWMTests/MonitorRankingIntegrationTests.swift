@@ -149,7 +149,7 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         XCTAssertEqual(draft.uncoveredMonitors(in: monitors).map(\.id), [monitors[2].id])
         XCTAssertFalse(draft.hasWorkspaceCoverage(in: monitors))
 
-        draft.addWorkspace(for: monitors[2])
+        draft.addWorkspace(for: monitors[2], in: monitors)
 
         XCTAssertTrue(draft.hasWorkspaceCoverage(in: monitors))
     }

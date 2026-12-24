@@ -585,6 +585,9 @@ export type OmniWMSettings = {
         } | {
             type: "tertiary",
         } | {
+            rank: number,
+            type: "rank",
+        } | {
             output: {
                 displayId: number?,
                 displayUUID: string?,

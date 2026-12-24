@@ -27,6 +27,7 @@ enum MonitorAssignment: Equatable, Hashable {
     case main
     case secondary
     case tertiary
+    case rank(Int)
     case specificDisplay(OutputId)
 
     var displayName: String {
@@ -34,6 +35,7 @@ enum MonitorAssignment: Equatable, Hashable {
         case .main: "Main"
         case .secondary: "Secondary"
         case .tertiary: "Tertiary"
+        case let .rank(rank): MonitorRanking.roleName(forRank: rank - 1)
         case let .specificDisplay(output): output.name
         }
     }
@@ -43,6 +45,7 @@ enum MonitorAssignment: Equatable, Hashable {
         case .main: return .main
         case .secondary: return .secondary
         case .tertiary: return .tertiary
+        case let .rank(rank): return .rank(rank)
         case let .specificDisplay(output): return .output(output)
         }
     }
@@ -50,11 +53,11 @@ enum MonitorAssignment: Equatable, Hashable {
 
 extension MonitorAssignment: Codable {
     private enum CodingKeys: String, CodingKey {
-        case type, output
+        case type, output, rank
     }
 
     private enum AssignmentType: String, Codable, CaseIterable {
-        case main, secondary, tertiary, specificDisplay
+        case main, secondary, tertiary, rank, specificDisplay
     }
 
     init(from decoder: Decoder) throws {
@@ -64,6 +67,16 @@ extension MonitorAssignment: Codable {
         case .main: self = .main
         case .secondary: self = .secondary
         case .tertiary: self = .tertiary
+        case .rank:
+            let rank = try container.decode(Int.self, forKey: .rank)
+            guard MonitorRanking.assignableRanks.contains(rank) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .rank,
+                    in: container,
+                    debugDescription: "Expected a rank from \(MonitorRanking.assignableRanks.lowerBound) to \(MonitorRanking.assignableRanks.upperBound). For the first three ranks, use type \"main\", \"secondary\" or \"tertiary\"."
+                )
+            }
+            self = .rank(rank)
         case .specificDisplay:
             let output = try container.decode(OutputId.self, forKey: .output)
             self = .specificDisplay(output)
@@ -79,6 +92,9 @@ extension MonitorAssignment: Codable {
             try container.encode(AssignmentType.secondary, forKey: .type)
         case .tertiary:
             try container.encode(AssignmentType.tertiary, forKey: .type)
+        case let .rank(rank):
+            try container.encode(AssignmentType.rank, forKey: .type)
+            try container.encode(rank, forKey: .rank)
         case let .specificDisplay(output):
             try container.encode(AssignmentType.specificDisplay, forKey: .type)
             try container.encode(output, forKey: .output)
@@ -124,6 +140,12 @@ struct WorkspaceConfiguration: Codable, Identifiable, Equatable {
 
 extension MonitorAssignment: SettingsWireVariants {
     static var settingsWireVariants: [SettingsWireVariant] {
-        AssignmentType.allCases.map { .sample(.record([CodingKeys.type.stringValue: .string($0.rawValue)])) }
+        AssignmentType.allCases.map { type in
+            var fields: [String: SettingsLuauValue] = [CodingKeys.type.stringValue: .string(type.rawValue)]
+            if type == .rank {
+                fields[CodingKeys.rank.stringValue] = .integer(Int64(MonitorRanking.assignableRanks.lowerBound))
+            }
+            return .sample(.record(fields))
+        }
     }
 }

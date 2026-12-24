@@ -102,7 +102,7 @@ final class MonitorSetupGuideTests: XCTestCase {
         if let workspaceID = draft.workspaceConfigurations.first?.id {
             draft.setMonitorAssignment(.secondary, for: workspaceID)
         }
-        draft.addWorkspace(for: monitors[1])
+        draft.addWorkspace(for: monitors[1], in: monitors)
 
         XCTAssertEqual(settings.monitors.routingMode, initialMode)
         XCTAssertEqual(settings.monitors.arrangements, initialArrangements)

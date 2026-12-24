@@ -168,6 +168,7 @@ struct WorkspacesSettingsTab: View {
                 configuration: config,
                 isNew: false,
                 connectedMonitors: connectedMonitors,
+                rankedDisplayCount: settings.monitors.ranking.count,
                 onSave: { updated in
                     updateConfiguration(updated)
                     editingConfig = nil
@@ -184,6 +185,7 @@ struct WorkspacesSettingsTab: View {
                 ),
                 isNew: true,
                 connectedMonitors: connectedMonitors,
+                rankedDisplayCount: settings.monitors.ranking.count,
                 onSave: { newConfig in
                     addConfiguration(newConfig)
                     isAddingNew = false
@@ -366,6 +368,12 @@ struct WorkspaceHomeSelection {
         return labels[monitor.id]?.numberedName ?? monitor.name
     }
 
+    func offeredRanks(rankedCount: Int, connectedCount: Int) -> [Int] {
+        MonitorRanking.assignableRanks.filter { rank in
+            rank <= max(rankedCount, connectedCount) || assignment == .rank(rank)
+        }
+    }
+
     func tag(for choice: Monitor) -> MonitorAssignment {
         choice.id == monitor?.id ? assignment : .specificDisplay(OutputId(from: choice))
     }
@@ -375,6 +383,7 @@ struct WorkspaceEditSheet: View {
     @State private var configuration: WorkspaceConfiguration
     let isNew: Bool
     let connectedMonitors: [Monitor]
+    let rankedDisplayCount: Int
     let onSave: (WorkspaceConfiguration) -> Void
     let onCancel: () -> Void
 
@@ -382,12 +391,14 @@ struct WorkspaceEditSheet: View {
         configuration: WorkspaceConfiguration,
         isNew: Bool,
         connectedMonitors: [Monitor],
+        rankedDisplayCount: Int,
         onSave: @escaping (WorkspaceConfiguration) -> Void,
         onCancel: @escaping () -> Void
     ) {
         _configuration = State(initialValue: configuration)
         self.isNew = isNew
         self.connectedMonitors = connectedMonitors
+        self.rankedDisplayCount = rankedDisplayCount
         self.onSave = onSave
         self.onCancel = onCancel
     }
@@ -418,12 +429,13 @@ struct WorkspaceEditSheet: View {
 
                 WorkspaceHomeMonitorPicker(
                     selection: $configuration.monitorAssignment,
-                    connectedMonitors: connectedMonitors
+                    connectedMonitors: connectedMonitors,
+                    rankedDisplayCount: rankedDisplayCount
                 )
                 .settingsField(.workspaces, row: row, leaf: "monitorAssignment")
 
                 Text(
-                    "Main, Secondary, and Tertiary follow the Monitor Roles order in Settings > Monitors; without a ranking, Main is the macOS main display and the others follow arrangement order. Specific Display pins this workspace to the selected monitor when available."
+                    "Main, Secondary, Tertiary, and Ranks 4 to 8 follow the Monitor Roles order in Settings > Monitors; without a ranking, Main is the macOS main display and the others follow arrangement order. Specific Display pins this workspace to the selected monitor when available."
                 )
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -459,6 +471,7 @@ struct WorkspaceEditSheet: View {
 struct WorkspaceHomeMonitorPicker: View {
     @Binding var selection: MonitorAssignment
     let connectedMonitors: [Monitor]
+    let rankedDisplayCount: Int
 
     var body: some View {
         let home = WorkspaceHomeSelection(selection, monitors: connectedMonitors)
@@ -467,6 +480,12 @@ struct WorkspaceHomeMonitorPicker: View {
             Text("Main").tag(MonitorAssignment.main)
             Text("Secondary").tag(MonitorAssignment.secondary)
             Text("Tertiary").tag(MonitorAssignment.tertiary)
+            ForEach(
+                home.offeredRanks(rankedCount: rankedDisplayCount, connectedCount: connectedMonitors.count),
+                id: \.self
+            ) { rank in
+                Text(MonitorAssignment.rank(rank).displayName).tag(MonitorAssignment.rank(rank))
+            }
             Divider()
             if case .specificDisplay = selection, home.monitor == nil {
                 Text(home.displayName(labels: labels))

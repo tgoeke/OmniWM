@@ -265,7 +265,7 @@ final class MonitorSetupModelTests: XCTestCase {
             [uncoveredMonitor.id]
         )
 
-        draft.addWorkspace(for: uncoveredMonitor)
+        draft.addWorkspace(for: uncoveredMonitor, in: monitors)
 
         XCTAssertEqual(draft.workspaceConfigurations.map(\.name), ["1", "2", "3"])
         let added = try XCTUnwrap(draft.workspaceConfigurations.first(where: { $0.name == "2" }))

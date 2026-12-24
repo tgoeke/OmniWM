@@ -44,12 +44,16 @@ A workspace's home can be **Main**, **Secondary**, **Tertiary**, or a specific d
 
 The **Monitor Roles** list in **Settings > Displays** fixes that. Add displays with **Add Monitor** and reorder them with the arrows: the highest-ranked connected display becomes Main, the next becomes Secondary, the third becomes Tertiary, and unranked displays follow after them. Disconnected entries stay in the list and are skipped, so ranking `DELL, LG, Built-in` gives the two externals the Main and Secondary roles at your desk and hands Main back to the built-in display when you unplug. The Quake terminal's **Main Monitor** option follows the same Main. Leave the list empty to keep the default behavior. See [`monitors` in the Settings Reference](/config/settings-reference/#monitors) for the configuration format.
 
+**Unreleased**: when you build from `main`, a workspace's home can also be **Rank 4** to **Rank 8**, for the fourth to eighth connected display in the same order. **Settings > Workspaces** offers as many ranks as you have ranked or connected displays, whichever is larger, and always shows the rank a workspace already uses. When the fourth or a later display has no workspace, the setup assistant adds one with that rank instead of pinning it to the specific display. With an empty **Monitor Roles** list, ranks follow the position of the displays in the macOS arrangement, so moving a display there can change its rank. Rank your displays to keep the order fixed.
+
+One list can cover several places. For example, rank four desk displays first, then the built-in display and three portable ones. At the desk, Rank 4 is the fourth desk display. Away from it, the built-in display becomes Main and Rank 4 is the third portable display, with no settings to change.
+
 :::note
 A **specific display** home follows that display's UUID, not its name. macOS assigns that UUID when the display connects, and can give the same panel a different one when the connection path changes, such as a different port. The workspace then shows **(Disconnected)** in **Settings > Workspaces**, and switching to it picks the display nearest the workspace's last position until you pick the display again. If the display returns with the UUID it had before, the workspace finds it again with nothing to do.
 
 **Main**, **Secondary** and **Tertiary** are more forgiving but not immune. A role stores no UUID, and a ranking entry whose display is not connected is skipped. If a ranked display returns under a new UUID, that entry is skipped and everything below it moves up a role, so remove the disconnected entry, add the display again, and put it back at the rank you want.
 
-Tertiary needs three connected displays, counting the built-in one, and a workspace pinned past the last role has no home until another display is attached.
+Tertiary needs three connected displays, counting the built-in one, and Rank 4 needs four. A workspace pinned past the last role has no home until another display is attached. Until then, it uses the display nearest its last position.
 :::
 
 ## Workspaces and their home monitor

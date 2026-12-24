@@ -7,6 +7,7 @@ enum MonitorDescription: Equatable {
     case main
     case secondary
     case tertiary
+    case rank(Int)
     case output(OutputId)
 
     func resolveMonitor(sortedMonitors: [Monitor], ranking: [OutputId] = []) -> Monitor? {
@@ -17,6 +18,8 @@ enum MonitorDescription: Equatable {
             return rankedMonitor(1, sortedMonitors: sortedMonitors, ranking: ranking)
         case .tertiary:
             return rankedMonitor(2, sortedMonitors: sortedMonitors, ranking: ranking)
+        case let .rank(rank):
+            return rankedMonitor(rank - 1, sortedMonitors: sortedMonitors, ranking: ranking)
         case let .output(output):
             return output.resolveMonitor(in: sortedMonitors)
         }

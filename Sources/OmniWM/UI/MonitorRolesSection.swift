@@ -41,11 +41,11 @@ struct MonitorRolesSection: View {
 
             if settings.ranking.isEmpty {
                 SettingsCaption(
-                    "Main is the display with the macOS menu bar; Secondary and Tertiary are the next displays in arrangement order. Add displays here to choose the order yourself: the highest-ranked connected display becomes Main, then Secondary, then Tertiary."
+                    "Main is the display with the macOS menu bar; Secondary, Tertiary, and Ranks 4 to 8 are the next displays in arrangement order. Add displays here to choose the order yourself: the highest-ranked connected display becomes Main, then Secondary, then Tertiary, then Ranks 4 to 8."
                 )
             } else {
                 SettingsCaption(
-                    "Workspaces assigned to Main, Secondary, or Tertiary follow this order using only the displays that are connected. Unranked displays follow after the ranked ones, and the Quake terminal's Main Monitor option uses the same Main."
+                    "Workspaces assigned to Main, Secondary, Tertiary, or Ranks 4 to 8 follow this order using only the displays that are connected. Unranked displays follow after the ranked ones, and the Quake terminal's Main Monitor option uses the same Main."
                 )
             }
         } header: {

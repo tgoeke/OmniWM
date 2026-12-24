@@ -153,7 +153,7 @@ return {
 }
 ```
 
-Workspaces whose home is Main, Secondary, or Tertiary follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
+Workspaces whose home is Main, Secondary, Tertiary, or a rank from 4 to 8 (**Unreleased**) follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
 
 ## gaps
 
@@ -697,10 +697,12 @@ Array of workspace definitions.
 | `id` | string (UUID) | Stable identity; keep it unchanged when editing. |
 | `name` | string | Workspace name; numeric names define the ordering and number-key targets. |
 | `displayName` *(optional)* | string | Label shown in the bar instead of `name` (emoji welcome). |
-| `monitorAssignment` | table | `type` = `main`, `secondary`, `tertiary`, or `specificDisplay`. For `specificDisplay`, the `output` sub-table contains a required `name` (string), optional `displayUUID` (string), and optional `displayId` (integer). The role types resolve through the [`monitors`](#monitors) ranking. |
+| `monitorAssignment` | table | `type` = `main`, `secondary`, `tertiary`, `rank` (**Unreleased**), or `specificDisplay`. For `rank`, `rank` is a required integer from `4` to `8`. For `specificDisplay`, the `output` sub-table contains a required `name` (string), optional `displayUUID` (string), and optional `displayId` (integer). The role types resolve through the [`monitors`](#monitors) ranking. |
 | `layoutType` | string | `default` (follow `general.defaultLayoutType`), `niri`, or `dwindle`. |
 
 For `specificDisplay`, `displayUUID` takes precedence when present. Without it, `displayId` and `name` must match a monitor that has no display UUID. A name alone cannot identify the target monitor.
+
+**Unreleased**: `monitorAssignment = { type = "rank", rank = 4 }` is available when building from `main`. It gives a workspace the fourth connected display in the [`monitors`](#monitors) ranking, and ranks up to `8` work the same way. Without a ranking, ranks follow the position of the displays in the macOS arrangement, after the main display. Use `main`, `secondary` and `tertiary` for the first three ranks; any other rank rejects the whole file. While fewer displays are connected, the workspace uses the display nearest its last position. Releases without this type reject a settings file that contains it, so keep a backup if you plan to go back to one.
 
 Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` (shown as ❤️) and `7` (shown as 🚀) on the secondary, matching the default `Option + 1`–`9` bindings.
 

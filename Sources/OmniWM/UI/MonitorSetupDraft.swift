@@ -35,7 +35,7 @@ struct MonitorSetupDraft {
     var mouseWarpEnabled: Bool
     private(set) var workspaceConfigurations: [WorkspaceConfiguration]
     private let monitorIdentities: Set<OutputId>
-    private let monitorRanking: [OutputId]
+    let monitorRanking: [OutputId]
     private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
 
     init(
@@ -154,12 +154,21 @@ struct MonitorSetupDraft {
         !monitors.isEmpty && uncoveredMonitors(in: monitors).isEmpty
     }
 
-    mutating func addWorkspace(for monitor: Monitor) {
+    mutating func addWorkspace(for monitor: Monitor, in monitors: [Monitor]) {
+        let rank = MonitorRanking.roleOrder(
+            ranking: monitorRanking,
+            sortedMonitors: Monitor.sortedByPosition(monitors)
+        ).firstIndex(where: { $0.id == monitor.id }).map { $0 + 1 }
+        let assignment: MonitorAssignment = if let rank, MonitorRanking.assignableRanks.contains(rank) {
+            .rank(rank)
+        } else {
+            .specificDisplay(OutputId(from: monitor))
+        }
         let configuration = WorkspaceConfiguration(
             name: WorkspaceConfigurationAddPolicy.nextAvailableWorkspaceName(
                 in: workspaceConfigurations
             ),
-            monitorAssignment: .specificDisplay(OutputId(from: monitor)),
+            monitorAssignment: assignment,
             layoutType: .defaultLayout
         )
         workspaceConfigurations.append(configuration)

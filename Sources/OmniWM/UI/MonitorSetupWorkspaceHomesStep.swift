@@ -47,6 +47,7 @@ struct MonitorSetupWorkspaceHomesStep: View {
                             configuration: configuration,
                             monitorAssignment: monitorAssignmentBinding(for: configuration.id),
                             connectedMonitors: liveMonitors,
+                            rankedDisplayCount: draft.monitorRanking.count,
                             canRemove: draft.isDraftCreatedWorkspace(configuration.id),
                             onRemove: {
                                 draft.removeDraftCreatedWorkspace(configuration.id)
@@ -72,7 +73,7 @@ struct MonitorSetupWorkspaceHomesStep: View {
 
                     ForEach(uncoveredMonitors, id: \.id) { monitor in
                         Button {
-                            draft.addWorkspace(for: monitor)
+                            draft.addWorkspace(for: monitor, in: liveMonitors)
                         } label: {
                             Label(
                                 "Add Workspace to \(displayName(for: monitor))",
@@ -106,6 +107,7 @@ private struct MonitorSetupWorkspaceRow: View {
     let configuration: WorkspaceConfiguration
     @Binding var monitorAssignment: MonitorAssignment
     let connectedMonitors: [Monitor]
+    let rankedDisplayCount: Int
     let canRemove: Bool
     let onRemove: () -> Void
 
@@ -128,7 +130,8 @@ private struct MonitorSetupWorkspaceRow: View {
 
             WorkspaceHomeMonitorPicker(
                 selection: $monitorAssignment,
-                connectedMonitors: connectedMonitors
+                connectedMonitors: connectedMonitors,
+                rankedDisplayCount: rankedDisplayCount
             )
             .labelsHidden()
             .frame(width: 260)
