@@ -1,0 +1,103 @@
+/// What a run found and did. An application is listed once for each of its windows.
+struct Findings: Sendable {
+    var lost = 0
+    var toMove: [Application] = []
+    var moved: [Application] = []
+    var stuck: [Application] = []
+    var unchecked: [Application] = []
+    var leftBehind = LeftBehind()
+    var minimized = 0
+    var fullscreen = 0
+    var inHiddenApplications = 0
+    var hasWindowList = true
+}
+
+public struct Report: Equatable, Sendable {
+    public let lines: [String]
+    public let status: Int32
+
+    public var text: String { lines.joined(separator: "\n") }
+
+    static func noPermission(terminal: String?) -> Report {
+        Report(cannotRun: [
+            "\(terminal ?? "The application that runs this command") needs the Accessibility permission to move windows.",
+            "Turn it on in System Settings > Privacy & Security > Accessibility, then run the command again.",
+        ])
+    }
+
+    static let omniWMIsRunning = Report(cannotRun: [
+        "OmniWM is running, and it would move the windows again.",
+        "Quit OmniWM first, or use --force.",
+    ])
+
+    static let noDisplay = Report(cannotRun: ["No visible display was found."])
+
+    private init(cannotRun reason: [String]) {
+        lines = reason + ["Nothing was moved."]
+        status = 2
+    }
+
+    init(_ findings: Findings, options: GatherOptions, targetIsMain: Bool) {
+        let display = targetIsMain ? "the main display" : "the largest visible display"
+        let moving = options.dryRun ? findings.toMove : findings.moved
+        var lines: [String] = []
+
+        if !moving.isEmpty {
+            let verb = options.dryRun ? "Would move" : "Moved"
+            lines.append("\(verb) \(windows(moving.count)) to \(display):")
+            lines += perApplication(moving)
+        }
+        if !findings.stuck.isEmpty {
+            lines.append("Could not move \(windows(findings.stuck.count)):")
+            lines += perApplication(findings.stuck)
+        }
+        for name in Set(findings.unchecked.map(\.name)).sorted() {
+            lines.append("\(name) did not answer, so its windows could not be checked.")
+        }
+        for (name, count) in counts(findings.leftBehind.unreported) {
+            lines.append(
+                "\(name) does not report \(windows(count)) out of reach, so this command cannot move "
+                    + "\(count == 1 ? "it" : "them"). Quit \(name) and open it again.")
+        }
+        for (name, count) in counts(findings.leftBehind.maybeSheets) {
+            lines.append(
+                "\(name) has \(count) more \(count == 1 ? "window" : "windows") out of reach. "
+                    + (count == 1
+                        ? "It may be a sheet, which follows its window. If it does"
+                        : "They may be sheets, which follow their windows. If they do")
+                    + " not come back with the others, quit \(name) and open it again.")
+        }
+        for (name, count) in counts(findings.leftBehind.dialogs) {
+            lines.append(
+                "\(name) has \(count) \(count == 1 ? "dialog or panel" : "dialogs or panels") out of reach. "
+                    + "This command does not move dialogs or panels.")
+        }
+        if !findings.hasWindowList {
+            lines.append("macOS gave no window list, so windows that applications do not report could not be checked.")
+        }
+
+        let failed = !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.leftBehind.isEmpty
+            || !findings.hasWindowList
+        if lines.isEmpty {
+            lines.append(options.all ? "Every window is already on \(display)." : "No window is out of reach.")
+        }
+        lines.append(
+            "Skipped: \(findings.minimized) minimized, \(findings.fullscreen) fullscreen, "
+                + "\(findings.inHiddenApplications) in hidden applications.")
+        lines.append(
+            "Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.")
+
+        self.lines = lines
+        status = failed || options.dryRun && findings.lost > 0 ? 1 : 0
+    }
+}
+
+private func windows(_ count: Int) -> String { count == 1 ? "1 window" : "\(count) windows" }
+
+private func counts(_ applications: [Application]) -> [(name: String, count: Int)] {
+    Dictionary(grouping: applications, by: \.name).map { ($0.key, $0.value.count) }.sorted { $0.name < $1.name }
+}
+
+private func perApplication(_ applications: [Application]) -> [String] {
+    counts(applications).map { "  \($0.name): \($0.count)" }
+}

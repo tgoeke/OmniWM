@@ -1,0 +1,101 @@
+import CoreGraphics
+import Testing
+
+@testable import OmniparkCore
+
+@Suite struct ReachTests {
+    @Test(arguments: [
+        (rect(3260, 500, 800, 600), true), (rect(3261, 500, 800, 600), false),
+        // A small window needs its full width or height in view.
+        (rect(3300, 500, 60, 600), true), (rect(3301, 500, 60, 600), false),
+        (rect(500, 30, 800, 60), true), (rect(500, 29, 800, 60), false),
+        // The area behind the menu bar does not count.
+        (rect(500, -470, 800, 600), true), (rect(500, -471, 800, 600), false),
+        (rect(9000, 9000, 800, 600), false),
+    ])
+    func oneDisplay(window: CGRect, isReachable: Bool) {
+        #expect([center].reach(window) == isReachable)
+    }
+
+    @Test func piecesOnTwoDisplaysAreNotAddedUp() {
+        #expect(!desk.reach(rect(3300, 500, 120, 600)))
+    }
+
+    @Test func onlyOurParkingDisplayIsInvisible() {
+        let window = rect(5200, 2000, 800, 600)
+        #expect(![center, parking].reach(window))
+        for (vendor, product) in [(ParkingDisplay.vendor, 1), (1, ParkingDisplay.product), (0x756E_6B6E, 0)] {
+            var other = parking
+            other.vendor = vendor
+            other.product = product
+            #expect([center, other].reach(window))
+        }
+        // The top bit of a real 16-bit vendor number is always 0.
+        #expect(ParkingDisplay.vendor & 0x8000 != 0)
+    }
+
+    @Test func target() {
+        var parkingIsMain = parking
+        parkingIsMain.isMain = true
+        var center = center
+        #expect([right, center].target == center)
+        center.isMain = false
+        #expect([parkingIsMain, right, center].target == center)
+        #expect([parkingIsMain].target == nil)
+    }
+
+    @Test func convertsFromAppKit() {
+        // The usable area of a display above the main one, as macOS gave it on a real desk.
+        #expect(rect(0, 1890, 3360, 1860).fromAppKit(mainDisplayHeight: 1890) == rect(0, -1860, 3360, 1860))
+    }
+}
+
+@Suite struct KindTests {
+    @Test(arguments: [
+        ("AXStandardWindow", false, false, false, .ordinary),
+        ("AXStandardWindow", false, true, false, .fullscreen),
+        ("AXDialog", false, false, false, .other),
+        ("AXUnknown", false, false, false, .other),
+        (nil, false, false, false, .other),
+        // macOS can call a window a dialog while it is minimized or its application is hidden.
+        ("AXStandardWindow", true, false, false, .minimized),
+        ("AXDialog", true, false, false, .minimized),
+        ("AXDialog", false, false, true, .ordinary),
+        ("AXUnknown", false, false, true, .other),
+    ] as [(String?, Bool, Bool, Bool, AppWindow.Kind)])
+    func kind(subrole: String?, isMinimized: Bool, isFullscreen: Bool, isHidden: Bool, expected: AppWindow.Kind) {
+        #expect(AppWindow.Kind(
+            subrole: subrole, isMinimized: isMinimized, isFullscreen: isFullscreen,
+            inHiddenApplication: isHidden) == expected)
+    }
+}
+
+@Suite struct PlacementTests {
+    @Test func startsAgainWhenThereIsNoRoom() {
+        var placement = Placement(area: rect(0, 30, 1000, 800))
+        let size = CGSize(width: 900, height: 740)
+        #expect((0..<4).map { _ in placement.place(size).origin } == [
+            CGPoint(x: 0, y: 30), CGPoint(x: 30, y: 60), CGPoint(x: 60, y: 90), CGPoint(x: 0, y: 30),
+        ])
+    }
+
+    @Test func makesALargeWindowJustFit() {
+        var placement = Placement(area: rect(0, 30, 1000, 800))
+        #expect(placement.place(CGSize(width: 1200, height: 500)) == rect(0, 30, 1000, 500))
+        #expect(placement.place(CGSize(width: 400, height: 900)) == rect(0, 30, 400, 800))
+    }
+}
+
+@Suite struct GatherOptionsTests {
+    @Test func readsOptions() throws {
+        #expect(try GatherOptions([]) == GatherOptions())
+        let options = try GatherOptions(["--force", "--all", "--dry-run"])
+        #expect(options.force && options.all && options.dryRun)
+    }
+
+    @Test(arguments: ["--no-such-option", "stray", "", "-a", "--All"]) func refuses(argument: String) {
+        #expect(throws: GatherOptions.Unknown(description: "unknown option \(argument)")) {
+            try GatherOptions(["--all", argument])
+        }
+    }
+}

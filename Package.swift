@@ -7,6 +7,13 @@ let package = Package(
     name: "omnipark",
     platforms: [.macOS("27.0")],
     targets: [
+        // Decisions only. It makes no macOS calls.
+        .target(name: "OmniparkCore", swiftSettings: strict),
+        .target(name: "OmniparkMac", dependencies: ["OmniparkCore"], swiftSettings: strict),
+        .executableTarget(
+            name: "gather-windows", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
+        .testTarget(
+            name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "TestAppCore"], swiftSettings: strict),
         .target(name: "TestAppCore", swiftSettings: strict),
         .executableTarget(name: "omnipark-testapp", dependencies: ["TestAppCore"], swiftSettings: strict),
         // A program without a window, so that closing can be tested with real processes.

@@ -9,9 +9,10 @@ APPS := .build/test-apps
 
 .PHONY: check build test apps live-check-build live-check clean
 
-# Opens no window.
+# Opens and moves no window.
 check: build test apps live-check-build
 	./Scripts/check-bad-options.sh "$(APPS)"
+	./Scripts/check-gather-options.sh
 	@echo "make check passed"
 
 build:

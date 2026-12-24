@@ -1,6 +1,6 @@
 # omnipark
 
-Small tools for windows that are out of reach, and the test applications used to check them. So far only the test applications exist. The rescue command, the check command and the parking test are added by later stories.
+Small tools for windows that are out of reach, and the test applications used to check them. So far there are the rescue command, `gather-windows`, and the test applications. The check command and the parking test are added by later stories.
 
 Needs macOS 27 on Apple silicon and Xcode 27.3. Nothing is downloaded or installed. License: MIT.
 
@@ -12,7 +12,45 @@ The first versions of `gather-windows` and `parktest` were deleted on December 2
 make check
 ```
 
-This builds everything, treats warnings as errors and runs every test that needs no window. No window opens. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+
+## Rescue Command
+
+`gather-windows` brings windows that are out of reach back to the main display. It works without OmniWM, runs once and saves nothing.
+
+```sh
+xcrun swift build -c release --product gather-windows
+.build/release/gather-windows --dry-run
+.build/release/gather-windows
+```
+
+| Option | What It Does |
+| --- | --- |
+| None | Moves the windows that are out of reach |
+| `--all` | Moves every ordinary window that is not already wholly on the main display |
+| `--dry-run` | Lists how many windows of each application would move, and moves nothing |
+| `--force` | Runs even if OmniWM or OmniWM Dev is running |
+
+A window is out of reach if no display shows a piece of it at least 100 by 100 points, not counting the area behind the menu bar and the Dock. If the window is narrower or shorter than that, its full width or height must show. Our own parking display does not count. Every other display does, including an iPad.
+
+- **Size:** windows keep their size unless they are too large for the display. Each one is offset from the one before while there is room.
+- **Order:** no window is raised, so a rescued window can be behind another one.
+- **Skipped:** minimized windows, fullscreen windows and windows of hidden applications are counted and left alone. Dialogs and panels are never moved. If one is out of reach, the command names the application and ends with status `1`.
+- **Other Spaces:** only the Spaces in view are checked. Switch to another Space and run the command again.
+- **Frozen applications:** the command names them and rescues the rest. It takes about eight seconds at most.
+- **Windows that an application does not report:** the command names the application. Quit it and open it again. A sheet is not reported either, but it follows its window. The command says when a window may be a sheet: bring the others back first.
+
+The terminal needs the Accessibility permission. Without it, the command says which application to turn on in System Settings > Privacy & Security > Accessibility.
+
+| Exit Status | Meaning |
+| --- | --- |
+| `0` | No window was found out of reach, or every one was moved |
+| `1` | A window, dialog or panel is still out of reach, or a window did not move, `--dry-run` found one out of reach, or something could not be checked |
+| `2` | The command could not run: a bad option, no permission, no visible display, or OmniWM is running |
+
+The output has application names and counts only, never window titles.
+
+`OmniparkCore` makes the decisions, `OmniparkMac` reads and moves windows, and `gather-windows` connects them. The tests use a fake Mac, so they move no real window.
 
 ## Test Applications
 

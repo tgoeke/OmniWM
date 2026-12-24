@@ -1,0 +1,94 @@
+import CoreGraphics
+
+public struct Application: Hashable, Sendable {
+    public var pid: Int32
+    public var name: String
+    public var bundleID: String?
+    public var isHidden: Bool
+    /// Has no Dock icon, such as a menu bar application.
+    public var isBackground: Bool
+
+    public init(pid: Int32, name: String, bundleID: String?, isHidden: Bool, isBackground: Bool) {
+        self.pid = pid
+        self.name = name
+        self.bundleID = bundleID
+        self.isHidden = isHidden
+        self.isBackground = isBackground
+    }
+
+    /// The release and our own OmniWM Dev.
+    public var isOmniWM: Bool { bundleID == "com.barut.OmniWM" || bundleID == "com.barut.OmniWM.dev" }
+}
+
+/// A window that its application reports through Accessibility.
+public struct AppWindow: Equatable, Sendable {
+    public enum Kind: Sendable {
+        case ordinary, minimized, fullscreen
+        /// A dialog, a panel or a helper window.
+        case other
+
+        /// macOS can call an ordinary window a dialog while it is minimized or its application is hidden.
+        public init(subrole: String?, isMinimized: Bool, isFullscreen: Bool, inHiddenApplication: Bool) {
+            let isWindow = subrole == "AXStandardWindow" || inHiddenApplication && subrole == "AXDialog"
+            self = if isMinimized { .minimized }
+                else if !isWindow { .other }
+                else if isFullscreen { .fullscreen }
+                else { .ordinary }
+        }
+    }
+
+    public var id: Int
+    public var kind: Kind
+    public var frame: CGRect
+
+    public init(id: Int, kind: Kind, frame: CGRect) {
+        self.id = id
+        self.kind = kind
+        self.frame = frame
+    }
+}
+
+/// An entry in the CoreGraphics list of on-screen windows, front to back.
+public struct ListedWindow: Equatable, Sendable {
+    public var number: Int
+    public var pid: Int32
+    public var layer: Int
+    public var alpha: Double
+    public var frame: CGRect
+
+    public init(number: Int, pid: Int32, layer: Int, alpha: Double, frame: CGRect) {
+        self.number = number
+        self.pid = pid
+        self.layer = layer
+        self.alpha = alpha
+        self.frame = frame
+    }
+}
+
+/// The application did not answer in time, or refused to.
+public struct NoAnswer: Error {
+    public init() {}
+}
+
+/// What can be read. `--dry-run` gets nothing else, so it cannot move a window.
+public protocol MacReader: Sendable {
+    var isTrusted: Bool { get }
+    /// The application that needs the Accessibility permission, if it can be found.
+    var terminalName: String? { get }
+    var displays: [Display] { get }
+    var applications: [Application] { get }
+
+    func isRunning(_ application: Application) -> Bool
+    /// Front to back.
+    func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
+    /// Nil if macOS gives no list.
+    func listedWindows() -> [ListedWindow]?
+}
+
+/// A window that refuses a request causes no error. Reading its frame shows what happened.
+public protocol Mac: MacReader {
+    /// Nil if the window has closed.
+    func frame(of window: Int) throws(NoAnswer) -> CGRect?
+    func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
+    func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
+}
