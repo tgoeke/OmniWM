@@ -1,0 +1,29 @@
+#!/bin/bash
+# Starts parktest with bad arguments only, so it creates no display and moves no window.
+# `make build` builds it first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+read -r -a flags <<< "${SWIFT_FLAGS:-}"
+program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/parktest"
+
+refuses() {
+    local expected="$1" status=0 output errors
+    shift
+    output="$("$program" "$@" 2>/dev/null)" || status=$?
+    errors="$("$program" "$@" 2>&1 >/dev/null)" || true
+    if [[ $status -ne 2 || -n "$output" || "$errors" != "parktest: $expected"*"Usage:"* ]]; then
+        echo "FAILED: parktest $*: status $status, output: $output$errors" >&2
+        exit 1
+    fi
+}
+
+refuses "expected plan, own or apps"
+refuses "unknown command --no-such-option" --no-such-option
+refuses "unknown option --no-such-option" plan --no-such-option
+refuses "unknown option --put-back" plan --put-back
+refuses "unknown option --no-such-option" own --put-back --no-such-option
+refuses "--apps must be followed" apps
+refuses "--apps must be followed" apps --put-back --apps ""
+
+echo "Bad arguments are refused by parktest"

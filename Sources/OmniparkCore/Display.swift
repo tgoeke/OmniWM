@@ -5,6 +5,10 @@ import CoreGraphics
 public enum ParkingDisplay {
     public static let vendor: UInt32 = 0xD0B7
     public static let product: UInt32 = 0x6F70
+    public static let serial: UInt32 = 0x4F57
+    /// For people. Tools compare the numbers.
+    public static let name = "OmniWM Parking"
+    public static let size = CGSize(width: 1920, height: 1080)
 }
 
 /// Every rectangle is in points, measured down from the top left corner of the main display.

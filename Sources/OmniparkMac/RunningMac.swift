@@ -114,6 +114,9 @@ public final class RunningMac: Mac {
         if result == .cannotComplete { throw NoAnswer() }
     }
 
+    /// The number of a window in the CoreGraphics list. Nil if macOS does not say.
+    func number(of window: Int) -> Int? { windowNumber(of: element(window)) }
+
     // MARK: Accessibility
 
     private func element(_ window: Int) -> AXUIElement { elements.withLock { $0[window] }.reference }

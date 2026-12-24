@@ -1,0 +1,183 @@
+import CoreGraphics
+
+/// One display at one moment, as CoreGraphics describes it.
+public struct ConnectedDisplay: Equatable, Sendable {
+    /// What must be the same before and after a test.
+    public struct State: Equatable, Sendable {
+        /// In points, measured down from the top left corner of the main display.
+        public var frame: CGRect
+        public var pixels: CGSize
+        /// Zero if macOS does not report it.
+        public var refreshRate: Double
+        public var isMirror: Bool
+
+        public init(frame: CGRect, pixels: CGSize, refreshRate: Double, isMirror: Bool) {
+            self.frame = frame
+            self.pixels = pixels
+            self.refreshRate = refreshRate
+            self.isMirror = isMirror
+        }
+
+        /// Works for a rotated display too.
+        public var scale: Double {
+            max(pixels.width, pixels.height) / max(frame.width, frame.height, 1)
+        }
+
+        func isOnlyMoved(from other: State) -> Bool {
+            var here = self
+            here.frame.origin = other.frame.origin
+            return here == other
+        }
+    }
+
+    /// For CoreGraphics. It can change when the display is connected again.
+    public var id: UInt32
+    /// Stays the same when the display is connected again.
+    public var key: String
+    public var name: String
+    public var vendor: UInt32
+    public var product: UInt32
+    public var serial: UInt32
+    public var isMain: Bool
+    public var state: State
+    /// False if macOS gave no name, so that `name` is only a label.
+    public var hasName: Bool
+    /// False if macOS did not say which resolution and refresh rate are in use.
+    public var hasMode: Bool
+
+    public init(
+        id: UInt32, key: String, name: String, vendor: UInt32, product: UInt32, serial: UInt32, isMain: Bool,
+        state: State, hasName: Bool = true, hasMode: Bool = true
+    ) {
+        self.id = id
+        self.key = key
+        self.name = name
+        self.vendor = vendor
+        self.product = product
+        self.serial = serial
+        self.isMain = isMain
+        self.state = state
+        self.hasName = hasName
+        self.hasMode = hasMode
+    }
+
+    public var frame: CGRect { state.frame }
+
+    /// While displays change, macOS can fail to give a resolution. That alone is not a change.
+    func completed(from earlier: [ConnectedDisplay]) -> ConnectedDisplay {
+        guard !hasMode, let known = earlier.first(where: { $0.key == key })?.state,
+            known.frame.size == frame.size
+        else { return self }
+        var display = self
+        display.state.pixels = known.pixels
+        display.state.refreshRate = known.refreshRate
+        return display
+    }
+
+    /// The serial number is left out, because `gather-windows` does not compare it either.
+    var hasParkingNumbers: Bool { vendor == ParkingDisplay.vendor && product == ParkingDisplay.product }
+}
+
+public struct DisplayReading: Equatable, Sendable {
+    /// Since the program started.
+    public var time: Duration
+    /// Nil if macOS could not list them.
+    public var displays: [ConnectedDisplay]?
+
+    public init(time: Duration, displays: [ConnectedDisplay]?) {
+        self.time = time
+        self.displays = displays
+    }
+}
+
+typealias Arrangement = [String: ConnectedDisplay.State]
+
+extension [ConnectedDisplay] {
+    /// Every display except our own parking display.
+    var physical: [ConnectedDisplay] { filter { !$0.hasParkingNumbers } }
+
+    var arrangement: Arrangement { Dictionary(map { ($0.key, $0.state) }, uniquingKeysWith: { first, _ in first }) }
+}
+
+extension Arrangement {
+    func isOnlyMoved(from other: Arrangement) -> Bool {
+        keys == other.keys && allSatisfy { key, state in other[key].map(state.isOnlyMoved) ?? false }
+    }
+}
+
+/// A physical display that was not as it was at the start.
+struct Shift: Equatable, Sendable {
+    var original: ConnectedDisplay
+    /// The state farthest from the original one. Nil if the display was gone.
+    var seen: ConnectedDisplay.State?
+    var latest: ConnectedDisplay.State?
+    var start: Duration
+    /// Nil as long as it is not back.
+    var end: Duration?
+    /// What `parktest` was doing to its own display when this began. Nil means nothing.
+    var step: DisplayStep?
+    /// The same for a further change, if this began when `parktest` was doing nothing.
+    var laterStep: DisplayStep?
+    var wasPutBack = false
+}
+
+enum DisplayStep: Sendable { case adding, placing, removing }
+
+/// Compares every reading of the displays with the start.
+struct DisplayWatch: Sendable {
+    let start: [ConnectedDisplay]
+    private(set) var shifts: [Shift] = []
+
+    init(start: [ConnectedDisplay]) {
+        self.start = start
+    }
+
+    mutating func note(_ displays: [ConnectedDisplay], at time: Duration, during step: DisplayStep?) {
+        for original in start {
+            let state = displays.first { $0.key == original.key }?.state
+            let open = shifts.firstIndex { $0.original.key == original.key && $0.end == nil }
+            if state == original.state {
+                if let open { shifts[open].end = time }
+            } else if let open {
+                if shifts[open].step == nil, shifts[open].laterStep == nil, state != shifts[open].latest {
+                    shifts[open].laterStep = step
+                }
+                shifts[open].latest = state
+                if let state, state.distance(from: original.state) >= shifts[open].seen?.distance(from: original.state) ?? 0 {
+                    shifts[open].seen = state
+                }
+            } else {
+                shifts.append(Shift(original: original, seen: state, latest: state, start: time, step: step))
+            }
+        }
+    }
+
+    /// The displays among these that are not in their place, as positions in `shifts`.
+    func open(among ids: some Collection<UInt32>) -> [Int] {
+        shifts.indices.filter { shifts[$0].end == nil && ids.contains(shifts[$0].original.id) }
+    }
+
+    /// Counts only the displays that are in their place now.
+    mutating func notePutBack(_ asked: [Int]) {
+        for index in asked where open(among: [shifts[index].original.id]).isEmpty { shifts[index].wasPutBack = true }
+    }
+}
+
+extension ConnectedDisplay.State {
+    fileprivate func distance(from other: Self) -> CGFloat { frame.distance(from: other.frame) }
+}
+
+extension CGRect {
+    /// The largest difference in position, across or down.
+    func distance(from other: CGRect) -> CGFloat { max(abs(minX - other.minX), abs(minY - other.minY)) }
+
+    func isWithinOnePoint(of other: CGRect) -> Bool {
+        distance(from: other) <= 1 && abs(width - other.width) <= 1 && abs(height - other.height) <= 1
+    }
+
+    /// Touching at an edge is not enough.
+    func covers(_ other: CGRect) -> Bool {
+        let shared = intersection(other)
+        return !shared.isNull && shared.width > 0 && shared.height > 0
+    }
+}

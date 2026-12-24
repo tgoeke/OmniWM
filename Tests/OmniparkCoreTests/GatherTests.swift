@@ -299,7 +299,7 @@ import Testing
             "print(",
         ]
         var files = 0
-        for folder in ["OmniparkCore", "OmniparkMac", "gather-windows"] {
+        for folder in ["OmniparkCore", "OmniparkMac", "gather-windows", "parktest"] {
             let names = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: folder).path)
             for name in names where name.hasSuffix(".swift") {
                 files += 1

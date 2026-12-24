@@ -9,9 +9,16 @@ let package = Package(
     targets: [
         // Decisions only. It makes no macOS calls.
         .target(name: "OmniparkCore", swiftSettings: strict),
-        .target(name: "OmniparkMac", dependencies: ["OmniparkCore"], swiftSettings: strict),
+        // The only code that touches the private macOS display classes.
+        .target(name: "CVirtualDisplay", cSettings: [.treatAllWarnings(as: .error)]),
+        .target(
+            name: "OmniparkMac", dependencies: ["CVirtualDisplay", "OmniparkCore"], swiftSettings: strict),
         .executableTarget(
             name: "gather-windows", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
+        .executableTarget(
+            name: "parktest", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
+        .testTarget(
+            name: "OmniparkMacTests", dependencies: ["CVirtualDisplay", "OmniparkMac"], swiftSettings: strict),
         .testTarget(
             name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "TestAppCore"], swiftSettings: strict),
         // Judges the results of gather-windows, so it must not use OmniparkCore.

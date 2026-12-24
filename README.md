@@ -1,6 +1,6 @@
 # omnipark
 
-Small tools for windows that are out of reach, and the test applications used to check them. So far there are the rescue command, `gather-windows`, the check command, `omnipark-check`, and the test applications. The parking test is added by a later story.
+Small tools for windows that are out of reach, and the test applications used to check them. There are the rescue command, `gather-windows`, the parking test, `parktest`, the check command, `omnipark-check`, and the test applications.
 
 Needs macOS 27 on Apple silicon and Xcode 27.3. Nothing is downloaded or installed. License: MIT.
 
@@ -12,7 +12,7 @@ The first versions of `gather-windows` and `parktest` were deleted on December 2
 make check
 ```
 
-This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
 
 ## Rescue Command
 
@@ -51,6 +51,56 @@ The terminal needs the Accessibility permission. Without it, the command says wh
 The output has application names and counts only, never window titles.
 
 `OmniparkCore` makes the decisions, `OmniparkMac` reads and moves windows, and `gather-windows` connects them. The tests use a fake Mac, so they move no real window.
+
+## Parking Test
+
+`parktest` tries a parking display: a small display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, returns them and measures what happened. It is a trial, not a tool for daily use.
+
+```sh
+xcrun swift build -c release
+.build/release/parktest plan
+.build/release/parktest own
+.build/release/parktest apps --apps "Notes,Finder"
+```
+
+| Command | What It Does |
+| --- | --- |
+| `plan` | Lists the physical displays and says where the parking display would go. It creates and changes nothing |
+| `own` | Hides one test window of its own from each display. Needs no permission |
+| `apps --apps "NAME,NAME"` | Hides the front window of each named application. Needs Accessibility |
+
+Save your work and quit OmniWM first. Do not touch the displays or the windows during a test, and pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version. The screens may blink.
+
+- **Physical displays:** every display except the parking display, including an iPad.
+- **Names:** use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
+- **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
+- **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. Ctrl-Z is ignored.
+- **`kill -9` or a crash:** nothing can return the windows. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `gather-windows`, then `parktest plan`.
+- **Refusals:** nothing starts if OmniWM or another `parktest` is running, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
+
+### If macOS Moves a Display
+
+`parktest` never saves a display setting, and never changes a resolution or refresh rate. Without `--put-back`, it never sets the position of a physical display. If one moves because of the parking display, the test stops before it hides a window and reports the move.
+
+If every display went back by itself, you can run the test again with `--put-back`. It returns a display to exactly where it was if it moves while `parktest` adds, places or removes its own display. If that fails, the test stops and the parking display is removed. A change at any other time may be yours, and so may a new resolution, or a display that is connected or disconnected. The test then stops, and from that moment `parktest` sets no position of a physical display, even with `--put-back`. macOS does not say who moved a display, so do not rearrange displays during a test.
+
+If the output says that a display is not where it was, correct it in System Settings > Displays before you run anything else. The output gives the original position.
+
+The comparison at the end is not final if the parking display is still there, if macOS did not describe every display, or after a put-back. The output then says to run `parktest plan`.
+
+### Results
+
+The output answers three questions with measurements: did each window stay where it was put, did it return to within 1 point of its place and size, and did each display stay where it was. It has application and display names, never window titles. A window whose display changed during the test goes where its display is now, or to the main display if its own is gone.
+
+The output also gives the name under which macOS listed the parking display. If macOS gave none to `parktest`, look for **OmniWM Parking** in System Settings > Displays during the test.
+
+| Exit Status | Meaning |
+| --- | --- |
+| `0` | The test finished, and all three answers are yes |
+| `1` | A window or display did not do what it should, even if it was put back |
+| `2` | Nothing was started, or the test ended early and nothing else went wrong |
+
+`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. The tests use a fake Mac with its own clock.
 
 ## Check Command
 

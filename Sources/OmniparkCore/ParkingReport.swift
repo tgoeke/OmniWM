@@ -1,0 +1,266 @@
+import CoreGraphics
+import Foundation
+
+/// What a test measured.
+struct ParkingResults {
+    var stop: Stop?
+    var windows: [TestedWindow]
+    var areOwnWindows: Bool
+    var start: [ConnectedDisplay]
+    var end: [ConnectedDisplay]
+    /// Displays that macOS did not describe completely at the end.
+    var notCompared: [String]
+    var shifts: [Shift]
+    var isGone: Bool
+    /// Nil if it never reached its place.
+    var parking: ConnectedDisplay?
+    var gatherWindows: String
+    var ended: Duration
+}
+
+public struct ParkingReport: Equatable, Sendable {
+    public let lines: [String]
+    public let status: Int32
+    /// Nothing was started.
+    public let isRefusal: Bool
+
+    public var text: String { lines.joined(separator: "\n") }
+
+    private init(lines: [String], status: Int32) {
+        self.lines = lines
+        self.status = status
+        isRefusal = status == 2
+    }
+
+    static func refused(_ reasons: [String]) -> ParkingReport {
+        ParkingReport(lines: reasons + ["No window was moved and no display was created."], status: 2)
+    }
+
+    /// For `parktest plan`, which only reads.
+    @MainActor
+    public static func plan(on mac: any ParkingMac) -> ParkingReport {
+        let displays = mac.readings().last?.displays ?? []
+        var lines = ["Physical displays:"]
+        for display in displays.physical {
+            lines.append("  \(display.name)\(display.isMain ? " (main)" : ""): \(display.state.text)")
+        }
+        let problem = String.problem(with: displays)
+        if let place = ParkingPlace(beside: displays), problem == nil {
+            lines.append(
+                "The parking display would go \(place.frame.text). It would touch only the bottom right corner "
+                    + "of \(place.neighbor.name).")
+        }
+        if let problem { lines.append(problem) }
+        lines.append("Nothing was created or changed.")
+        return ParkingReport(lines: lines, status: problem == nil ? 0 : 2)
+    }
+
+    init(_ results: ParkingResults) {
+        let ends = results.end.arrangement
+        let different = results.start.filter { ends[$0.key] != $0.state }
+        let added = results.end.filter { display in !results.start.contains { $0.key == display.key } }
+        let lost = results.windows.filter { $0.parkedAt != nil && !$0.hasReturned }
+        let didStay = different.isEmpty && added.isEmpty
+        let isFinal = results.isGone && results.notCompared.isEmpty
+        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step ?? $0.laterStep) != nil }
+
+        var lines: [String] = []
+        if !didStay {
+            lines.append("The physical displays are NOT the same as at the start:")
+            for display in different {
+                lines.append("  \(display.name): \(ends[display.key]?.text ?? "not connected")")
+                lines.append("    At the start: \(display.state.text)")
+            }
+            lines += added.map { "  \($0.name): was not connected at the start" }
+        }
+        if let stop = results.stop { lines.append(stop.text) }
+        if !didStay {
+            let advice = "orrect the display settings in System Settings > Displays before you run anything else."
+            lines.append(
+                mayBeOurs
+                    ? "This may be a result of the parking display. C\(advice)"
+                    : "parktest did not undo this. If you did not make the change yourself, c\(advice)")
+        } else if isFinal, results.stop == .displaysMoved {
+            lines.append(
+                "Every display went back when the parking display was removed. To continue anyway, use "
+                    + "--put-back: parktest then returns a display that macOS moves to exactly where it was.")
+        } else if isFinal, results.stop == .putBackFailed {
+            lines.append("Every display is back where it was.")
+        }
+        if !results.notCompared.isEmpty {
+            lines.append(
+                "macOS did not describe every display at the end, so this comparison is incomplete: "
+                    + "\(results.notCompared.joined(separator: ", ")). Run parktest plan now to check.")
+        }
+        if !lost.isEmpty {
+            let names = Set(lost.map(\.window.application)).sorted().joined(separator: ", ")
+            lines.append("Not every window returned to its place: \(names). Look for it, or run \(results.gatherWindows)")
+        }
+        if !results.isGone {
+            lines.append(
+                "The parking display is still there. macOS should remove it when parktest ends, and a physical "
+                    + "display can still move then. Run parktest plan now to check the displays.")
+        }
+
+        lines.append("1. Did the windows stay where they were put?")
+        lines += results.windows.map { "  \(results.label($0)): \($0.stayText)" }
+        lines.append("2. Did the windows return to their place, at the right size?")
+        lines += results.windows.map { "  \(results.label($0)): \($0.returnText)" }
+        lines.append("3. Did the physical displays stay where they were?")
+        for display in results.start {
+            let shifts = results.shifts.filter { $0.original.key == display.key }
+            if shifts.isEmpty {
+                lines.append("  \(display.name): yes\(results.isGone ? "" : ", while the parking display was there")")
+            }
+            lines += shifts.map { "  \(display.name): no, \($0.text(ended: results.ended))" }
+        }
+        if didStay, isFinal {
+            lines.append(
+                "All physical displays are the same as at the start: position, resolution and refresh rate.")
+        }
+
+        let givenName = results.parking.flatMap { $0.hasName ? $0.name : nil }
+        let hasRightName = givenName == nil || givenName == ParkingDisplay.name
+        if results.parking != nil {
+            let name = givenName.map {
+                "macOS listed it as \($0)\(hasRightName ? "" : ", not as \(ParkingDisplay.name)")"
+            } ?? "macOS gave this program no name for it. Look in System Settings > Displays during a test. It has"
+            lines.append(
+                "Parking display: \(name)\(givenName == nil ? " " : ", ")vendor \(ParkingDisplay.vendor), product \(ParkingDisplay.product), "
+                    + "serial \(ParkingDisplay.serial).")
+        }
+        if results.shifts.contains(where: \.wasPutBack) {
+            lines.append("The put-back lasts only until parktest ends. Run parktest plan now to check the displays.")
+        }
+
+        self.lines = lines
+        isRefusal = false
+        let areAllYes = results.shifts.isEmpty && didStay && lost.isEmpty && isFinal && hasRightName
+            && results.windows.allSatisfy { $0.hiddenSince == nil || $0.didStay }
+        status = !areAllYes ? 1 : results.stop == nil ? 0 : 2
+    }
+}
+
+extension ParkingResults {
+    fileprivate func label(_ window: TestedWindow) -> String {
+        "\(areOwnWindows ? "Test window" : window.window.application) from \(window.home.name)"
+    }
+}
+
+extension String {
+    static let noPlace = "There is no place for the parking display, because macOS listed no display."
+
+    /// Why no parking display can be added beside these displays.
+    static func problem(with displays: [ConnectedDisplay]) -> String? {
+        if let taken = displays.first(where: \.hasParkingNumbers) { return numbersTaken(by: taken) }
+        if let display = displays.first(where: { !$0.hasMode }) {
+            return "macOS did not give the resolution of \(display.name), so it could not be compared. Try again."
+        }
+        return ParkingPlace(beside: displays) == nil ? noPlace : nil
+    }
+
+    static func numbersTaken(by display: ConnectedDisplay) -> String {
+        "\(display.name), \(display.frame.text), already has the numbers of the parking display."
+    }
+}
+
+extension Stop {
+    fileprivate var text: String {
+        switch self {
+        case .requested: "The test was stopped early."
+        case .displaysMoved: "macOS moved a physical display because of the parking display, so the test stopped."
+        case .putBackFailed: "A physical display could not be returned to its place, so the test stopped."
+        case .displaysChanged: "A physical display was connected, disconnected or changed, so the test stopped."
+        case .displaysUnsteady: "The displays kept changing, so the test stopped."
+        case .notCreated: "macOS did not create the parking display."
+        case .neverAppeared: "The parking display was created, but macOS did not list it."
+        case .wrongNumbers: "macOS gave the parking display other numbers, so the test stopped."
+        case .notPlaced: "macOS refused to place the parking display."
+        case .misplaced(let frame): "macOS put the parking display somewhere else, \(frame.text), so the test stopped."
+        case .mirrored: "macOS made the parking display a mirror, so the test stopped."
+        case .parkingDisplayChanged: "The parking display moved or disappeared, so the test stopped."
+        case .windowNotOpened(let display): "macOS did not open a test window on \(display)."
+        case .noAnswer(let application): "\(application) did not answer, so the test stopped."
+        }
+    }
+}
+
+extension TestedWindow {
+    fileprivate var didStay: Bool { hiddenSince != nil && !wasClosed && drift <= 1 && seenOn.isEmpty }
+
+    fileprivate var stayText: String {
+        guard parkedAt != nil else { return "not tested" }
+        guard let hiddenSince, let hiddenUntil else { return wasClosed ? "it was closed" : "not measured" }
+        let time = "measured for \((hiddenUntil - hiddenSince).text)"
+        let place = drift <= 1 ? "within 1 point of its place" : "up to \(drift.text) points from its place"
+        let view = seenOn.isEmpty
+            ? "no part on a physical display" : "a part of it was on \(seenOn.sorted().joined(separator: ", "))"
+        return "\(didStay ? "yes" : "no"), \(place), \(view), \(time)\(wasClosed ? ", then it was closed" : "")"
+    }
+
+    fileprivate var returnText: String {
+        guard parkedAt != nil else { return "not tested" }
+        let original = "At the start: \(window.frame.text), scale \(home.state.scale.text)x"
+        guard let final else { return "no, it was closed. \(original)" }
+        guard hasReturned else { return "no, it is \(final.text). \(original)" }
+        return final.isWithinOnePoint(of: window.frame)
+            ? "yes, \(final.text). \(original)"
+            : "its display changed, so it is now \(final.text). \(original)"
+    }
+}
+
+extension Shift {
+    fileprivate func text(ended: Duration) -> String {
+        let change: String
+        if let seen {
+            let x = seen.frame.minX - original.frame.minX
+            let y = seen.frame.minY - original.frame.minY
+            change = seen.isOnlyMoved(from: original.state)
+                ? "moved by \(x.text) across and \(y.text) down" : "changed to \(seen.text)"
+        } else {
+            change = "not listed by macOS"
+        }
+        let cause = (step?.text ?? "while parktest was changing no display")
+            + (laterStep.map { " and again \($0.text)" } ?? "")
+        let time = "for \(((end ?? ended) - start).text)"
+        let result = end == nil ? "and it has not gone back" : wasPutBack ? "then it was put back" : "then it went back by itself"
+        return "\(change) \(cause), \(time), \(result)"
+    }
+}
+
+extension DisplayStep {
+    fileprivate var text: String {
+        switch self {
+        case .adding: "while the parking display was added"
+        case .placing: "while the parking display was placed"
+        case .removing: "while the parking display was removed"
+        }
+    }
+}
+
+extension ConnectedDisplay.State {
+    fileprivate var text: String {
+        let scale = pixels == .zero ? "not reported" : "\(self.scale.text)x"
+        let refresh = refreshRate > 0 ? "\(CGFloat(refreshRate).text) Hz" : "refresh rate not reported"
+        return "\(frame.text), scale \(scale), \(refresh)\(isMirror ? ", mirrored" : "")"
+    }
+}
+
+extension CGRect {
+    fileprivate var text: String { "at (\(minX.text), \(minY.text)), \(width.text) x \(height.text) points" }
+}
+
+extension Double {
+    fileprivate var text: String { CGFloat(self).text }
+}
+
+extension CGFloat {
+    fileprivate var text: String {
+        let rounded = (self * 100).rounded() / 100
+        return rounded == rounded.rounded() ? "\(Int(rounded))" : "\(rounded)"
+    }
+}
+
+extension Duration {
+    fileprivate var text: String { String(format: "%.1f seconds", self / .seconds(1)) }
+}
