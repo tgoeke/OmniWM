@@ -88,3 +88,7 @@ rm -r ~/Library/Logs/omnirec       # only if you no longer need the journal
 
 The tests use a synthetic `omniwmctl`, temporary folders and a scripted `launchctl`. They do not touch OmniWM, the real journal or the
 real LaunchAgents folder. Some of them read the real window list to check that this works, and discard the result.
+
+## License
+
+MIT. See `LICENSE`.
