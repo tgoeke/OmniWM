@@ -298,12 +298,18 @@ import Testing
             "kAXDescription", "FileManager", "FileHandle", "UserDefaults", "write(to", "fopen", "NSLog", "Logger",
             "print(",
         ]
+        // These save nothing. The first two delete what Test Reopener saved, and check that it is gone.
+        let harmless = [
+            "UserDefaults.standard.removePersistentDomain(forName: domain)",
+            "UserDefaults.standard.persistentDomain(forName: domain)", "FileHandle.nullDevice",
+        ]
         var files = 0
         for folder in ["OmniparkCore", "OmniparkMac", "gather-windows", "parktest"] {
             let names = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: folder).path)
             for name in names where name.hasSuffix(".swift") {
                 files += 1
-                let code = try String(contentsOf: root.appending(path: "\(folder)/\(name)"), encoding: .utf8)
+                var code = try String(contentsOf: root.appending(path: "\(folder)/\(name)"), encoding: .utf8)
+                for phrase in harmless { code = code.replacingOccurrences(of: phrase, with: "") }
                 for word in forbidden { #expect(!code.contains(word), "\(name) contains \(word)") }
             }
         }

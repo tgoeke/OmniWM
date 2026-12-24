@@ -1,6 +1,7 @@
 import AppKit
 import CVirtualDisplay
 import OmniparkCore
+import TestAppCore
 
 /// The Mac that `parktest` runs on.
 @MainActor
@@ -12,6 +13,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     private var ownWindows: [Int: OwnWindow] = [:]
     /// From the number of a window to what `RunningMac` calls it.
     private var others: [Int: Int] = [:]
+    private var testProcess: TestAppProcess?
 
     public init(stop: StopRequest) {
         self.stop = stop
@@ -148,6 +150,31 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         } else if let other = others[window] {
             try mac.setSize(size, of: other)
         }
+    }
+
+    // MARK: Test applications
+
+    public func hasTestApp(_ kind: TestAppKind) -> Bool { TestAppProcess.program(kind) != nil }
+
+    public func startTestApp(_ kind: TestAppKind, _ arguments: [String]) -> Bool {
+        guard testProcess?.status.end != nil || testProcess == nil, let program = TestAppProcess.program(kind)
+        else { return false }
+        guard let started = try? TestAppProcess(program, arguments) else { return false }
+        testProcess = started
+        return true
+    }
+
+    public var testApp: TestAppStatus? { testProcess?.status }
+    public func quitTestApp() { testProcess?.quit() }
+    public func killTestApp() { testProcess?.kill() }
+
+    public func forgetSavedPosition() -> Bool {
+        let domain = TestAppKind.reopener.bundleID
+        // The application saved it from another process.
+        CFPreferencesAppSynchronize(domain as CFString)
+        UserDefaults.standard.removePersistentDomain(forName: domain)
+        CFPreferencesAppSynchronize(domain as CFString)
+        return UserDefaults.standard.persistentDomain(forName: domain)?.isEmpty ?? true
     }
 
     /// Works the same in both directions.

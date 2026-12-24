@@ -8,17 +8,19 @@ let package = Package(
     platforms: [.macOS("27.0")],
     targets: [
         // Decisions only. It makes no macOS calls.
-        .target(name: "OmniparkCore", swiftSettings: strict),
+        .target(name: "OmniparkCore", dependencies: ["TestAppCore"], swiftSettings: strict),
         // The only code that touches the private macOS display classes.
         .target(name: "CVirtualDisplay", cSettings: [.treatAllWarnings(as: .error)]),
         .target(
-            name: "OmniparkMac", dependencies: ["CVirtualDisplay", "OmniparkCore"], swiftSettings: strict),
+            name: "OmniparkMac", dependencies: ["CVirtualDisplay", "OmniparkCore", "TestAppCore"],
+            swiftSettings: strict),
         .executableTarget(
             name: "gather-windows", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
         .executableTarget(
             name: "parktest", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
         .testTarget(
-            name: "OmniparkMacTests", dependencies: ["CVirtualDisplay", "OmniparkMac"], swiftSettings: strict),
+            name: "OmniparkMacTests", dependencies: ["CVirtualDisplay", "OmniparkMac", "TestAppCore"],
+            swiftSettings: strict),
         .testTarget(
             name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "TestAppCore"], swiftSettings: strict),
         // Judges the results of gather-windows, so it must not use OmniparkCore.

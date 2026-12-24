@@ -1,4 +1,5 @@
 import CoreGraphics
+import TestAppCore
 
 public enum LockResult: Sendable { case taken, busy, failed }
 
@@ -44,6 +45,20 @@ public protocol ParkingMac: AnyObject {
     func frame(of window: Int) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
+
+    // One test application at a time
+    /// Whether it was built.
+    func hasTestApp(_ kind: TestAppKind) -> Bool
+    /// Starts the program itself, so that it closes when this program ends for any reason.
+    func startTestApp(_ kind: TestAppKind, _ arguments: [String]) -> Bool
+    /// The one that was started last.
+    var testApp: TestAppStatus? { get }
+    /// The same as choosing Quit. It does not wait.
+    func quitTestApp()
+    /// Works on a frozen one too. It does not wait.
+    func killTestApp()
+    /// Deletes what Test Reopener saved, and nothing else. False if it is still there.
+    func forgetSavedPosition() -> Bool
 }
 
 extension ParkingMac {

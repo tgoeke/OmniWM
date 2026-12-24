@@ -61,6 +61,9 @@ xcrun swift build -c release
 .build/release/parktest plan
 .build/release/parktest own
 .build/release/parktest apps --apps "Notes,Finder"
+make apps
+.build/release/parktest fights-back
+.build/release/parktest reopens
 ```
 
 | Command | What It Does |
@@ -68,6 +71,10 @@ xcrun swift build -c release
 | `plan` | Lists the physical displays and says where the parking display would go. It creates and changes nothing |
 | `own` | Hides one test window of its own from each display. Needs no permission |
 | `apps --apps "NAME,NAME"` | Hides the front window of each named application. Needs Accessibility |
+| `fights-back` | Hides a test window that moves itself back, up to 10 times in 10 seconds. Needs Accessibility |
+| `reopens` | Quits a test application while its window is hidden, and opens it again. Needs Accessibility |
+
+All but `plan` accept `--put-back`, which is explained below.
 
 Save your work and quit OmniWM first. Do not touch the displays or the windows during a test, and pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version. The screens may blink.
 
@@ -88,19 +95,30 @@ If the output says that a display is not where it was, correct it in System Sett
 
 The comparison at the end is not final if the parking display is still there, if macOS did not describe every display, or after a put-back. The output then says to run `parktest plan`.
 
+### Awkward Applications
+
+`fights-back` and `reopens` use Omnipark Test Fighter and Omnipark Test Reopener, which are described below. Each trial opens one test window in the middle of the main display. None of your windows is moved, and none of your applications is quit or opened. The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
+
+- **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first. The output gives the time of each move and return, how often each side moved the window, as measured by `parktest` and as counted by Test Fighter, and where the window ended. A move is **refused** if the window stayed where it was for one second and Test Fighter counted nothing. It is **undone** if Test Fighter counted a return. Times are measured by looking about 50 times a second.
+- **`reopens`** hides the window, quits the application normally, so that it saves its position, and starts it again while the parking display is still there. The output says which display the window opened on, and whether a physical display showed any of it, from the moment when macOS first listed it until one second after the application reported it. If the window moved in that time, the output gives its first and its last place. Looks are about 0.02 seconds apart, so a shorter flash can be missed. If macOS listed the window too late, the output says what was not measured.
+
+At the end, or after Ctrl-C or an error, the test application is closed first, and then the parking display is removed. `reopens` deletes the position that Test Reopener saved, before it starts and after it ends. If `parktest` itself is killed, the test application closes itself within two seconds. The saved position then stays until the next `reopens`, or until you delete it as shown under Test Applications.
+
+These answers are measurements. A window that wins the fight, or opens in view, does not change the exit status.
+
 ### Results
 
-The output answers three questions with measurements: did each window stay where it was put, did it return to within 1 point of its place and size, and did each display stay where it was. It has application and display names, never window titles. A window whose display changed during the test goes where its display is now, or to the main display if its own is gone.
+For `own` and `apps`, the output answers three questions with measurements: did each window stay where it was put, did it return to within 1 point of its place and size, and did each display stay where it was. It has application and display names, never window titles. A window whose display changed during the test goes where its display is now, or to the main display if its own is gone.
 
 The output also gives the name under which macOS listed the parking display. If macOS gave none to `parktest`, look for **OmniWM Parking** in System Settings > Displays during the test.
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | The test finished, and all three answers are yes |
-| `1` | A window or display did not do what it should, even if it was put back |
+| `0` | The test finished, and all three answers are yes. For `fights-back` and `reopens`: the trial finished, and every display stayed where it was |
+| `1` | A window or display did not do what it should, even if it was put back, or a test application could not be cleaned up |
 | `2` | Nothing was started, or the test ended early and nothing else went wrong |
 
-`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. The tests use a fake Mac with its own clock.
+`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. The tests use a fake Mac with its own clock, which stands in for the test applications too.
 
 ## Check Command
 

@@ -23,7 +23,7 @@ guard let test = ParkingTest(command, on: mac) else {
 
 // Ctrl-Z would leave the windows hidden.
 signal(SIGTSTP, SIG_IGN)
-let signals = stop.listen { say("Stopping. The windows return first.", to: STDERR_FILENO) }
+let signals = stop.listen { say("Stopping. The windows return or close first, and then the parking display is removed.", to: STDERR_FILENO) }
 let report = withExtendedLifetime(signals) { test.run() }
 say(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
 exit(report.status)

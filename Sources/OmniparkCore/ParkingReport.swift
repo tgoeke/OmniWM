@@ -6,6 +6,7 @@ struct ParkingResults {
     var stop: Stop?
     var windows: [TestedWindow]
     var areOwnWindows: Bool
+    var appTrial: AppTrial?
     var start: [ConnectedDisplay]
     var end: [ConnectedDisplay]
     /// Displays that macOS did not describe completely at the end.
@@ -96,16 +97,22 @@ public struct ParkingReport: Equatable, Sendable {
             let names = Set(lost.map(\.window.application)).sorted().joined(separator: ", ")
             lines.append("Not every window returned to its place: \(names). Look for it, or run \(results.gatherWindows)")
         }
+        let leftovers = results.appTrial?.leftovers ?? []
+        lines += leftovers
         if !results.isGone {
             lines.append(
                 "The parking display is still there. macOS should remove it when parktest ends, and a physical "
                     + "display can still move then. Run parktest plan now to check the displays.")
         }
 
-        lines.append("1. Did the windows stay where they were put?")
-        lines += results.windows.map { "  \(results.label($0)): \($0.stayText)" }
-        lines.append("2. Did the windows return to their place, at the right size?")
-        lines += results.windows.map { "  \(results.label($0)): \($0.returnText)" }
+        if let trial = results.appTrial {
+            lines += trial.lines(wasCut: results.stop != nil)
+        } else {
+            lines.append("1. Did the windows stay where they were put?")
+            lines += results.windows.map { "  \(results.label($0)): \($0.stayText)" }
+            lines.append("2. Did the windows return to their place, at the right size?")
+            lines += results.windows.map { "  \(results.label($0)): \($0.returnText)" }
+        }
         lines.append("3. Did the physical displays stay where they were?")
         for display in results.start {
             let shifts = results.shifts.filter { $0.original.key == display.key }
@@ -136,6 +143,7 @@ public struct ParkingReport: Equatable, Sendable {
         self.lines = lines
         isRefusal = false
         let areAllYes = results.shifts.isEmpty && didStay && lost.isEmpty && isFinal && hasRightName
+            && leftovers.isEmpty
             && results.windows.allSatisfy { $0.hiddenSince == nil || $0.didStay }
         status = !areAllYes ? 1 : results.stop == nil ? 0 : 2
     }
@@ -181,6 +189,11 @@ extension Stop {
         case .parkingDisplayChanged: "The parking display moved or disappeared, so the test stopped."
         case .windowNotOpened(let display): "macOS did not open a test window on \(display)."
         case .noAnswer(let application): "\(application) did not answer, so the test stopped."
+        case .appNotOpened(let application): "\(application) did not open its window, so the test stopped."
+        case .windowClosed(let application): "The window of \(application) was closed, so the test stopped."
+        case .notHidden(let application): "The window of \(application) could not be hidden, so the test stopped."
+        case .didNotQuit(let application): "\(application) did not quit normally, so the test stopped."
+        case .didNotReopen(let application): "\(application) did not open again, so the test stopped."
         }
     }
 }
@@ -247,7 +260,7 @@ extension ConnectedDisplay.State {
 }
 
 extension CGRect {
-    fileprivate var text: String { "at (\(minX.text), \(minY.text)), \(width.text) x \(height.text) points" }
+    var text: String { "at (\(minX.text), \(minY.text)), \(width.text) x \(height.text) points" }
 }
 
 extension Double {
@@ -262,5 +275,6 @@ extension CGFloat {
 }
 
 extension Duration {
-    fileprivate var text: String { String(format: "%.1f seconds", self / .seconds(1)) }
+    var text: String { String(format: "%.1f seconds", self / .seconds(1)) }
+    var exactText: String { String(format: "%.2f seconds", self / .seconds(1)) }
 }

@@ -1,4 +1,5 @@
 import CoreGraphics
+import TestAppCore
 
 public struct ParkingLimits: Sendable {
     public var hidden = Duration.seconds(20)
@@ -14,6 +15,17 @@ public struct ParkingLimits: Sendable {
     /// For applications that do not answer when their windows must return.
     var returning = Duration.seconds(10)
     var pause = Duration.milliseconds(50)
+
+    // For the test applications
+    var fightMoves = 10
+    var fightTime = Duration.seconds(10)
+    /// Short, because the moves of a fight are timed.
+    var look = Duration.milliseconds(20)
+    var opening = Duration.seconds(10)
+    var quitting = Duration.seconds(5)
+    var closing = Duration.seconds(2)
+    /// How long a window is watched before its application quits, and after it opened again.
+    var resting = Duration.seconds(1)
 
     public init() {}
 }
@@ -34,6 +46,11 @@ enum Stop: Error, Equatable {
     case parkingDisplayChanged
     case windowNotOpened(display: String)
     case noAnswer(application: String)
+    case appNotOpened(application: String)
+    case windowClosed(application: String)
+    case notHidden(application: String)
+    case didNotQuit(application: String)
+    case didNotReopen(application: String)
 }
 
 struct TestedWindow: Sendable {
@@ -57,13 +74,19 @@ struct TestedWindow: Sendable {
     var hasReturned = false
 }
 
-/// One run of `parktest own` or `parktest apps`. Whatever happens after the start, `run` ends by
-/// returning the windows, removing the display and comparing, in that order.
+/// One run of any command but `plan`. Whatever happens after the start, `run` ends by returning the
+/// windows or closing the test application, removing the display and comparing, in that order.
 @MainActor
 public final class ParkingTest {
-    private let mac: any ParkingMac
-    private let limits: ParkingLimits
-    private let appNames: [String]?
+    private enum Trial {
+        case own
+        case apps([String])
+        case testApp(TestAppKind)
+    }
+
+    let mac: any ParkingMac
+    let limits: ParkingLimits
+    private let trial: Trial
     /// Turned off for good at the first change that may be the owner's.
     private var mayPutBack: Bool
 
@@ -72,23 +95,27 @@ public final class ParkingTest {
     private var expected: Arrangement = [:]
     private var somebodyChangedDisplays = false
     private var lastChange: Duration?
-    private var last: [ConnectedDisplay] = []
+    private(set) var last: [ConnectedDisplay] = []
     /// False if macOS could not list the displays at the last look.
     private var isCurrent = true
     /// Set while a change to the physical displays is taken as a result of our own display.
     private var step: DisplayStep?
     private var wasCreated = false
     private var parkingID: UInt32?
-    private var parking: ConnectedDisplay?
+    private(set) var parking: ConnectedDisplay?
     private var isCleaningUp = false
     private var windows: [TestedWindow] = []
+    var appTrial: AppTrial?
+    private(set) var testWindow: ChosenWindow?
 
     /// Nil for a command that starts no test.
     public init?(_ command: ParkingCommand, on mac: any ParkingMac, limits: ParkingLimits = ParkingLimits()) {
         switch command {
         case .plan: return nil
-        case .own(let putBack): (appNames, mayPutBack) = (nil, putBack)
-        case .apps(let names, let putBack): (appNames, mayPutBack) = (names, putBack)
+        case .own(let putBack): (trial, mayPutBack) = (.own, putBack)
+        case .apps(let names, let putBack): (trial, mayPutBack) = (.apps(names), putBack)
+        case .fightsBack(let putBack): (trial, mayPutBack) = (.testApp(.fighter), putBack)
+        case .reopens(let putBack): (trial, mayPutBack) = (.testApp(.reopener), putBack)
         }
         self.mac = mac
         self.limits = limits
@@ -106,26 +133,42 @@ public final class ParkingTest {
         expected = displays.arrangement
 
         var chosen: [ChosenWindow] = []
-        if let appNames {
+        if case .apps(let appNames) = trial {
             let choice = AppChoice(appNames, on: mac, displays: displays)
             problems = choice.problems
             chosen = choice.windows
         }
         guard problems.isEmpty else { return .refused(problems) }
+        if case .testApp(let kind) = trial {
+            if kind == .reopener, !mac.forgetSavedPosition() {
+                return .refused(["The position that \(kind.name) saved before could not be deleted."])
+            }
+            appTrial = AppTrial(kind: kind)
+        }
 
         var stop: Stop?
         do throws(Stop) {
-            if appNames == nil { chosen = try openWindows(on: displays) }
+            switch trial {
+            case .own: chosen = try openWindows(on: displays)
+            case .apps: break
+            case .testApp(let kind): testWindow = try openTestApp(kind, on: displays)
+            }
             windows = chosen.map { TestedWindow(window: $0, home: home(of: $0.frame, among: displays), target: $0.frame) }
             try addDisplay(at: place)
-            try hideWindows(at: place)
-            try hold(at: place)
+            switch (trial, testWindow) {
+            case (.testApp(.fighter), let window?): try fight(window, at: place)
+            case (.testApp, let window?): try reopen(window, at: place)
+            default:
+                try hideWindows(at: place)
+                try hold(at: place)
+            }
         } catch {
             stop = error
         }
 
         isCleaningUp = true
         returnWindows()
+        closeTestApp()
         let isGone = removeDisplay()
         let end = observe().physical
         checkReturns(on: end)
@@ -133,11 +176,13 @@ public final class ParkingTest {
 
         return ParkingReport(
             ParkingResults(
-                stop: stop, windows: windows, areOwnWindows: appNames == nil, start: displays, end: end,
+                stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts, isGone: isGone, parking: parking,
                 gatherWindows: mac.gatherWindows ?? "gather-windows", ended: mac.now))
     }
+
+    private var isOwn: Bool { if case .own = trial { true } else { false } }
 
     // MARK: Before the test
 
@@ -158,7 +203,15 @@ public final class ParkingTest {
         if !missing.isEmpty {
             reasons.append("This version of macOS cannot create the display. Missing: \(missing.joined(separator: ", ")).")
         }
-        if appNames != nil {
+        if case .testApp(let kind) = trial {
+            if !mac.hasTestApp(kind) {
+                reasons.append("\(kind.name) was not found. Build it with make apps.")
+            }
+            if mac.applications.contains(where: { $0.bundleID == kind.bundleID }) {
+                reasons.append("\(kind.name) is already running. Close it first.")
+            }
+        }
+        if !isOwn {
             if !mac.canNumberWindows {
                 reasons.append("This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).")
             }
@@ -173,14 +226,9 @@ public final class ParkingTest {
     }
 
     private func openWindows(on displays: [ConnectedDisplay]) throws(Stop) -> [ChosenWindow] {
-        let size = CGSize(width: 480, height: 320)
         let homes = displays.filter { !$0.state.isMirror }
         let numbers = mac.openOwnWindows(
-            at: homes.map {
-                let area = mac.usableArea(of: $0.id) ?? $0.frame
-                let corner = CGPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2)
-                return CGRect(origin: CGPoint(x: corner.x.rounded(), y: corner.y.rounded()), size: size)
-            })
+            at: homes.map(startingPlace))
         // Lets the windows appear completely first.
         mac.wait(.milliseconds(500))
         var opened: [ChosenWindow] = []
@@ -192,20 +240,24 @@ public final class ParkingTest {
         return opened
     }
 
+    /// In the middle of the display.
+    func startingPlace(on display: ConnectedDisplay) -> CGRect {
+        let size = CGSize(width: 480, height: 320)
+        let area = mac.usableArea(of: display.id) ?? display.frame
+        let corner = CGPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2)
+        return CGRect(origin: CGPoint(x: corner.x.rounded(), y: corner.y.rounded()), size: size)
+    }
+
     private func home(of frame: CGRect, among displays: [ConnectedDisplay]) -> ConnectedDisplay {
-        func shared(_ display: ConnectedDisplay) -> CGFloat {
-            let piece = display.frame.intersection(frame)
-            return piece.isNull ? 0 : piece.width * piece.height
-        }
         // There is at least one display, because the parking display has a place beside one.
-        return displays.max { shared($0) < shared($1) } ?? displays[0]
+        displays.showingMost(of: frame) ?? displays[0]
     }
 
     // MARK: Displays
 
     /// Notes every change since the last look, and returns the displays as they are now.
     @discardableResult
-    private func observe() -> [ConnectedDisplay] {
+    func observe() -> [ConnectedDisplay] {
         let readings = mac.readings()
         var isChanged = false
         for reading in readings {
@@ -340,7 +392,7 @@ public final class ParkingTest {
 
     // MARK: Windows
 
-    private func checkOnce(at place: ParkingPlace) throws(Stop) {
+    func checkOnce(at place: ParkingPlace) throws(Stop) {
         if mac.stopWasRequested { throw .requested }
         let displays = observe()
         if somebodyChangedDisplays { throw .displaysChanged }
@@ -362,14 +414,19 @@ public final class ParkingTest {
         for display in physical where display.frame.covers(frame) { windows[index].seenOn.insert(display.name) }
     }
 
+    /// Where the top left corner of a hidden window goes.
+    func parkingCorner(at place: ParkingPlace) -> CGPoint {
+        // Without an answer from macOS, this leaves room for a menu bar.
+        let usable = parkingID.flatMap(mac.usableArea)
+            ?? place.frame.divided(atDistance: 50, from: .minYEdge).remainder
+        return place.frame.contains(usable.origin) ? usable.origin : place.frame.origin
+    }
+
     private func hideWindows(at place: ParkingPlace) throws(Stop) {
         mac.say(
             "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for "
                 + "\(limits.hidden.components.seconds) seconds. Press Ctrl-C to stop.")
-        // Without an answer from macOS, this leaves room for a menu bar.
-        let usable = parkingID.flatMap(mac.usableArea)
-            ?? place.frame.divided(atDistance: 50, from: .minYEdge).remainder
-        let corner = place.frame.contains(usable.origin) ? usable.origin : place.frame.origin
+        let corner = parkingCorner(at: place)
         for index in windows.indices {
             try checkOnce(at: place)
             let offset = CGFloat(index % 20) * Placement.offset

@@ -1,4 +1,5 @@
 import CoreGraphics
+import TestAppCore
 
 @testable import OmniparkCore
 
@@ -10,6 +11,7 @@ final class FakeParkingMac: ParkingMac {
         case origins([UInt32: CGPoint])
         case position(Int, CGPoint)
         case size(Int, CGSize)
+        case startApp(TestAppKind), quitApp, killApp, forget
     }
 
     struct Window {
@@ -25,7 +27,8 @@ final class FakeParkingMac: ParkingMac {
     var windowsByNumber: [Int: Window] = [:]
     /// Front to back.
     var order: [Int] = []
-    private(set) var actions: [Action] = []
+    private(set) var actions: [Action] = [] { didSet { actionTimes.append(now) } }
+    private(set) var actionTimes: [Duration] = []
     private(set) var messages: [String] = []
 
     var lockResult = LockResult.taken
@@ -59,6 +62,35 @@ final class FakeParkingMac: ParkingMac {
     var cannotListDisplays = false
     /// Displays without a usable area, as when AppKit does not know them yet.
     var unknownToAppKit: Set<UInt32> = []
+
+    // The test applications. Their windows have the numbers 701, 702 and so on.
+    var missingTestApps: Set<TestAppKind> = []
+    private(set) var testApp: TestAppStatus?
+    private var testAppKind = TestAppKind.windows
+    private var fightRules: FightRules?
+    private(set) var starts = 0
+    var savedPosition: CGRect?
+    var savesPosition = true
+    /// Starts, counted from 1, after which no window opens.
+    var opensNothing: Set<Int> = []
+    /// What macOS does with a remembered position.
+    var restoring: (CGRect) -> CGRect = { $0 }
+    /// Where the window shows first, by start. It is in its place once the application reports it.
+    var showsFirstAt: [Int: CGRect] = [:]
+    /// Whether macOS lists the window before the application reports it.
+    var listsWindowEarly = true
+    /// Where the window of the first start opens, instead of the requested place.
+    var opensAt: CGRect?
+    /// The number that the application prints, instead of the right one.
+    var reportedWindow: Int?
+    /// How much further from home each return of Test Fighter ends.
+    var fighterMiss: CGFloat = 0
+    var fighterPause = FightRules.pause
+    var fighterFightsBack = true
+    /// Nil ignores the request to quit.
+    var quitEnd: TestAppStatus.End? = .normal
+    var canBeKilled = true
+    var canForget = true
 
     init(displays: [ConnectedDisplay] = deskDisplays) {
         self.displays = displays
@@ -174,12 +206,84 @@ final class FakeParkingMac: ParkingMac {
         try checkAnswer(windowsByNumber[window]?.pid)
         if !ignoresMoves.contains(window) { windowsByNumber[window]?.frame.origin = position }
         onMove(window)
+        testAppNotices(window)
     }
 
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
         actions.append(.size(window, size))
         try checkAnswer(windowsByNumber[window]?.pid)
         windowsByNumber[window]?.frame.size = size
+    }
+
+    func hasTestApp(_ kind: TestAppKind) -> Bool { !missingTestApps.contains(kind) }
+
+    func startTestApp(_ kind: TestAppKind, _ arguments: [String]) -> Bool {
+        actions.append(.startApp(kind))
+        guard let options = try? Options(kind: kind, arguments: arguments) else { return false }
+        starts += 1
+        let start = starts
+        testAppKind = kind
+        testApp = TestAppStatus(pid: Int32(900 + start))
+        let isOpening = { [self] in starts == start && testApp?.end == nil && !opensNothing.contains(start) }
+        var frame = options.frame
+        after(.milliseconds(100)) { [self] in
+            guard isOpening() else { return }
+            if start == 1, let opensAt { frame = opensAt }
+            if kind == .reopener {
+                testApp?.output += savedPosition == nil
+                    ? "no position is remembered\n" : "asked for the remembered position\n"
+                frame = savedPosition.map(restoring) ?? frame
+            }
+            add(
+                700 + start, app(Int32(900 + start), kind.name), showsFirstAt[start] ?? frame,
+                listed: listsWindowEarly)
+        }
+        after(.milliseconds(600)) { [self] in
+            guard isOpening() else { return }
+            windowsByNumber[700 + start]?.frame = frame
+            windowsByNumber[700 + start]?.isListed = true
+            if kind == .fighter { fightRules = FightRules(home: frame) }
+            testApp?.output += "opened pid=\(900 + start) window=\(reportedWindow ?? 700 + start) frame=0,0,0,0 state=normal\n"
+        }
+        return true
+    }
+
+    private func testAppNotices(_ window: Int) {
+        guard window == 700 + starts, fighterFightsBack, let frame = windowsByNumber[window]?.frame,
+            fightRules?.shouldReturn(from: frame) == true
+        else { return }
+        let goBack = { [self] in
+            guard testApp?.end == nil, let home = fightRules?.home else { return }
+            let landing = home.offsetBy(dx: fighterMiss * CGFloat((fightRules?.count ?? 0) + 1), dy: 0)
+            windowsByNumber[window]?.frame = landing
+            fightRules?.returned(to: landing)
+            testApp?.output += "moved back \(fightRules?.count ?? 0)\n"
+        }
+        if fighterPause == .zero { goBack() } else { after(fighterPause, goBack) }
+    }
+
+    func endTestApp(_ end: TestAppStatus.End) {
+        if testAppKind == .reopener, savesPosition { savedPosition = windowsByNumber[700 + starts]?.frame ?? savedPosition }
+        windowsByNumber[700 + starts] = nil
+        testApp?.end = end
+    }
+
+    func quitTestApp() {
+        actions.append(.quitApp)
+        after(.milliseconds(100)) { [self] in
+            if let quitEnd, testApp?.end == nil { endTestApp(quitEnd) }
+        }
+    }
+
+    func killTestApp() {
+        actions.append(.killApp)
+        if canBeKilled { endTestApp(.other) }
+    }
+
+    func forgetSavedPosition() -> Bool {
+        actions.append(.forget)
+        if canForget { savedPosition = nil }
+        return savedPosition == nil
     }
 
     private func checkAnswer(_ pid: Int32?) throws(NoAnswer) {

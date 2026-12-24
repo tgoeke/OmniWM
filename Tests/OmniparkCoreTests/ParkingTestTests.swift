@@ -792,13 +792,16 @@ import Testing
         #expect(try ParkingCommand(["own", "--put-back"]) == .own(putBack: true))
         #expect(try ParkingCommand(["apps", "--apps", "Notes, Google Chrome"])
             == .apps(["Notes", "Google Chrome"], putBack: false))
+        #expect(try ParkingCommand(["fights-back"]) == .fightsBack(putBack: false))
+        #expect(try ParkingCommand(["fights-back", "--put-back"]) == .fightsBack(putBack: true))
+        #expect(try ParkingCommand(["reopens", "--put-back"]) == .reopens(putBack: true))
         #expect(try ParkingCommand(["apps", "--put-back", "--apps", "Notes"]) == .apps(["Notes"], putBack: true))
     }
 
     @Test(arguments: [
         [], ["restore"], ["plan", "--put-back"], ["own", "--apps", "Notes"], ["own", "--hold", "10"], ["apps"],
         ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
-        ["apps", "--apps", "Notes", "--apps", "Finder"],
+        ["apps", "--apps", "Notes", "--apps", "Finder"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
     ])
     func refusesABadOption(_ arguments: [String]) {
         #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(arguments) }
