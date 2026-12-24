@@ -29,7 +29,7 @@ extension ParkingTest {
         guard windows.contains(where: { $0.id == number && $0.kind == .ordinary }) else {
             throw .appNotOpened(application: kind.name)
         }
-        return ChosenWindow(number: number, application: kind.name, frame: frame)
+        return ChosenWindow(number: number, pid: status.pid, application: kind.name, frame: frame)
     }
 
     /// Gives the number of its window. Nil if it did not open one in time.
@@ -51,8 +51,8 @@ extension ParkingTest {
         if appTrial?.fight != nil, let window = testWindow { finishFight(window) }
         if let status = mac.testApp, status.end == nil {
             mac.killTestApp()
-            let end = mac.now + limits.closing
-            while mac.testApp?.end == nil, mac.now < end { mac.wait(limits.look) }
+            let end = mac.awake + limits.closing
+            while mac.testApp?.end == nil, mac.awake < end { mac.wait(limits.look) }
             if mac.testApp?.end == nil {
                 appTrial?.leftovers.append("\(kind.name) is still running. Force-quit it.")
             }
@@ -67,11 +67,11 @@ extension ParkingTest {
     private func wait(
         within limit: Duration, watching place: ParkingPlace?, until isDone: () -> Bool
     ) throws(Stop) -> Bool {
-        let end = mac.now + limit
+        let end = mac.awake + limit
         while true {
             if let place { try checkOnce(at: place) } else if mac.stopWasRequested { throw .requested }
             if isDone() { return true }
-            guard mac.now < end else { return false }
+            guard mac.awake < end else { return false }
             mac.wait(limits.look)
         }
     }
@@ -158,7 +158,8 @@ extension ParkingTest {
         guard let kind = appTrial?.kind,
             let number = try startTestApp(kind, at: window.frame, watching: place, look: noteOpening)
         else { throw .didNotReopen(application: window.application) }
-        let opened = ChosenWindow(number: number, application: window.application, frame: window.frame)
+        let opened = ChosenWindow(
+            number: number, pid: mac.testApp?.pid ?? window.pid, application: window.application, frame: window.frame)
         let start = mac.now
         while true {
             try checkOnce(at: place)

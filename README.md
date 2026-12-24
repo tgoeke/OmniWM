@@ -54,7 +54,7 @@ The output has application names and counts only, never window titles.
 
 ## Parking Test
 
-`parktest` tries a parking display: a small display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, returns them and measures what happened. It is a trial, not a tool for daily use.
+`parktest` tries a parking display: a small display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, or longer with `--hold`, returns them and measures what happened. It is a trial, not a tool for daily use.
 
 ```sh
 xcrun swift build -c release
@@ -64,6 +64,7 @@ xcrun swift build -c release
 make apps
 .build/release/parktest fights-back
 .build/release/parktest reopens
+.build/release/parktest restore
 ```
 
 | Command | What It Does |
@@ -73,8 +74,9 @@ make apps
 | `apps --apps "NAME,NAME"` | Hides the front window of each named application. Needs Accessibility |
 | `fights-back` | Hides a test window that moves itself back, up to 10 times in 10 seconds. Needs Accessibility |
 | `reopens` | Quits a test application while its window is hidden, and opens it again. Needs Accessibility |
+| `restore` | Returns the windows that a killed `apps` left hidden. Needs Accessibility |
 
-All but `plan` accept `--put-back`, which is explained below.
+All but `plan` and `restore` accept `--put-back`, which is explained below. `own` and `apps` also accept `--hold MINUTES`, a whole number from 1 to 60. The windows then stay hidden for that long, or until Ctrl-C. The time goes on while the Mac sleeps.
 
 Save your work and quit OmniWM first. Do not touch the displays or the windows during a test, and pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version. The screens may blink.
 
@@ -82,8 +84,41 @@ Save your work and quit OmniWM first. Do not touch the displays or the windows d
 - **Names:** use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
 - **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
 - **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. Ctrl-Z is ignored.
-- **`kill -9` or a crash:** nothing can return the windows. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `gather-windows`, then `parktest plan`.
-- **Refusals:** nothing starts if OmniWM or another `parktest` is running, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
+- **`kill -9` or a crash:** nothing can return the windows at that moment. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `parktest restore`, then `gather-windows` if a window is still out of reach, then `parktest plan`.
+- **Refusals:** nothing starts if OmniWM or another `parktest` is running, the windows of an earlier `apps` have not been restored, the positions cannot be saved, `gather-windows` is not in the same folder, macOS lacks a private function that is needed, or another display has the numbers of the parking display.
+
+### Sleep
+
+When the Mac wakes, displays can vanish and return for some seconds. `parktest` therefore judges and moves nothing until the displays have been unchanged for five seconds, or for 15 if one is missing, not even after Ctrl-C, which it carries out afterwards. The Mac can also run for some minutes with its screens off. That does not count as waking. Then it prints where each hidden window is.
+
+- **Everything is as before:** the test goes on. Displays that were only missing for a moment are listed in the results, but do not change the exit status.
+- **macOS removed the parking display:** the output says so, and where each window went. The windows return and the test ends. The display is not created again.
+- **A physical display is not as it was:** the windows return and the test ends. The window of a display that is still missing goes to the main display, and its original place is then not saved any more.
+- **The displays are not steady after two minutes:** the output says so. The windows return to the displays that are there, and the test ends.
+
+`fights-back` and `reopens` measure times that sleep makes worthless, so they stop. So does any test if the Mac sleeps while the parking display is being added.
+
+### After a Crash
+
+Before a test creates its display, it saves the place of every window in `~/Library/Application Support/omnipark/parktest-positions.json`. If that fails, nothing moves. The file is deleted when every window is back or closed. A window that is minimized, on another Space or does not go back stays in it. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is simply deleted.
+
+`parktest restore` first waits until the displays have been unchanged for five seconds, or for 15 if they are not as they were saved. If that takes more than two minutes, it moves nothing and keeps the file. It then says where it found each window, and returns it to its place and size. A window follows its display if that is somewhere else now, and goes to the main display if its own is not connected. The output names each display that is not where it was before the test, but `restore` never moves or creates a display.
+
+- **Only the same window is moved:** its process must have the same number and the same start time, and must still list the window.
+- **The window no longer exists:** it is removed from the file. The output names the application.
+- **The window is minimized, or its application is hidden:** it stays in the file. Show it, and run `parktest restore` again.
+- **The application does not list the window:** it stays in the file, because it may be on another Space. Switch to that Space and run `parktest restore` again. Some applications also keep a window that you closed, and macOS does not tell the two apart. Then quit the application first.
+- **The application does not answer, or the window does not go back:** it stays in the file. Run `parktest restore` again. If nothing else helps, quit the application first: its windows are then removed from the file.
+- **The file is damaged, or the Mac has restarted since:** no window moves. The file is renamed to `parktest-positions-unusable.json`, and the next test can start. You can delete it.
+- **The permission is missing, or OmniWM or another `parktest` is running:** no window moves and the file is kept.
+
+The file holds the name, position and size of each physical display with the identifier that macOS gives it. For each window it holds the application, process number, start time of the process, window number, position and size. It also has the command, the time and a code that macOS makes at each start. It never holds a title, and only your account can read it.
+
+| Exit Status of `restore` | Meaning |
+| --- | --- |
+| `0` | Every window is back and every display is where it was, or there was nothing to restore |
+| `1` | A window is not back, a display is not where it was, or the file could not be deleted |
+| `2` | Nothing was moved: the file is useless, or `restore` could not run |
 
 ### If macOS Moves a Display
 
@@ -118,7 +153,7 @@ The output also gives the name under which macOS listed the parking display. If 
 | `1` | A window or display did not do what it should, even if it was put back, or a test application could not be cleaned up |
 | `2` | Nothing was started, or the test ended early and nothing else went wrong |
 
-`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. The tests use a fake Mac with its own clock, which stands in for the test applications too.
+`OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. `SavedFolder` in `OmniparkMac` is the only code there that writes a file. The tests use a fake Mac with its own clocks, which stands in for the test applications, sleep and crashes too.
 
 ## Check Command
 

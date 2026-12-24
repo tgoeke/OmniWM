@@ -19,7 +19,7 @@ let package = Package(
         .executableTarget(
             name: "parktest", dependencies: ["OmniparkCore", "OmniparkMac"], swiftSettings: strict),
         .testTarget(
-            name: "OmniparkMacTests", dependencies: ["CVirtualDisplay", "OmniparkMac", "TestAppCore"],
+            name: "OmniparkMacTests", dependencies: ["CVirtualDisplay", "OmniparkCore", "OmniparkMac", "TestAppCore"],
             swiftSettings: strict),
         .testTarget(
             name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "TestAppCore"], swiftSettings: strict),

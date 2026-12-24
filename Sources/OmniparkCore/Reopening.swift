@@ -51,10 +51,7 @@ struct Reopening: Equatable, Sendable {
 extension [ConnectedDisplay] {
     /// Nil if no display shows any part of the window.
     func showingMost(of window: CGRect) -> ConnectedDisplay? {
-        func shared(_ display: ConnectedDisplay) -> CGFloat {
-            let piece = display.frame.intersection(window)
-            return piece.isNull ? 0 : piece.width * piece.height
-        }
-        return self.max { shared($0) < shared($1) }.flatMap { shared($0) > 0 ? $0 : nil }
+        self.max { $0.frame.sharedArea(with: window) < $1.frame.sharedArea(with: window) }
+            .flatMap { $0.frame.covers(window) ? $0 : nil }
     }
 }

@@ -1,0 +1,239 @@
+import CoreGraphics
+import Foundation
+
+/// `parktest restore`: returns the windows that a killed `parktest apps` left hidden. It creates no
+/// display and moves none.
+@MainActor
+public struct ParkingRestore {
+    private struct Window {
+        let saved: SavedWindows.Window
+        let home: SavedWindows.Display?
+        let found: String?
+        var state: WindowState
+        /// Nil until displays are there to choose it from. The window is not moved before that.
+        var target: CGRect?
+        var isBack = false
+    }
+
+    private let mac: any ParkingMac
+    private let limits: ParkingLimits
+
+    public init(on mac: any ParkingMac, limits: ParkingLimits = ParkingLimits()) {
+        self.mac = mac
+        self.limits = limits
+    }
+
+    private var gatherWindows: String { mac.gatherWindows ?? "gather-windows" }
+
+    public func run() -> ParkingReport {
+        if let problem = mac.lockProblem() { return stopped([problem]) }
+        let saved: SavedWindows
+        switch SavedFile(on: mac) {
+        case .none: return ParkingReport(lines: ["No positions are saved, so there is nothing to restore."], status: 0)
+        case .damaged: return setAside("The saved positions are damaged or cannot be read.")
+        case .windows(let windows): saved = windows
+        }
+        guard saved.needsRestoring else {
+            let lines = ["The last test hid only test windows, which closed with it. There is nothing to restore."]
+            return mac.deleteSaved()
+                ? ParkingReport(lines: lines, status: 0)
+                : ParkingReport(lines: lines + [.savedNotDeleted(mac.savedPath)], status: 1)
+        }
+        guard let macStart = mac.macStart else {
+            return kept(["macOS did not say when it started, so the saved windows cannot be told apart from others."])
+        }
+        guard macStart == saved.macStart else {
+            return setAside("The Mac has restarted since the positions were saved, so they fit no open window.")
+        }
+
+        var problems = mac.accessProblems
+        if mac.applications.contains(where: \.isOmniWM) { problems.append(.omniWMIsRunning) }
+        guard problems.isEmpty else { return kept(problems) }
+        // Without a list, every window would seem to be closed.
+        guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
+        return restore(saved)
+    }
+
+    // MARK: Nothing is moved
+
+    private func stopped(_ lines: [String]) -> ParkingReport {
+        ParkingReport(lines: lines + ["No window was moved."], status: 2)
+    }
+
+    private func kept(_ lines: [String]) -> ParkingReport { stopped(lines + ["The saved positions were kept."]) }
+
+    private func setAside(_ reason: String) -> ParkingReport {
+        let path = mac.setSavedAside()
+        return stopped([
+            reason,
+            path.map { "The file was set aside, so the next test can start: \($0)" }
+                ?? "The file could not be set aside. Delete it before the next test: \(mac.savedPath)",
+            "If a window is out of reach, run \(gatherWindows)",
+        ])
+    }
+
+    // MARK: Returning
+
+    private func restore(_ saved: SavedWindows) -> ParkingReport {
+        mac.say("Waiting until the displays are steady.")
+        let end = mac.awake + limits.waking
+        guard var displays = steadyDisplays(like: saved, until: end) else {
+            return kept(["The displays did not become steady within two minutes, or macOS listed none."])
+        }
+        var mark = mac.sleepMark
+        var windows = saved.windows.map { window in
+            let state = mac.state(of: window)
+            return Window(
+                saved: window, home: saved.home(of: window),
+                found: state.frame.map { "\($0.text), \(displays.nameShowingMost(of: $0))" }, state: state)
+        }
+        while true {
+            move(&windows, on: displays, since: mark)
+            let isUnchanged = mac.readings().allSatisfy { reading in
+                reading.displays?.map { $0.completed(from: displays) }.arrangement == displays.arrangement
+            }
+            if isUnchanged, !mac.hasSlept(since: mark) { break }
+            // The places were chosen for other displays.
+            guard let now = steadyDisplays(like: saved, until: end) else {
+                return ParkingReport(
+                    lines: [
+                        "The displays kept changing, so the windows may not be in their place.",
+                        "The saved positions were kept. Run parktest restore again.",
+                    ], status: 1)
+            }
+            (displays, mark) = (now, mac.sleepMark)
+        }
+
+        let visible = mac.usableDisplays(displays.physical)
+        for index in windows.indices where windows[index].state.frame != nil {
+            guard let frame = mac.frame(of: windows[index].saved.number) else {
+                windows[index].state = mac.state(of: windows[index].saved)
+                continue
+            }
+            windows[index].isBack =
+                windows[index].target.map(frame.isWithinOnePoint) == true && visible.reach(frame)
+            if windows[index].isBack || windows[index].state.isOpen { windows[index].state = .open(frame) }
+        }
+        return report(windows, saved, displays)
+    }
+
+    /// After waking or a crash, displays can vanish, move and return for some seconds. The wait is
+    /// longer if they are not as they were saved. Nil if they are not steady in time.
+    private func steadyDisplays(like saved: SavedWindows, until end: Duration) -> [ConnectedDisplay]? {
+        var displays: [ConnectedDisplay] = []
+        var mark = mac.sleepMark
+        var quietSince = mac.awake
+        while true {
+            for reading in mac.readings() {
+                let now = (reading.displays ?? []).map { $0.completed(from: displays) }
+                if now.physical.isEmpty || now.arrangement != displays.arrangement { quietSince = mac.awake }
+                displays = now
+            }
+            if mac.isAsleep || mac.hasSlept(since: mark) { (mark, quietSince) = (mac.sleepMark, mac.awake) }
+            let isAsSaved = saved.displays.allSatisfy { display in
+                displays.contains { $0.key == display.key && $0.frame == display.frame }
+            } && !displays.contains(where: \.hasParkingNumbers)
+            if mac.awake - quietSince >= (isAsSaved ? limits.steady : limits.missing) { return displays }
+            guard mac.awake < end else { return nil }
+            mac.wait(limits.pause)
+        }
+    }
+
+    private func move(_ windows: inout [Window], on displays: [ConnectedDisplay], since mark: SleepMark) {
+        chooseTargets(&windows, on: displays)
+        // The second time is for a window that changed a moment later.
+        for _ in 0..<2 {
+            for index in windows.indices where windows[index].state.isOpen && !mac.hasSlept(since: mark) {
+                guard let target = windows[index].target else { continue }
+                let number = windows[index].saved.number
+                if mac.frame(of: number)?.isWithinOnePoint(of: target) ?? true { continue }
+                do { try mac.put(number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
+            }
+            mac.wait(.milliseconds(400))
+        }
+    }
+
+    /// The same rule as at the end of a test: a window follows its display, and goes to the main
+    /// display if its place is gone.
+    private func chooseTargets(_ windows: inout [Window], on displays: [ConnectedDisplay]) {
+        let visible = mac.usableDisplays(displays.physical)
+        guard let main = visible.target else { return }
+        var placement = Placement(area: main.usable)
+        for index in windows.indices {
+            let original = windows[index].saved.frame
+            windows[index].target = placement.place(original.size)
+            guard let home = windows[index].home, let now = displays.first(where: { $0.key == home.key })
+            else { continue }
+            let place = original.following(home.frame, to: now.frame)
+            if now.frame == home.frame || visible.reach(place) { windows[index].target = place }
+        }
+    }
+
+    // MARK: Report
+
+    private func report(_ windows: [Window], _ saved: SavedWindows, _ displays: [ConnectedDisplay]) -> ParkingReport {
+        var lines = ["Windows of the test of \(saved.time.formatted(date: .abbreviated, time: .shortened)):"]
+        for window in windows {
+            let found = window.found.map { "found \($0)" } ?? "not found"
+            lines.append("  \(window.saved.application): \(found). \(text(window))")
+        }
+        let failed = windows.filter { !$0.isBack }
+        if !failed.isEmpty {
+            let names = Set(failed.map(\.saved.application)).sorted().joined(separator: ", ")
+            lines.append("Not returned: \(names). If a window is out of reach, run \(gatherWindows)")
+        }
+
+        var isDone = failed.isEmpty
+        let waiting = failed.filter { !$0.state.isGone }
+        if waiting.isEmpty {
+            if !mac.deleteSaved() {
+                lines.append(.savedNotDeleted(mac.savedPath))
+                isDone = false
+            }
+        } else {
+            var rest = saved
+            rest.windows = waiting.map(\.saved)
+            let isSaved = (try? rest.encoded()).map(mac.save) ?? false
+            if !isSaved {
+                lines.append("The saved positions could not be updated, so the next restore would return every window again.")
+            }
+            let names = Set(waiting.map(\.saved.application)).sorted().joined(separator: ", ")
+            lines.append(
+                "Still saved: \(names). Run parktest restore again. If nothing else helps, quit the application "
+                    + "first. Until then, no other test can start.")
+        }
+
+        let moved = saved.displays.filter { display in !displays.contains { $0.key == display.key && $0.frame == display.frame } }
+        for display in moved {
+            let now = displays.first { $0.key == display.key }.map { "is now \($0.frame.text)" } ?? "is not connected"
+            lines.append("\(display.name) \(now). Before the test it was \(display.frame.text).")
+        }
+        lines.append(
+            moved.isEmpty
+                ? "Every physical display is where it was before the test."
+                : "parktest restore moves no display. If you did not change this yourself, correct it in System Settings > Displays.")
+        let isParkingLeft = displays.contains(where: \.hasParkingNumbers)
+        if isParkingLeft { lines.append("The parking display is still there.") }
+        return ParkingReport(lines: lines, status: isDone && moved.isEmpty && !isParkingLeft ? 0 : 1)
+    }
+
+    private func text(_ window: Window) -> String {
+        switch window.state {
+        case .noAnswer: return "The application did not answer"
+        case .gone: return "This window no longer exists"
+        case .notShown: return "It was not moved, because \(String.notShown). Show it first"
+        case .notReported:
+            return "\(String.notReported). It was not moved. Switch to its Space first, or quit the application if "
+                + "you closed the window"
+        case .open(let frame):
+            guard window.isBack else { return "It did not go back, and is \(frame.text)" }
+            return frame.isWithinOnePoint(of: window.saved.frame)
+                ? "Now in its original place, \(frame.text)"
+                : "Its display changed, so it is now \(frame.text). Its original place is not saved any more"
+        }
+    }
+}
+
+extension [ConnectedDisplay] {
+    func nameShowingMost(of window: CGRect) -> String { showingMost(of: window).map { "on \($0.name)" } ?? "on no display" }
+}

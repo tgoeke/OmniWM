@@ -119,9 +119,18 @@ struct Shift: Equatable, Sendable {
     /// The same for a further change, if this began when `parktest` was doing nothing.
     var laterStep: DisplayStep?
     var wasPutBack = false
+
+    /// Displays can vanish and return when the Mac wakes. Nobody changed them.
+    var isOnlySleep: Bool { step == .sleeping && laterStep == nil && end != nil }
 }
 
-enum DisplayStep: Sendable { case adding, placing, removing }
+enum DisplayStep: Sendable {
+    case adding, placing, removing
+    /// Not a step of `parktest`: the Mac slept, or woke a moment ago.
+    case sleeping
+
+    var isOurs: Bool { self != .sleeping }
+}
 
 /// Compares every reading of the displays with the start.
 struct DisplayWatch: Sendable {
@@ -139,7 +148,9 @@ struct DisplayWatch: Sendable {
             if state == original.state {
                 if let open { shifts[open].end = time }
             } else if let open {
-                if shifts[open].step == nil, shifts[open].laterStep == nil, state != shifts[open].latest {
+                if let step, step != shifts[open].step, state != shifts[open].latest,
+                    shifts[open].step?.isOurs != true, shifts[open].laterStep?.isOurs != true
+                {
                     shifts[open].laterStep = step
                 }
                 shifts[open].latest = state
@@ -153,13 +164,13 @@ struct DisplayWatch: Sendable {
     }
 
     /// The displays among these that are not in their place, as positions in `shifts`.
-    func open(among ids: some Collection<UInt32>) -> [Int] {
-        shifts.indices.filter { shifts[$0].end == nil && ids.contains(shifts[$0].original.id) }
+    func open(among keys: [String]) -> [Int] {
+        shifts.indices.filter { shifts[$0].end == nil && keys.contains(shifts[$0].original.key) }
     }
 
     /// Counts only the displays that are in their place now.
     mutating func notePutBack(_ asked: [Int]) {
-        for index in asked where open(among: [shifts[index].original.id]).isEmpty { shifts[index].wasPutBack = true }
+        for index in asked where open(among: [shifts[index].original.key]).isEmpty { shifts[index].wasPutBack = true }
     }
 }
 
@@ -173,6 +184,11 @@ extension CGRect {
 
     func isWithinOnePoint(of other: CGRect) -> Bool {
         distance(from: other) <= 1 && abs(width - other.width) <= 1 && abs(height - other.height) <= 1
+    }
+
+    func sharedArea(with other: CGRect) -> CGFloat {
+        let shared = intersection(other)
+        return shared.isNull ? 0 : shared.width * shared.height
     }
 
     /// Touching at an edge is not enough.

@@ -16,6 +16,10 @@ struct ParkingResults {
     /// Nil if it never reached its place.
     var parking: ConnectedDisplay?
     var gatherWindows: String
+    /// What happened when the Mac slept.
+    var sleepNotes: [String]
+    /// Something that went wrong with the saved positions, or that still needs them.
+    var savedNote: String?
     var ended: Duration
 }
 
@@ -27,7 +31,7 @@ public struct ParkingReport: Equatable, Sendable {
 
     public var text: String { lines.joined(separator: "\n") }
 
-    private init(lines: [String], status: Int32) {
+    init(lines: [String], status: Int32) {
         self.lines = lines
         self.status = status
         isRefusal = status == 2
@@ -63,7 +67,7 @@ public struct ParkingReport: Equatable, Sendable {
         let lost = results.windows.filter { $0.parkedAt != nil && !$0.hasReturned }
         let didStay = different.isEmpty && added.isEmpty
         let isFinal = results.isGone && results.notCompared.isEmpty
-        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step ?? $0.laterStep) != nil }
+        let mayBeOurs = results.shifts.contains { $0.end == nil && ($0.step?.isOurs == true || $0.laterStep?.isOurs == true) }
 
         var lines: [String] = []
         if !didStay {
@@ -97,6 +101,7 @@ public struct ParkingReport: Equatable, Sendable {
             let names = Set(lost.map(\.window.application)).sorted().joined(separator: ", ")
             lines.append("Not every window returned to its place: \(names). Look for it, or run \(results.gatherWindows)")
         }
+        if let note = results.savedNote { lines.append(note) }
         let leftovers = results.appTrial?.leftovers ?? []
         lines += leftovers
         if !results.isGone {
@@ -105,13 +110,15 @@ public struct ParkingReport: Equatable, Sendable {
                     + "display can still move then. Run parktest plan now to check the displays.")
         }
 
+        lines += results.sleepNotes
+
         if let trial = results.appTrial {
             lines += trial.lines(wasCut: results.stop != nil)
         } else {
             lines.append("1. Did the windows stay where they were put?")
-            lines += results.windows.map { "  \(results.label($0)): \($0.stayText)" }
+            lines += results.windows.map { "  \($0.label(isOwn: results.areOwnWindows)): \($0.stayText)" }
             lines.append("2. Did the windows return to their place, at the right size?")
-            lines += results.windows.map { "  \(results.label($0)): \($0.returnText)" }
+            lines += results.windows.map { "  \($0.label(isOwn: results.areOwnWindows)): \($0.returnText)" }
         }
         lines.append("3. Did the physical displays stay where they were?")
         for display in results.start {
@@ -142,20 +149,25 @@ public struct ParkingReport: Equatable, Sendable {
 
         self.lines = lines
         isRefusal = false
-        let areAllYes = results.shifts.isEmpty && didStay && lost.isEmpty && isFinal && hasRightName
+        let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && results.savedNote == nil && isFinal && hasRightName
             && leftovers.isEmpty
             && results.windows.allSatisfy { $0.hiddenSince == nil || $0.didStay }
         status = !areAllYes ? 1 : results.stop == nil ? 0 : 2
     }
 }
 
-extension ParkingResults {
-    fileprivate func label(_ window: TestedWindow) -> String {
-        "\(areOwnWindows ? "Test window" : window.window.application) from \(window.home.name)"
-    }
+extension TestedWindow {
+    func label(isOwn: Bool) -> String { "\(isOwn ? "Test window" : window.application) from \(home.name)" }
 }
 
 extension String {
+    static let omniWMIsRunning = "OmniWM is running, and it would move the windows. Quit OmniWM first."
+
+    static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
+
+    static let notShown = "it is minimized, or its application is hidden"
+    static let notReported = "The application does not report it, so it is on another Space, or closed but kept"
+
     static let noPlace = "There is no place for the parking display, because macOS listed no display."
 
     /// Why no parking display can be added beside these displays.
@@ -175,6 +187,10 @@ extension String {
 extension Stop {
     fileprivate var text: String {
         switch self {
+        case .notSaved: "The positions of the windows could not be saved, so no window was moved."
+        case .slept: "The Mac slept, so the test stopped."
+        case .unsteadyAfterSleep:
+            "The displays did not become steady within two minutes after the Mac woke, so the test stopped."
         case .requested: "The test was stopped early."
         case .displaysMoved: "macOS moved a physical display because of the parking display, so the test stopped."
         case .putBackFailed: "A physical display could not be returned to its place, so the test stopped."
@@ -199,26 +215,35 @@ extension Stop {
 }
 
 extension TestedWindow {
-    fileprivate var didStay: Bool { hiddenSince != nil && !wasClosed && drift <= 1 && seenOn.isEmpty }
+    fileprivate var didStay: Bool { hiddenSince != nil && !wasUnseen && drift <= 1 && seenOn.isEmpty }
 
     fileprivate var stayText: String {
         guard parkedAt != nil else { return "not tested" }
-        guard let hiddenSince, let hiddenUntil else { return wasClosed ? "it was closed" : "not measured" }
+        guard let hiddenSince, let hiddenUntil else { return wasUnseen ? "it was \(unseenText)" : "not measured" }
         let time = "measured for \((hiddenUntil - hiddenSince).text)"
         let place = drift <= 1 ? "within 1 point of its place" : "up to \(drift.text) points from its place"
         let view = seenOn.isEmpty
             ? "no part on a physical display" : "a part of it was on \(seenOn.sorted().joined(separator: ", "))"
-        return "\(didStay ? "yes" : "no"), \(place), \(view), \(time)\(wasClosed ? ", then it was closed" : "")"
+        return "\(didStay ? "yes" : "no"), \(place), \(view), \(time)\(wasUnseen ? ", \(end?.isGone == true ? "then" : "and for a time") it was \(unseenText)" : "")"
     }
+
+    private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden" }
 
     fileprivate var returnText: String {
         guard parkedAt != nil else { return "not tested" }
         let original = "At the start: \(window.frame.text), scale \(home.state.scale.text)x"
-        guard let final else { return "no, it was closed. \(original)" }
-        guard hasReturned else { return "no, it is \(final.text). \(original)" }
+        guard hasReturned, let final else {
+            let place = final.map { "it is \($0.text)" }
+            switch end {
+            case .notShown: return "no, \(String.notShown). \(original)"
+            case .notReported: return "no, \(place ?? "it is out of reach"). \(String.notReported). \(original)"
+            case .noAnswer: return "no, \(place ?? "it is not known where it is"). The application did not answer. \(original)"
+            case .open, .gone, nil: return "no, \(place ?? "it was closed"). \(original)"
+            }
+        }
         return final.isWithinOnePoint(of: window.frame)
             ? "yes, \(final.text). \(original)"
-            : "its display changed, so it is now \(final.text). \(original)"
+            : "its display changed, so it is now \(final.text). Its original place is not saved any more. \(original)"
     }
 }
 
@@ -247,6 +272,7 @@ extension DisplayStep {
         case .adding: "while the parking display was added"
         case .placing: "while the parking display was placed"
         case .removing: "while the parking display was removed"
+        case .sleeping: "while the Mac slept or woke"
         }
     }
 }

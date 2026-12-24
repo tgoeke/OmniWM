@@ -794,12 +794,18 @@ import Testing
             == .apps(["Notes", "Google Chrome"], putBack: false))
         #expect(try ParkingCommand(["fights-back"]) == .fightsBack(putBack: false))
         #expect(try ParkingCommand(["fights-back", "--put-back"]) == .fightsBack(putBack: true))
+        #expect(try ParkingCommand(["restore"]) == .restore)
+        #expect(try ParkingCommand(["own", "--hold", "1"]) == .own(putBack: false, hold: 1))
+        #expect(try ParkingCommand(["apps", "--hold", "60", "--apps", "Notes", "--put-back"])
+            == .apps(["Notes"], putBack: true, hold: 60))
         #expect(try ParkingCommand(["reopens", "--put-back"]) == .reopens(putBack: true))
         #expect(try ParkingCommand(["apps", "--put-back", "--apps", "Notes"]) == .apps(["Notes"], putBack: true))
     }
 
     @Test(arguments: [
-        [], ["restore"], ["plan", "--put-back"], ["own", "--apps", "Notes"], ["own", "--hold", "10"], ["apps"],
+        [], ["plan", "--put-back"], ["own", "--apps", "Notes"], ["apps"], ["restore", "--put-back"], ["restore", "--hold", "10"],
+        ["plan", "--hold", "10"], ["own", "--hold"], ["own", "--hold", "0"], ["own", "--hold", "61"], ["own", "--hold", "1.5"],
+        ["own", "--hold", "ten"], ["own", "--hold", "-1"], ["own", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
         ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
         ["apps", "--apps", "Notes", "--apps", "Finder"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
     ])

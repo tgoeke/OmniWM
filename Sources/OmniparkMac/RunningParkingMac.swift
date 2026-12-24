@@ -1,5 +1,6 @@
 import AppKit
 import CVirtualDisplay
+import Foundation
 import OmniparkCore
 import TestAppCore
 
@@ -14,6 +15,9 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     /// From the number of a window to what `RunningMac` calls it.
     private var others: [Int: Int] = [:]
     private var testProcess: TestAppProcess?
+    private let saved = SavedFolder.standard
+    public private(set) var sleeps = 0
+    public private(set) var isAsleep = false
 
     public init(stop: StopRequest) {
         self.stop = stop
@@ -22,7 +26,19 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         // Lets AppKit follow the displays, for their names and usable areas.
         NSApp.finishLaunching()
         DisplayReader.startListening()
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
     }
+
+    public var isScreenAsleep: Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
+
+    @objc private func willSleep() {
+        sleeps += 1
+        isAsleep = true
+    }
+
+    @objc private func didWake() { isAsleep = false }
 
     /// Someone chose Quit, or is logging out. The windows must return first.
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -49,15 +65,32 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         return path
     }()
 
+    // MARK: Saved positions
+
+    public func save(_ data: Data) -> Bool { saved.save(data) }
+    public func readSaved() throws(Unreadable) -> Data? { try saved.read() }
+    public func deleteSaved() -> Bool { saved.delete() }
+    public func setSavedAside() -> String? { saved.setAside() }
+    public var savedPath: String { saved.file }
+    public var date: Date { Date() }
+    public var macStart: String? { Starts.mac }
+    public var pid: Int32 { getpid() }
+    public func processStart(of pid: Int32) throws(NoAnswer) -> Int? { try Starts.process(pid) }
+
+    // MARK: Time
+
     public var now: Duration { DisplayReader.now }
+    public var awake: Duration { DisplayReader.awake }
     public var stopWasRequested: Bool { stop.wasMade }
 
     /// Handles events meanwhile, because AppKit and the display changes depend on them.
     public func wait(_ duration: Duration) {
-        let end = Date(timeIntervalSinceNow: duration / .seconds(1))
-        while Date() < end {
+        // Not a Date, because the clock can be changed meanwhile.
+        let end = awake + duration
+        while awake < end {
             autoreleasepool {
-                if let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+                let rest = Date(timeIntervalSinceNow: (end - awake) / .seconds(1))
+                if let event = NSApp.nextEvent(matching: .any, until: rest, inMode: .default, dequeue: true) {
                     NSApp.sendEvent(event)
                 }
             }

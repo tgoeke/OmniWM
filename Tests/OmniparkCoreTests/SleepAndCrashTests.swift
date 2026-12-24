@@ -1,0 +1,737 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import OmniparkCore
+
+/// The numbers are those of the acceptance criteria in story S1.06. The Mac does not sleep, and
+/// nothing is killed.
+@MainActor
+@Suite struct SleepAndCrashTests {
+    private let mac = FakeParkingMac()
+    private let notesPlace = rect(-2000, 0, 800, 600)
+    private let safariPlace = rect(3500, 200, 900, 700)
+    private let both = ParkingCommand.apps(["Notes", "Safari"], putBack: false, hold: 10)
+
+    init() {
+        mac.add(1, notes, notesPlace)
+        mac.add(3, safari, safariPlace)
+    }
+
+    private func run(_ command: ParkingCommand? = nil) throws -> ParkingReport {
+        let report = try #require(ParkingTest(command ?? both, on: mac)).run()
+        #expect(mac.creations <= 1)
+        return report
+    }
+
+    private func restore(_ mac: FakeParkingMac) -> ParkingReport {
+        let before = mac.actions.count
+        let report = ParkingRestore(on: mac).run()
+        #expect(!mac.actions[before...].contains { if case .origins = $0 { true } else { $0 == .create || $0 == .remove } })
+        return report
+    }
+
+    /// The Mac after `parktest` was killed in the middle of a test.
+    private func crash(_ command: ParkingCommand? = nil, at time: Duration = .seconds(60)) throws -> FakeParkingMac {
+        var crashed: FakeParkingMac?
+        mac.at(time) { [mac] in crashed = mac.afterCrash() }
+        _ = try run(command)
+        return try #require(crashed)
+    }
+
+    private func places(_ mac: FakeParkingMac) -> [CGRect?] { [mac.frame(of: 1), mac.frame(of: 3)] }
+
+    private var positionTimes: [Duration] {
+        zip(mac.actions, mac.actionTimes).compactMap { if case .position = $0 { $1 } else { nil } }
+    }
+
+    private func saved(_ mac: FakeParkingMac) throws -> SavedWindows {
+        try #require(mac.saved.flatMap(SavedWindows.init))
+    }
+
+    // MARK: 1
+
+    @Test(arguments: [1, 10, 60], [true, false])
+    func c1_holdsTheWindowsForTheChosenTime(_ minutes: Int, own: Bool) throws {
+        let command = own ? ParkingCommand.own(putBack: false, hold: minutes) : .apps(["Notes"], putBack: false, hold: minutes)
+        #expect(try run(command).status == 0)
+        #expect(mac.now >= .seconds(60 * minutes) && mac.now < .seconds(60 * minutes + 20))
+        #expect(mac.messages.contains { $0.contains(minutes == 1 ? "for 1 minute." : "for \(minutes) minutes.") })
+    }
+
+    @Test func c1_ctrlCEndsALongHold() throws {
+        mac.at(.seconds(1000)) { [mac] in mac.stopWasRequested = true }
+        let report = try run(.apps(["Notes", "Safari"], putBack: false, hold: 60))
+        #expect(report.lines[0] == "The test was stopped early." && report.status == 2)
+        #expect(mac.now < .seconds(1010))
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    /// The hour of sleep counts.
+    @Test func c1_sleepUsesUpTheTime() throws {
+        mac.at(.seconds(60)) { [mac] in mac.sleep(for: .seconds(3600)) }
+        #expect(try run().status == 0)
+        #expect(mac.now > .seconds(3665) && mac.now < .seconds(3675))
+    }
+
+    // MARK: 2
+
+    /// macOS announces sleep some seconds before, and Ctrl-C comes at the same time.
+    @Test func c2_movesNothingBetweenTheAnnouncementAndTheSleep() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.announceSleep()
+            mac.stopWasRequested = true
+            mac.after(.seconds(10)) { mac.sleep(for: .seconds(30)) }
+        }
+        _ = try run()
+        let first = try #require(positionTimes.first { $0 > .seconds(50) })
+        #expect(first >= .seconds(105) && first < .seconds(106))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// The Mac runs with its screens off, sometimes without any monitor, before it really wakes.
+    @Test(arguments: [112, 118, 300], [true, false])
+    func c2_aDarkWakeIsNotTheWaking(_ seconds: Int, hasMain: Bool) throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30), news: .noWaking) {
+                mac.isScreenAsleep = true
+                mac.displays.removeAll { $0.id <= 4 && ($0.id > 2 || !hasMain) }
+            }
+            mac.after(.seconds(seconds)) { mac.wake() }
+            mac.after(.seconds(seconds + 4)) {
+                let missing = deskDisplays.filter { display in !mac.displays.contains { $0.id == display.id } }
+                mac.displays += missing
+            }
+        }
+        let report = try run()
+        #expect(report.status == 0 && mac.now >= .seconds(600))
+        #expect(!positionTimes.contains { $0 > .seconds(50) && $0 < .seconds(600) })
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// Even if macOS does not say that the screens are off, the two minutes start again at the waking.
+    @Test func c2_countsTheTwoMinutesFromTheWaking() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30), news: .noWaking) { mac.displays.removeAll { $0.id == 3 } }
+            mac.after(.seconds(112)) { mac.wake() }
+            mac.after(.seconds(116)) { mac.displays.append(deskDisplays[2]) }
+        }
+        #expect(try run().status == 0)
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// Three monitors are back at once, and one needs longer than the five seconds.
+    @Test func c2_waitsLongerForAMissingDisplay() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) { mac.displays.removeAll { $0.id == 3 } }
+            mac.after(.seconds(8)) { mac.displays.append(deskDisplays[2]) }
+        }
+        #expect(try run().status == 0)
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    @Test func c2_returnsWindowsAgainThatMovedDuringSleep() throws {
+        var isLate = true
+        mac.onMove = { [mac] number in
+            if number == 1, mac.sleeps == 1, isLate {
+                // Notes changes its window a moment later, as some applications do.
+                isLate = false
+                mac.after(.milliseconds(300)) { mac.windowsByNumber[1]?.frame.size.width = 500 }
+            }
+            // Notes is back, and Safari is on its way.
+            guard number == 3, mac.sleeps == 0, mac.stopWasRequested else { return }
+            mac.sleep(for: .seconds(30)) { mac.windowsByNumber[1]?.frame.origin = CGPoint(x: 100, y: 100) }
+        }
+        mac.at(.seconds(60)) { [mac] in mac.stopWasRequested = true }
+        _ = try run()
+        #expect(mac.sleeps == 1)
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    @Test func c2_returnsWindowsAgainAfterSleepDuringTheRemoval() throws {
+        mac.onRemove = { [mac] in
+            mac.after(.milliseconds(500)) {
+                mac.sleep(for: .seconds(90)) {
+                    mac.displays.removeAll { $0.id == 3 }
+                    mac.windowsByNumber[1]?.frame.origin = CGPoint(x: 100, y: 100)
+                }
+                mac.after(.seconds(3)) { mac.displays.append(deskDisplays[2]) }
+            }
+        }
+        #expect(try run().status == 0)
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    /// The Mac sleeps after the request, before the window has arrived.
+    @Test func c2_correctsNoWindowBeforeTheDisplaysAreSteady() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.stopWasRequested = true
+            mac.ignoresMoves = [1, 3]
+            mac.after(.milliseconds(300)) {
+                mac.sleep(for: .seconds(30)) { mac.displays.removeAll { $0.id == 3 } }
+                mac.ignoresMoves = []
+                mac.after(.seconds(4)) { mac.displays.append(deskDisplays[2]) }
+            }
+        }
+        _ = try run()
+        let requests = zip(mac.actions, mac.actionTimes).filter { action, time in
+            switch action {
+            case .position, .size: time > .milliseconds(60_300)
+            default: false
+            }
+        }
+        #expect(try #require(requests.first).1 >= .milliseconds(99_300))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// The number of a display is not the same after sleep.
+    @Test func c2_knowsAPutBackDisplayByItsKey() throws {
+        mac.at(.seconds(60)) { [mac] in mac.sleep(for: .seconds(30)) { mac.change(4) { $0.id = 14 } } }
+        mac.onRemove = { [mac] in mac.move(14, to: .zero) }
+        let report = try run(.apps(["Notes", "Safari"], putBack: true, hold: 10))
+        #expect(mac.origins.last?[14] == CGPoint(x: 3360, y: -1079))
+        #expect(report.text.contains("then it was put back") && !report.text.contains("then it went back by itself"))
+        #expect(report.text.contains("The put-back lasts only until parktest ends."))
+    }
+
+    @Test(arguments: [FakeParkingMac.News.onTime, .late])
+    func c2_continuesWhenEverythingIsAsBefore(_ news: FakeParkingMac.News) throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30), news: news) { mac.displays.removeAll { $0.id == 3 || $0.id == 4 } }
+            mac.after(.seconds(4)) { mac.displays.insert(deskDisplays[2], at: 2) }
+            mac.after(.seconds(8)) { mac.displays.insert(deskDisplays[3], at: 3) }
+        }
+        let report = try run()
+        #expect(report.status == 0)
+        #expect(mac.now >= .seconds(600))
+        #expect(report.text.contains("The Mac slept for 30.0 seconds."))
+        #expect(report.text.contains("  Notes from U32J59x: at (5052, 1959), 800 x 600 points, on OmniWM Parking"))
+        #expect(report.text.contains("not listed by macOS while the Mac slept or woke"))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// Ctrl-C is remembered, but nothing moves before the displays were steady for five seconds.
+    @Test func c2_returnsNothingUntilTheDisplaysAreSteady() throws {
+        var steadySince = Duration.zero
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30))
+            mac.stopWasRequested = true
+            for second in stride(from: 0, through: 12, by: 3) {
+                mac.after(.seconds(second)) {
+                    mac.move(4, to: CGPoint(x: 3360, y: second == 12 ? -1079 : second))
+                    steadySince = mac.now
+                }
+            }
+        }
+        let report = try run()
+        #expect(report.lines[0] == "The test was stopped early.")
+        let times = zip(mac.actions, mac.actionTimes).filter { action, time in
+            if case .position = action { time > .seconds(50) } else { false }
+        }.map(\.1)
+        let first = try #require(times.first)
+        #expect(steadySince == .seconds(102))
+        #expect(first >= steadySince + .seconds(5) && first < steadySince + .seconds(6))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    /// A change and its opposite between two looks.
+    @Test func c2_countsAShortChange() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30))
+            mac.stopWasRequested = true
+            mac.after(.milliseconds(4010)) {
+                mac.move(4, to: .zero)
+                mac.move(4, to: CGPoint(x: 3360, y: -1079))
+            }
+        }
+        _ = try run()
+        #expect(mac.now >= .seconds(99))
+    }
+
+    @Test func c2_stopsAfterTwoMinutesWithoutSteadyDisplays() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(3000))
+            mac.displays.removeAll { $0.id == 3 }
+            for second in stride(from: 0, through: 118, by: 2) {
+                mac.after(.seconds(second)) { mac.move(4, to: CGPoint(x: 3360, y: -1079 + (second % 4 == 0 ? 0 : 5))) }
+            }
+        }
+        let report = try run()
+        #expect(report.status == 1)
+        #expect(report.text.contains("The displays did not become steady within two minutes after the Mac woke"))
+        #expect(mac.awake >= .seconds(180) && mac.awake < .seconds(200))
+        // Its display is not there.
+        #expect(mac.frame(of: 1) == rect(0, 30, 800, 600))
+        #expect(mac.saved == nil)
+    }
+
+    @Test func c2_startsAgainWhenTheMacSleepsAgain() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30))
+            mac.stopWasRequested = true
+            mac.after(.seconds(3)) { mac.sleep(for: .seconds(1000)) }
+        }
+        let report = try run()
+        #expect(report.text.contains("The Mac slept for 1030.0 seconds."))
+        #expect(mac.awake >= .seconds(68) && mac.awake < .seconds(72))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    @Test func c2_doesNotWaitForeverForNewsOfWaking() throws {
+        mac.at(.seconds(60)) { [mac] in mac.sleep(for: .seconds(30), news: .noWaking) }
+        #expect(try run().status == 0)
+        #expect(mac.saved == nil)
+    }
+
+    @Test func c2_aDisplayThatIsGoneAfterSleepEndsTheTest() throws {
+        mac.at(.seconds(60)) { [mac] in mac.sleep(for: .seconds(30)) { mac.displays.removeAll { $0.id == 3 } } }
+        let report = try run()
+        #expect(report.status == 1 && mac.now < .seconds(120))
+        #expect(report.text.contains("was connected, disconnected or changed"))
+        #expect(places(mac) == [rect(0, 30, 800, 600), safariPlace])
+    }
+
+    /// Sleep at any moment, with displays that need a while afterwards.
+    @Test(arguments: Array(stride(from: 0, through: 28_000, by: 350)), [true, false])
+    func c2_sleepAtAnyMomentLosesNoWindow(_ milliseconds: Int, putBack: Bool) throws {
+        mac.at(.milliseconds(milliseconds)) { [mac] in
+            let before = mac.displays
+            mac.sleep(for: .seconds(500)) {
+                // macOS moves a window when its display vanishes. Only windows that parktest moved are its concern.
+                for number in mac.movedWindows {
+                    let home = mac.windowsByNumber[number].flatMap { mac.displays.showingMost(of: $0.frame) }
+                    if home?.id == 3 || home?.id == 4 {
+                        mac.windowsByNumber[number]?.frame.origin = CGPoint(x: 100, y: 100)
+                    }
+                }
+                mac.displays.removeAll { $0.id == 3 || $0.id == 4 }
+            }
+            mac.after(.seconds(3)) {
+                let now = Set(mac.displays.map(\.id))
+                mac.displays += before.filter { !now.contains($0.id) && $0.id != FakeParkingMac.parkingID }
+            }
+        }
+        _ = try run(.apps(["Notes", "Safari"], putBack: putBack))
+        #expect(places(mac) == [notesPlace, safariPlace])
+        #expect(Set(mac.displays.map(\.id)) == [1, 2, 3, 4])
+        #expect(mac.origins.allSatisfy { Set($0.keys) == [FakeParkingMac.parkingID] })
+        #expect(mac.saved == nil)
+    }
+
+    @Test(arguments: [ParkingCommand.fightsBack(putBack: false), .reopens(putBack: false)])
+    func c2_sleepEndsATrial(_ command: ParkingCommand) throws {
+        mac.at(.milliseconds(4000)) { [mac] in mac.sleep(for: .seconds(100)) }
+        let report = try run(command)
+        #expect(report.lines[0] == "The Mac slept, so the test stopped.")
+        #expect(mac.testApp?.end != nil && mac.saved == nil)
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    // MARK: 3
+
+    @Test func c3_saysThatTheParkingDisplayWasDropped() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) {
+                mac.displays.removeAll { $0.id == FakeParkingMac.parkingID }
+                mac.windowsByNumber[1]?.frame.origin = CGPoint(x: 100, y: 100)
+                mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 9000, y: 9000)
+            }
+        }
+        let report = try run()
+        #expect(report.status == 1 && mac.creations == 1)
+        #expect(report.lines[0].hasPrefix("The parking display moved or disappeared"))
+        for line in [
+            "macOS removed the parking display during sleep. parktest does not create it again.",
+            "  Notes from U32J59x: at (100, 100), 800 x 600 points, on PA32QCV",
+            "  Safari from LG Ultra HD: at (9000, 9000), 900 x 700 points, on no display",
+        ] {
+            #expect(report.lines.contains(line))
+            #expect(mac.messages.contains { $0.contains(line) })
+        }
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    /// The same display with another number was not dropped.
+    @Test func c3_knowsTheParkingDisplayByItsNumbers() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) { mac.change(FakeParkingMac.parkingID) { $0.id = 100 } }
+        }
+        let report = try run()
+        #expect(report.status == 0 && mac.now >= .seconds(600))
+        #expect(!report.text.contains("removed the parking display"))
+    }
+
+    /// A monitor that came back got the number of the dropped parking display.
+    @Test func c3_noticesTheDropIfAMonitorHasItsNumber() throws {
+        mac.at(.seconds(60)) { [mac] in
+            mac.sleep(for: .seconds(30)) {
+                mac.displays.removeAll { $0.id == FakeParkingMac.parkingID }
+                mac.change(4) { $0.id = FakeParkingMac.parkingID }
+            }
+        }
+        mac.removes = false
+        let report = try run()
+        #expect(report.text.contains("macOS removed the parking display during sleep."))
+        #expect(!report.text.contains("The parking display is still there."))
+        #expect(places(mac) == [notesPlace, safariPlace])
+    }
+
+    // MARK: 4 and 5
+
+    @Test func c4_savesEveryWindowBeforeTheFirstMove() throws {
+        mac.onSave = { [mac] in
+            #expect(mac.actions.isEmpty)
+            #expect(SavedWindows(mac.saves[0])?.windows.map(\.frame) == [mac.frame(of: 1), mac.frame(of: 3)].compactMap(\.self))
+        }
+        _ = try run()
+        #expect(mac.saves.count == 1 && mac.saved == nil)
+    }
+
+    @Test(arguments: [ParkingCommand.own(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)])
+    func c4_savesTestWindowsToo(_ command: ParkingCommand) throws {
+        mac.onSave = { [mac] in #expect(mac.movedWindows.isEmpty && mac.creations == 0) }
+        _ = try run(command)
+        #expect(mac.saves.count == 1 && mac.saved == nil)
+    }
+
+    @Test(arguments: 0..<4)
+    func c4_movesNothingIfSavingFails(_ reason: Int) throws {
+        switch reason {
+        case 0: mac.savesLeft = 0
+        case 1: mac.macStart = nil
+        case 2: mac.hidesProcesses = true
+        default: mac.onSave = { [mac] in mac.saved = Data("other".utf8) }
+        }
+        let report = try run()
+        #expect(report.status == 2)
+        #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
+        #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
+    }
+
+    @Test func c5_savesOnlyWhatIsNeeded() throws {
+        _ = try run()
+        let file = try #require(JSONSerialization.jsonObject(with: mac.saves[0]) as? [String: Any])
+        #expect(Set(file.keys) == ["version", "command", "time", "macStart", "displays", "windows"])
+        let windows = try #require(file["windows"] as? [[String: Any]])
+        #expect(Set(windows[0].keys) == ["application", "pid", "processStart", "number", "frame"])
+        let displays = try #require(file["displays"] as? [[String: Any]])
+        #expect(displays.count == 4 && Set(displays[0].keys) == ["key", "name", "frame"])
+    }
+
+    @Test func c4_keepsTheFileIfAWindowIsNotBack() throws {
+        mac.at(.seconds(30)) { [mac] in mac.ignoresMoves = [3] }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Run parktest restore to try again."))
+        #expect(try saved(mac).windows.map(\.number) == [3])
+        mac.ignoresMoves = []
+        #expect(restore(mac).status == 0)
+        #expect(mac.frame(of: 3) == safariPlace && mac.saved == nil)
+    }
+
+    @Test func c4_keepsTheFileForAMinimizedWindow() throws {
+        mac.at(.seconds(30)) { [mac] in
+            mac.windowsByNumber[1]?.kind = .minimized
+            mac.ignoresMoves = [1]
+        }
+        let report = try run()
+        #expect(report.status == 1)
+        #expect(report.text.contains("Notes from U32J59x: no, it is minimized, or its application is hidden."))
+        #expect(!report.text.contains("it was closed."))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+
+        #expect(restore(mac).text.contains("Notes: not found. It was not moved, because it is minimized"))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+        mac.windowsByNumber[1]?.kind = .ordinary
+        mac.ignoresMoves = []
+        #expect(restore(mac).status == 0)
+        #expect(places(mac) == [notesPlace, safariPlace] && mac.saved == nil)
+    }
+
+    @Test func c4_deletesTheFileIfTheWindowWasClosed() throws {
+        mac.at(.seconds(30)) { [mac] in mac.windowsByNumber[1] = nil }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Notes from U32J59x: no, it was closed."))
+        #expect(mac.saved == nil)
+    }
+
+    /// Closed but kept by its application, or on another Space. Quitting always helps.
+    @Test func c4_aWindowThatIsNotReportedNeverBlocksForGood() throws {
+        mac.at(.seconds(30)) { [mac] in
+            mac.windowsByNumber[1]?.isReported = false
+            mac.ignoresMoves = [1]
+        }
+        #expect(try run().text.contains("on another Space, or closed but kept"))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+        #expect(restore(mac).text.contains("Switch to its Space first, or quit the application"))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+        mac.processStarts = [notes.pid: Int?.none]
+        _ = restore(mac)
+        #expect(mac.saved == nil)
+    }
+
+    @Test func c4_saysIfTheFileCannotBeDeleted() throws {
+        mac.canDelete = false
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Delete this file: /saved/positions.json"))
+    }
+
+    // MARK: 6 and 7
+
+    @Test func c6_returnsTheWindowsAfterACrash() throws {
+        let crashed = try crash()
+        // macOS moved one of them when the parking display went away.
+        crashed.windowsByNumber[1]?.frame = rect(10, 40, 500, 400)
+        let report = restore(crashed)
+        #expect(report.status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+        #expect(report.lines.contains(
+            "  Notes: found at (10, 40), 500 x 400 points, on PA32QCV. Now in its original place, "
+                + "at (-2000, 0), 800 x 600 points"))
+        #expect(report.lines.contains {
+            $0.hasPrefix("  Safari: found at (5082, 1989), 900 x 700 points, on no display. Now in its original place") })
+        #expect(report.lines.contains("Every physical display is where it was before the test."))
+        #expect(restore(crashed).lines[0].hasPrefix("No positions are saved"))
+    }
+
+    @Test func c6_leavesAWindowAloneThatIsBackAlready() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[1]?.frame = notesPlace
+        #expect(restore(crashed).status == 0)
+        #expect(crashed.movedWindows == [3])
+    }
+
+    @Test func c6_correctsAWindowThatChangesALittleLater() throws {
+        let crashed = try crash()
+        var moves = 0
+        crashed.onMove = { [crashed] number in
+            guard number == 3 else { return }
+            moves += 1
+            if moves == 1 {
+                crashed.after(.milliseconds(300)) { crashed.windowsByNumber[3]?.frame = rect(3700, 400, 500, 500) }
+            }
+        }
+        #expect(restore(crashed).status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+    }
+
+    /// Restore runs while a monitor is still coming back, or before macOS has undone everything.
+    @Test(arguments: [3, 8])
+    func c6_waitsForAMissingDisplay(_ seconds: Int) throws {
+        let crashed = try crash()
+        crashed.displays.removeAll { $0.id == 4 }
+        crashed.at(.seconds(seconds)) { [crashed] in crashed.displays.append(deskDisplays[3]) }
+        #expect(restore(crashed).status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+    }
+
+    @Test func c6_choosesThePlacesAgainIfTheDisplaysChange() throws {
+        let crashed = try crash()
+        var isFirst = true
+        crashed.onMove = { [crashed] _ in
+            guard isFirst else { return }
+            isFirst = false
+            crashed.sleep(for: .seconds(30)) {
+                crashed.displays.removeAll { $0.id == 3 }
+                crashed.windowsByNumber[1]?.frame.origin = CGPoint(x: 100, y: 100)
+            }
+            crashed.after(.seconds(7)) { crashed.displays.append(deskDisplays[2]) }
+        }
+        #expect(restore(crashed).status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+    }
+
+    /// Every window keeps its size, and none goes to a place that was not chosen.
+    @Test(arguments: [0, 5000, 5100])
+    func c6_keepsTheFileIfTheDisplaysCannotBeListed(_ milliseconds: Int) throws {
+        let crashed = try crash()
+        crashed.at(.milliseconds(milliseconds)) { [crashed] in crashed.cannotListDisplays = true }
+        #expect(restore(crashed).status != 0)
+        #expect(try saved(crashed).windows.count == 2)
+        #expect(!crashed.actions.contains { if case .size = $0 { true } else { false } })
+        #expect(!crashed.actions.contains(.position(1, .zero)) && !crashed.actions.contains(.position(3, .zero)))
+    }
+
+    @Test func c6_namesADisplayThatIsSomewhereElse() throws {
+        let crashed = try crash()
+        crashed.move(4, to: CGPoint(x: 3360, y: -1000))
+        let report = restore(crashed)
+        #expect(report.status == 1)
+        #expect(report.lines.contains("LG Ultra HD is now at (3360, -1000), 1692 x 3008 points. "
+            + "Before the test it was at (3360, -1079), 1692 x 3008 points."))
+        // It follows its display, as at the end of a test.
+        #expect(places(crashed) == [notesPlace, safariPlace.offsetBy(dx: 0, dy: 79)])
+        #expect(crashed.saved == nil)
+    }
+
+    @Test func c7_usesTheMainDisplayIfTheOldOneIsGone() throws {
+        let crashed = try crash()
+        crashed.displays.removeAll { $0.id == 4 }
+        let report = restore(crashed)
+        #expect(places(crashed) == [notesPlace, rect(30, 60, 900, 700)])
+        #expect(report.text.contains("LG Ultra HD is not connected. Before the test it was at (3360, -1079)"))
+        #expect(report.status == 1 && crashed.saved == nil)
+    }
+
+    @Test func c7_fitsALargeWindowOnTheMainDisplay() throws {
+        mac.windowsByNumber[3]?.frame = rect(3360, -1000, 1692, 2900)
+        let crashed = try crash()
+        crashed.displays.removeAll { $0.id == 4 }
+        _ = restore(crashed)
+        #expect(crashed.frame(of: 3) == rect(0, 30, 1692, 1860))
+    }
+
+    // MARK: 8
+
+    @Test(arguments: [ParkingCommand.own(putBack: false), .apps(["Notes"], putBack: false), .fightsBack(putBack: false)])
+    func c8_refusesUntilTheWindowsAreRestored(_ command: ParkingCommand) throws {
+        let crashed = try crash()
+        let report = try #require(ParkingTest(command, on: crashed)).run()
+        #expect(report.isRefusal && report.lines[0].contains("Run parktest restore first."))
+        #expect(crashed.actions.isEmpty && crashed.saved != nil)
+        _ = restore(crashed)
+        #expect(try #require(ParkingTest(command, on: crashed)).run().status == 0)
+    }
+
+    @Test(arguments: [ParkingCommand.own(putBack: false, hold: 10), .fightsBack(putBack: false), .reopens(putBack: false)])
+    func c8_testWindowsDoNotBlockTheNextTest(_ command: ParkingCommand) throws {
+        var crashed: [FakeParkingMac] = []
+        mac.at(.seconds(3)) { [mac] in crashed = [mac.afterCrash(), mac.afterCrash()] }
+        _ = try run(command)
+        try #require(crashed.count == 2 && crashed.allSatisfy { $0.saved != nil })
+        #expect(try #require(ParkingTest(both, on: crashed[0])).run().status == 0)
+        let report = restore(crashed[1])
+        #expect(report.status == 0 && report.lines[0].contains("nothing to restore"))
+        #expect(crashed[1].actions.isEmpty && crashed[1].saved == nil)
+    }
+
+    // MARK: 9
+
+    @Test func c9_setsADamagedFileAside() throws {
+        let good = try #require(try crash().saved)
+        let text = String(decoding: good, as: UTF8.self)
+        let damaged = [
+            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 1", with: "\"version\" : 2").utf8),
+            Data(text.replacing("800", with: "-800").utf8), Data(text.replacing("800", with: "1e300").utf8),
+        ]
+        for data in damaged {
+            let crashed = mac.afterCrash()
+            crashed.saved = data
+            #expect(try #require(ParkingTest(both, on: crashed)).run().lines[0].contains("parktest restore"))
+            let report = restore(crashed)
+            #expect(report.status == 2 && report.lines[0].contains("damaged"))
+            #expect(report.lines.contains("No window was moved."))
+            #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside == data)
+            #expect(try #require(ParkingTest(both, on: crashed)).run().status == 0)
+        }
+    }
+
+    @Test func c9_noticesThatTheMacHasRestarted() throws {
+        let crashed = try crash()
+        crashed.macStart = "start 2"
+        let report = restore(crashed)
+        #expect(report.status == 2 && report.lines[0].contains("restarted"))
+        #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside != nil)
+    }
+
+    @Test func c9_aChangedClockIsNoRestart() throws {
+        let crashed = try crash()
+        crashed.date = .distantPast
+        #expect(restore(crashed).status == 0)
+    }
+
+    @Test func c9_saysIfTheFileCannotBeSetAside() throws {
+        mac.cannotRead = true
+        mac.canSetAside = false
+        #expect(restore(mac).text.contains("Delete it before the next test: /saved/positions.json"))
+    }
+
+    // MARK: 10
+
+    @Test func c10_forgetsAClosedWindow() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[1] = nil
+        let report = restore(crashed)
+        #expect(report.status == 1)
+        #expect(report.lines.contains("  Notes: not found. This window no longer exists"))
+        #expect(report.lines.contains(
+            "Not returned: Notes. If a window is out of reach, run /tools/gather-windows"))
+        #expect(crashed.frame(of: 3) == safariPlace && crashed.saved == nil)
+    }
+
+    /// The numbers fit, but the process is another one.
+    @Test(arguments: [Int?.none, 5])
+    func c10_neverMovesAWindowOfAnotherProcess(_ start: Int?) throws {
+        let crashed = try crash()
+        crashed.processStarts = [notes.pid: start]
+        let hidden = crashed.frame(of: 1)
+        let report = restore(crashed)
+        #expect(crashed.movedWindows == [3] && crashed.frame(of: 1) == hidden)
+        #expect(report.text.contains("Not returned: Notes.") && crashed.saved == nil)
+    }
+
+    @Test func c10_neverMovesAWindowThatItsApplicationDoesNotList() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[1]?.pid = 77
+        #expect(restore(crashed).text.contains("does not report it"))
+        #expect(crashed.movedWindows == [3])
+        #expect(try saved(crashed).windows.map(\.number) == [1])
+    }
+
+    @Test func c10_keepsAWindowWhoseApplicationDoesNotAnswer() throws {
+        let crashed = try crash()
+        crashed.frozenUntil = [notes.pid: .seconds(30)]
+        let report = restore(crashed)
+        #expect(report.status == 1 && report.text.contains("Not returned: Notes."))
+        #expect(report.text.contains("Still saved: Notes. Run parktest restore again."))
+        #expect(crashed.frame(of: 3) == safariPlace)
+        #expect(try saved(crashed).windows.map(\.number) == [1])
+        // The owner has moved the other window meanwhile. It is not touched again.
+        crashed.windowsByNumber[3]?.frame.origin = CGPoint(x: 3600, y: 300)
+        crashed.now = .seconds(31)
+        #expect(restore(crashed).status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace.offsetBy(dx: 100, dy: 100)] && crashed.saved == nil)
+    }
+
+    @Test func c10_keepsAWindowThatRefusesToMove() throws {
+        let crashed = try crash()
+        crashed.ignoresMoves = [3]
+        #expect(restore(crashed).text.contains("It did not go back, and is at (5082, 1989)"))
+        #expect(try saved(crashed).windows.map(\.number) == [3])
+    }
+
+    @Test func c10_keepsEverythingIfMacOSDescribesNoProcess() throws {
+        let crashed = try crash()
+        crashed.hidesProcesses = true
+        #expect(restore(crashed).status == 1)
+        #expect(crashed.actions.isEmpty)
+        #expect(try saved(crashed).windows.count == 2)
+    }
+
+    // MARK: 11 and other refusals
+
+    @Test func c11_explainsAMissingPermission() throws {
+        let crashed = try crash()
+        crashed.isTrusted = false
+        let report = restore(crashed)
+        #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs the Accessibility permission"))
+        #expect(report.lines.contains("The saved positions were kept."))
+        #expect(crashed.actions.isEmpty && crashed.saved != nil)
+    }
+
+    @Test(arguments: 0..<6)
+    func c11_keepsTheFileIfItCannotRun(_ reason: Int) throws {
+        let crashed = try crash()
+        switch reason {
+        case 0: crashed.lockResult = .busy
+        case 1: crashed.canNumberWindows = false
+        case 2: crashed.applications.append(app(8, "OmniWM Dev", id: "com.barut.OmniWM.dev"))
+        case 3: crashed.givesList = false
+        case 4: crashed.cannotListDisplays = true
+        default: crashed.macStart = nil
+        }
+        let before = crashed.saved
+        let report = restore(crashed)
+        #expect(report.isRefusal && report.text.contains("No window was moved."))
+        #expect(crashed.actions.isEmpty && crashed.saved == before && crashed.setAside == nil)
+    }
+}

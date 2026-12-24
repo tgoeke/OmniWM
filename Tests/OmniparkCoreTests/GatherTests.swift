@@ -296,7 +296,12 @@ import Testing
         let forbidden = [
             "kAXTitle", "AXTitle", "kCGWindowName", "kAXDocument", "AXDocument", "kAXValueAttribute",
             "kAXDescription", "FileManager", "FileHandle", "UserDefaults", "write(to", "fopen", "NSLog", "Logger",
-            "print(",
+            "print(", "O_CREAT", "O_WRONLY", "O_RDWR", "rename(", "mkdir(", ".write(", "createDirectory",
+        ]
+        // The only file that is saved: positions, for parktest restore. The lock file stays empty.
+        let mayWrite = [
+            "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "rename(", "mkdir(", ".write("],
+            "FileLock.swift": ["O_CREAT", "O_RDWR"],
         ]
         // These save nothing. The first two delete what Test Reopener saved, and check that it is gone.
         let harmless = [
@@ -310,7 +315,7 @@ import Testing
                 files += 1
                 var code = try String(contentsOf: root.appending(path: "\(folder)/\(name)"), encoding: .utf8)
                 for phrase in harmless { code = code.replacingOccurrences(of: phrase, with: "") }
-                for word in forbidden { #expect(!code.contains(word), "\(name) contains \(word)") }
+                for word in forbidden where mayWrite[name]?.contains(word) != true { #expect(!code.contains(word), "\(name) contains \(word)") }
             }
         }
         #expect(files >= 10)

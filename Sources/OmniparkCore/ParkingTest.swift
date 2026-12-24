@@ -16,6 +16,13 @@ public struct ParkingLimits: Sendable {
     var returning = Duration.seconds(10)
     var pause = Duration.milliseconds(50)
 
+    // After sleep
+    /// The displays are steady when nothing has changed for this long.
+    var steady = Duration.seconds(5)
+    /// The same if a display is missing, because some need longer than others.
+    var missing = Duration.seconds(15)
+    var waking = Duration.seconds(120)
+
     // For the test applications
     var fightMoves = 10
     var fightTime = Duration.seconds(10)
@@ -32,6 +39,10 @@ public struct ParkingLimits: Sendable {
 
 /// Why a test ended early.
 enum Stop: Error, Equatable {
+    case notSaved
+    /// During a step or a trial that sleep makes worthless.
+    case slept
+    case unsteadyAfterSleep
     case requested
     /// Because of the parking display, and `--put-back` was not given.
     case displaysMoved
@@ -65,13 +76,16 @@ struct TestedWindow: Sendable {
     var drift: CGFloat = 0
     /// Physical displays that showed a part of it while it was hidden.
     var seenOn: Set<String> = []
-    var wasClosed = false
+    /// At some moment macOS gave no place for it, because it was closed, minimized or hidden.
+    var wasUnseen = false
     /// Where it must return to. Differs from the original place only if its display changed.
     var target: CGRect
     /// Whether its application carried out the request to go to `target`.
     var wasGivenBack = false
     var final: CGRect?
     var hasReturned = false
+    /// Only for a window that did not return.
+    var end: WindowState?
 }
 
 /// One run of any command but `plan`. Whatever happens after the start, `run` ends by returning the
@@ -94,15 +108,24 @@ public final class ParkingTest {
     /// How the physical displays should be: as at the start, or as somebody else changed them.
     private var expected: Arrangement = [:]
     private var somebodyChangedDisplays = false
+    /// These two are measured with the clock that stands still during sleep.
     private var lastChange: Duration?
+    private var lastDifference = Duration.zero
     private(set) var last: [ConnectedDisplay] = []
     /// False if macOS could not list the displays at the last look.
     private var isCurrent = true
     /// Set while a change to the physical displays is taken as a result of our own display.
     private var step: DisplayStep?
     private var wasCreated = false
-    private var parkingID: UInt32?
+    /// Only until its numbers are verified. The ID can change during sleep.
+    private var newParkingID: UInt32?
+    private var isVerified = false
     private(set) var parking: ConnectedDisplay?
+    /// The sleep that was dealt with.
+    private var knownSleep: SleepMark
+    private var saved: SavedWindows?
+    private var sleepNotes: [String] = []
+    private var isParkingLost = false
     private var isCleaningUp = false
     private var windows: [TestedWindow] = []
     var appTrial: AppTrial?
@@ -110,15 +133,21 @@ public final class ParkingTest {
 
     /// Nil for a command that starts no test.
     public init?(_ command: ParkingCommand, on mac: any ParkingMac, limits: ParkingLimits = ParkingLimits()) {
+        var limits = limits
         switch command {
-        case .plan: return nil
-        case .own(let putBack): (trial, mayPutBack) = (.own, putBack)
-        case .apps(let names, let putBack): (trial, mayPutBack) = (.apps(names), putBack)
+        case .plan, .restore: return nil
+        case .own(let putBack, let hold):
+            (trial, mayPutBack) = (.own, putBack)
+            if let hold { limits.hidden = .seconds(60 * hold) }
+        case .apps(let names, let putBack, let hold):
+            (trial, mayPutBack) = (.apps(names), putBack)
+            if let hold { limits.hidden = .seconds(60 * hold) }
         case .fightsBack(let putBack): (trial, mayPutBack) = (.testApp(.fighter), putBack)
         case .reopens(let putBack): (trial, mayPutBack) = (.testApp(.reopener), putBack)
         }
         self.mac = mac
         self.limits = limits
+        knownSleep = mac.sleepMark
     }
 
     public func run() -> ParkingReport {
@@ -154,6 +183,7 @@ public final class ParkingTest {
             case .testApp(let kind): testWindow = try openTestApp(kind, on: displays)
             }
             windows = chosen.map { TestedWindow(window: $0, home: home(of: $0.frame, among: displays), target: $0.frame) }
+            guard savePositions(displays) else { throw .notSaved }
             try addDisplay(at: place)
             switch (trial, testWindow) {
             case (.testApp(.fighter), let window?): try fight(window, at: place)
@@ -162,24 +192,33 @@ public final class ParkingTest {
                 try hideWindows(at: place)
                 try hold(at: place)
             }
+            // For a trial that sleep ended.
+            if hasSlept { try checkOnce(at: place) }
         } catch {
             stop = error
         }
 
         isCleaningUp = true
+        waitAfterSleep()
         returnWindows()
+        let sleepBefore = knownSleep
         closeTestApp()
         let isGone = removeDisplay()
+        waitAfterSleep()
+        // macOS can have moved windows that were back already.
+        if knownSleep != sleepBefore { returnWindows() }
         let end = observe().physical
         checkReturns(on: end)
         mac.closeOwnWindows()
+        let savedNote = deletePositions()
 
         return ParkingReport(
             ParkingResults(
                 stop: stop, windows: windows, areOwnWindows: isOwn, appTrial: appTrial, start: displays, end: end,
                 notCompared: (isCurrent ? end.filter { !$0.hasMode } : displays).map(\.name),
                 shifts: watch.shifts, isGone: isGone, parking: parking,
-                gatherWindows: mac.gatherWindows ?? "gather-windows", ended: mac.now))
+                gatherWindows: mac.gatherWindows ?? "gather-windows",
+                sleepNotes: sleepNotes, savedNote: savedNote, ended: mac.now))
     }
 
     private var isOwn: Bool { if case .own = trial { true } else { false } }
@@ -187,15 +226,16 @@ public final class ParkingTest {
     // MARK: Before the test
 
     private func reasonsNotToStart() -> [String] {
-        switch mac.lock() {
-        case .taken: break
-        case .busy: return ["Another parktest is running. Wait until it has ended."]
-        case .failed: return ["The lock file that keeps two tests apart could not be opened."]
-        }
+        if let problem = mac.lockProblem() { return [problem] }
         var reasons: [String] = []
-        if mac.applications.contains(where: \.isOmniWM) {
-            reasons.append("OmniWM is running, and it would move the windows. Quit OmniWM first.")
+        switch SavedFile(on: mac) {
+        case .none: break
+        case .windows(let saved) where !saved.needsRestoring:
+            if !mac.deleteSaved() { reasons.append(.savedNotDeleted(mac.savedPath)) }
+        case .damaged, .windows:
+            reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
         }
+        if mac.applications.contains(where: \.isOmniWM) { reasons.append(.omniWMIsRunning) }
         if mac.gatherWindows == nil {
             reasons.append("gather-windows was not found beside parktest. It is needed if a window does not return.")
         }
@@ -211,18 +251,48 @@ public final class ParkingTest {
                 reasons.append("\(kind.name) is already running. Close it first.")
             }
         }
-        if !isOwn {
-            if !mac.canNumberWindows {
-                reasons.append("This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).")
-            }
-            if !mac.isTrusted {
-                reasons.append(
-                    "\(mac.terminalName ?? "The application that runs this command") needs the Accessibility "
-                        + "permission to move windows. Turn it on in System Settings > Privacy & Security > "
-                        + "Accessibility, then run the command again.")
-            }
-        }
+        if !isOwn { reasons += mac.accessProblems }
         return reasons
+    }
+
+    // MARK: Saved positions
+
+    private var savedCommand: SavedWindows.Command {
+        switch trial {
+        case .own: .own
+        case .apps: .apps
+        case .testApp(let kind): kind == .reopener ? .reopens : .fightsBack
+        }
+    }
+
+    private func savePositions(_ displays: [ConnectedDisplay]) -> Bool {
+        guard let macStart = mac.macStart else { return false }
+        var saved = SavedWindows(
+            command: savedCommand, time: mac.date, macStart: macStart, displays: displays, windows: [])
+        for window in windows.map(\.window) + [testWindow].compactMap(\.self) {
+            guard let start = try? mac.processStart(of: window.pid) else { return false }
+            saved.windows.append(
+                SavedWindows.Window(
+                    application: window.application, pid: window.pid, processStart: start, number: window.number,
+                    frame: window.frame))
+        }
+        // Reading it back also proves that it can be understood after a crash.
+        self.saved = saved
+        guard let data = try? saved.encoded(), SavedWindows(data) != nil, mac.save(data) else { return false }
+        return (try? mac.readSaved()) == data
+    }
+
+    /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
+    private func deletePositions() -> String? {
+        let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
+        guard savedCommand == .apps, !lost.isEmpty, var saved else {
+            return mac.deleteSaved() ? nil : .savedNotDeleted(mac.savedPath)
+        }
+        saved.windows.removeAll { !lost.contains($0.number) }
+        guard let data = try? saved.encoded(), mac.save(data) else {
+            return "The saved positions could not be updated, so parktest restore would return every window again."
+        }
+        return "The place of each window that is not back is still saved. Run parktest restore to try again."
     }
 
     private func openWindows(on displays: [ConnectedDisplay]) throws(Stop) -> [ChosenWindow] {
@@ -235,7 +305,8 @@ public final class ParkingTest {
         for (index, home) in homes.enumerated() {
             guard index < numbers.count, let frame = mac.frame(of: numbers[index]), home.frame.contains(frame)
             else { throw .windowNotOpened(display: home.name) }
-            opened.append(ChosenWindow(number: numbers[index], application: "parktest", frame: frame))
+            opened.append(
+                ChosenWindow(number: numbers[index], pid: mac.pid, application: "parktest", frame: frame))
         }
         return opened
     }
@@ -260,10 +331,15 @@ public final class ParkingTest {
     func observe() -> [ConnectedDisplay] {
         let readings = mac.readings()
         var isChanged = false
+        let during = hasSlept ? .sleeping : step
         for reading in readings {
-            guard let displays = reading.displays?.map({ $0.completed(from: last) }) else { continue }
-            watch.note(displays, at: reading.time, during: step)
-            if step == nil, displays.physical.arrangement != expected { isChanged = true }
+            guard let displays = reading.displays?.map({ $0.completed(from: last) }) else {
+                lastDifference = mac.awake
+                continue
+            }
+            watch.note(displays, at: reading.time, during: during)
+            if during == nil, displays.physical.arrangement != expected { isChanged = true }
+            if displays.arrangement != last.arrangement { lastDifference = mac.awake }
             last = displays
         }
         isCurrent = readings.last?.displays != nil
@@ -275,7 +351,7 @@ public final class ParkingTest {
     private func acceptChange(_ displays: [ConnectedDisplay]) {
         expected = displays.physical.arrangement
         somebodyChangedDisplays = true
-        lastChange = mac.now
+        lastChange = mac.awake
         mayPutBack = false
     }
 
@@ -283,22 +359,90 @@ public final class ParkingTest {
     private func settle(
         within limit: Duration, until isDone: ([ConnectedDisplay]) -> Bool = { _ in true }
     ) throws(Stop) -> Bool {
-        let end = mac.now + limit
+        let end = mac.awake + limit
         var earlier = observe()
-        var quietSince = mac.now
-        while !isCurrent || !isDone(earlier) || mac.now - quietSince < limits.quiet {
-            if !isCleaningUp, mac.stopWasRequested { throw .requested }
-            guard mac.now < end else { return false }
+        var quietSince = mac.awake
+        while !isCurrent || !isDone(earlier) || mac.awake - quietSince < limits.quiet {
+            if !isCleaningUp {
+                if hasSlept { throw .slept }
+                if mac.stopWasRequested { throw .requested }
+            }
+            guard mac.awake < end else { return false }
             mac.wait(limits.pause)
             let displays = observe()
-            if !isCurrent || displays.arrangement != earlier.arrangement { quietSince = mac.now }
+            if !isCurrent || displays.arrangement != earlier.arrangement { quietSince = mac.awake }
             earlier = displays
         }
         return true
     }
 
+    // MARK: Sleep
+
+    /// Whether the Mac slept, or is about to, and the displays have not been judged since.
+    private var hasSlept: Bool {
+        mac.hasSlept(since: knownSleep)
+    }
+
+    /// Until the displays are steady, nothing is judged or moved, not even after Ctrl-C.
+    /// False if they did not become steady in time.
+    @discardableResult
+    private func waitAfterSleep() -> Bool {
+        guard hasSlept else { return true }
+        mac.say("The Mac slept, or is about to. Nothing is moved until the displays are steady.")
+        var sleep = mac.sleepMark
+        var woke = mac.awake
+        var wasAsleep = mac.isAsleep
+        lastDifference = woke
+        var isSteady = false
+        while true {
+            observe()
+            if mac.hasSlept(since: sleep) {
+                sleep = mac.sleepMark
+                woke = mac.awake
+            }
+            // The Mac can run for minutes with its screens off before it really wakes.
+            let isDark = mac.isAsleep && (last.physical.isEmpty || mac.isScreenAsleep)
+            if isDark || wasAsleep && !mac.isAsleep { woke = mac.awake }
+            wasAsleep = mac.isAsleep
+            let quiet = mac.awake - max(woke, lastDifference)
+            isSteady = isCurrent && !last.physical.isEmpty && quiet >= limits.steady
+            let isComplete = expected.keys.allSatisfy { key in last.contains { $0.key == key } }
+            if isSteady, !mac.isAsleep, isComplete || quiet >= limits.missing { break }
+            // Without news that the Mac has woken, the limit ends the wait too.
+            if mac.awake - woke >= limits.waking { break }
+            mac.wait(limits.pause)
+        }
+        noteSleep(for: sleep.time - knownSleep.time, isSteady: isSteady)
+        knownSleep = sleep
+        if !isSteady || last.physical.arrangement != expected { acceptChange(last) }
+        return isSteady
+    }
+
+    private func noteSleep(for time: Duration, isSteady: Bool) {
+        var notes = [
+            time > .milliseconds(500) ? "The Mac slept for \(time.text)." : "macOS announced sleep, but the Mac did not sleep."
+        ]
+        if !isSteady { notes.append("The displays did not become steady within two minutes.") }
+        if newParkingID != nil, step != .removing, !isParkingLost, parkingDisplay(in: last) == nil {
+            isParkingLost = true
+            notes.append("macOS removed the parking display during sleep. parktest does not create it again.")
+        }
+        var hidden = movedWindows.map { (windows[$0].label(isOwn: isOwn), windows[$0].window.number) }
+        if let testWindow, testWindow.pid == mac.testApp?.pid, mac.testApp?.end == nil {
+            hidden.append((testWindow.application, testWindow.number))
+        }
+        if !hidden.isEmpty { notes.append("After that, the windows were here:") }
+        for (label, number) in hidden {
+            let place = mac.frame(of: number).map { "\($0.text), \(last.nameShowingMost(of: $0))" }
+            notes.append("  \(label): \(place ?? "closed, minimized or hidden")")
+        }
+        sleepNotes += notes
+        mac.say(notes.joined(separator: "\n"))
+    }
+
     private func addDisplay(at place: ParkingPlace) throws(Stop) {
         observe()
+        if hasSlept { throw .slept }
         if somebodyChangedDisplays { throw .displaysChanged }
         if mac.stopWasRequested { throw .requested }
 
@@ -306,13 +450,14 @@ public final class ParkingTest {
         step = .adding
         wasCreated = true
         guard let id = mac.createParkingDisplay() else { throw .notCreated }
-        parkingID = id
+        newParkingID = id
         guard try settle(within: limits.appearing, until: { $0.contains { $0.id == id } }) else {
             throw observe().contains { $0.id == id } ? .displaysUnsteady : .neverAppeared
         }
         guard let created = parkingDisplay(in: observe()), created.hasParkingNumbers,
             created.serial == ParkingDisplay.serial
         else { throw .wrongNumbers }
+        isVerified = true
 
         // A display that moved is returned in the same change that places ours.
         var origins = try originsToPutBack()
@@ -326,6 +471,7 @@ public final class ParkingTest {
             try apply(origins, orElse: .putBackFailed)
         }
         let displays = observe()
+        if hasSlept { throw .slept }
         guard displays.physical.arrangement == expected else { throw .putBackFailed }
         guard let parking = parkingDisplay(in: displays) else { throw .parkingDisplayChanged }
         self.parking = parking
@@ -337,19 +483,20 @@ public final class ParkingTest {
     private func apply(
         _ origins: [UInt32: CGPoint], orElse refusal: Stop, until isDone: ([ConnectedDisplay]) -> Bool = { _ in true }
     ) throws(Stop) {
-        let asked = watch.open(among: origins.keys)
+        let asked = watch.open(among: last.filter { origins[$0.id] != nil }.map(\.key))
         guard mac.setOrigins(origins) else { throw refusal }
         defer { watch.notePutBack(asked) }
         guard try settle(within: limits.appearing, until: isDone) else { throw .displaysUnsteady }
     }
 
     private func parkingDisplay(in displays: [ConnectedDisplay]) -> ConnectedDisplay? {
-        displays.first { $0.id == parkingID }
+        displays.first { isVerified ? $0.hasParkingNumbers : $0.id == newParkingID }
     }
 
     /// Empty if every physical display is in its place.
     private func originsToPutBack() throws(Stop) -> [UInt32: CGPoint] {
         let physical = observe().physical
+        if hasSlept { throw .slept }
         guard physical.arrangement.isOnlyMoved(from: expected) else {
             // It is not certain any more which of the changes came from the owner.
             acceptChange(physical)
@@ -373,12 +520,14 @@ public final class ParkingTest {
         guard wasCreated else { return true }
         // Without a step of our own, a change until now was made by somebody else.
         observe()
+        waitAfterSleep()
         step = .removing
         mac.removeParkingDisplay()
         func isGone(_ displays: [ConnectedDisplay]) -> Bool {
-            !displays.contains { $0.hasParkingNumbers || $0.id == parkingID }
+            !displays.contains(where: \.hasParkingNumbers) && parkingDisplay(in: displays) == nil
         }
         _ = try? settle(within: limits.leaving) { isGone($0) && $0.physical.allSatisfy(\.hasMode) }
+        waitAfterSleep()
         let physical = observe().physical
         if physical.arrangement != expected {
             if mayPutBack, physical.arrangement.isOnlyMoved(from: expected) {
@@ -393,19 +542,29 @@ public final class ParkingTest {
     // MARK: Windows
 
     func checkOnce(at place: ParkingPlace) throws(Stop) {
+        var displays = observe()
+        if hasSlept {
+            let isSteady = waitAfterSleep()
+            displays = last
+            if isSteady { measureWindows(displays) }
+            if case .testApp = trial { throw .slept }
+            if !isSteady { throw .unsteadyAfterSleep }
+        }
         if mac.stopWasRequested { throw .requested }
-        let displays = observe()
         if somebodyChangedDisplays { throw .displaysChanged }
         guard let parking = parkingDisplay(in: displays), parking.frame == place.frame
         else { throw .parkingDisplayChanged }
         self.parking = parking
+        measureWindows(displays)
+    }
+
+    private func measureWindows(_ displays: [ConnectedDisplay]) {
         for index in windows.indices where windows[index].hiddenSince != nil { measure(index, displays.physical) }
     }
 
     private func measure(_ index: Int, _ physical: [ConnectedDisplay]) {
-        guard !windows[index].wasClosed else { return }
         guard let frame = mac.frame(of: windows[index].window.number), let place = windows[index].parkedAt else {
-            windows[index].wasClosed = true
+            windows[index].wasUnseen = true
             return
         }
         windows[index].hiddenUntil = mac.now
@@ -417,15 +576,17 @@ public final class ParkingTest {
     /// Where the top left corner of a hidden window goes.
     func parkingCorner(at place: ParkingPlace) -> CGPoint {
         // Without an answer from macOS, this leaves room for a menu bar.
-        let usable = parkingID.flatMap(mac.usableArea)
+        let usable = (parking?.id).flatMap(mac.usableArea)
             ?? place.frame.divided(atDistance: 50, from: .minYEdge).remainder
         return place.frame.contains(usable.origin) ? usable.origin : place.frame.origin
     }
 
     private func hideWindows(at place: ParkingPlace) throws(Stop) {
+        let seconds = limits.hidden.components.seconds
+        let time = seconds < 60 ? "\(seconds) seconds" : seconds == 60 ? "1 minute" : "\(seconds / 60) minutes"
         mac.say(
-            "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for "
-                + "\(limits.hidden.components.seconds) seconds. Press Ctrl-C to stop.")
+            "Hiding \(windows.count == 1 ? "1 window" : "\(windows.count) windows") for \(time). "
+                + "Press Ctrl-C to stop.")
         let corner = parkingCorner(at: place)
         for index in windows.indices {
             try checkOnce(at: place)
@@ -436,12 +597,13 @@ public final class ParkingTest {
             do { try mac.setPosition(target, of: number) } catch {
                 throw .noAnswer(application: windows[index].window.application)
             }
-            _ = wait(for: number) { $0.distance(from: CGRect(origin: target, size: $0.size)) <= 1 }
+            _ = mac.wait(for: number, limits: limits) { $0.distance(from: CGRect(origin: target, size: $0.size)) <= 1 }
             windows[index].hiddenSince = mac.now
         }
     }
 
     private func hold(at place: ParkingPlace) throws(Stop) {
+        // Minutes on the clock on the wall, so the time that the Mac sleeps counts too.
         let end = mac.now + limits.hidden
         while mac.now < end {
             try checkOnce(at: place)
@@ -450,48 +612,45 @@ public final class ParkingTest {
         try checkOnce(at: place)
     }
 
-    private func wait(for window: Int, until isDone: (CGRect) -> Bool) -> Bool {
-        let end = mac.now + limits.arriving
-        while true {
-            guard let frame = mac.frame(of: window) else { return false }
-            if isDone(frame) { return true }
-            guard mac.now < end else { return false }
-            mac.wait(limits.pause)
-        }
-    }
-
     /// Also returns a window whose application did not answer, because it may still carry out the
     /// request to hide it later. The displays can keep changing meanwhile, and the places with them.
     private func returnWindows() {
         let moved = movedWindows
         guard !moved.isEmpty else { return }
-        let end = mac.now + limits.returning
+        for index in moved { windows[index].wasGivenBack = false }
+        var end = mac.awake + limits.returning
         var isDone = false
         while !isDone {
+            if hasSlept {
+                waitAfterSleep()
+                // macOS can have moved a window that was back already.
+                for index in moved { windows[index].wasGivenBack = false }
+                end = mac.awake + limits.returning
+            }
             chooseTargets(for: moved, on: observe().physical)
-            for index in moved where !windows[index].wasGivenBack { giveBack(index) }
+            for index in moved where !windows[index].wasGivenBack && !hasSlept { giveBack(index) }
             mac.wait(.milliseconds(200))
             observe()
-            guard isReturnComplete(moved) || mac.now >= end else { continue }
+            guard isReturnComplete(moved) || mac.awake >= end else { continue }
 
             // Some applications change their windows a moment later.
             mac.wait(.milliseconds(400))
             chooseTargets(for: moved, on: observe().physical)
-            for index in moved {
+            for index in moved where !hasSlept {
                 let frame = mac.frame(of: windows[index].window.number)
                 let isInPlace = frame?.isWithinOnePoint(of: windows[index].target) ?? true
                 if !isInPlace { giveBack(index) }
             }
             observe()
-            isDone = isReturnComplete(moved) || mac.now >= end
+            isDone = isReturnComplete(moved) || mac.awake >= end && !hasSlept
         }
     }
 
     private var movedWindows: [Int] { windows.indices.filter { windows[$0].parkedAt != nil } }
 
     private func isReturnComplete(_ moved: [Int]) -> Bool {
-        let isQuiet = lastChange.map { mac.now - $0 >= limits.quiet } ?? true
-        return isQuiet && moved.allSatisfy { windows[$0].wasGivenBack }
+        let isQuiet = lastChange.map { mac.awake - $0 >= limits.quiet } ?? true
+        return !hasSlept && isQuiet && moved.allSatisfy { windows[$0].wasGivenBack }
     }
 
     /// A window follows its display if somebody moved that, and goes to the main display if its
@@ -506,7 +665,7 @@ public final class ParkingTest {
             // Taken for every window, so that it does not depend on what happened to the others.
             var target = placement.place(original.size)
             if let now = physical.first(where: { $0.key == home.key }) {
-                let place = original.offsetBy(dx: now.frame.minX - home.frame.minX, dy: now.frame.minY - home.frame.minY)
+                let place = original.following(home.frame, to: now.frame)
                 if now.state == home.state || visible.reach(place) { target = place }
             }
             guard target != windows[index].target else { continue }
@@ -519,13 +678,7 @@ public final class ParkingTest {
         let number = windows[index].window.number
         let target = windows[index].target
         do {
-            try mac.setPosition(target.origin, of: number)
-            if !wait(for: number, until: { $0.isWithinOnePoint(of: target) }), mac.frame(of: number) != nil {
-                // The size can change on the way to a display with another scale.
-                try mac.setSize(target.size, of: number)
-                try mac.setPosition(target.origin, of: number)
-                _ = wait(for: number) { $0.isWithinOnePoint(of: target) }
-            }
+            try mac.put(number, at: target, limits: limits)
             windows[index].wasGivenBack = true
         } catch {
             windows[index].wasGivenBack = false
@@ -537,15 +690,21 @@ public final class ParkingTest {
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: movedWindows, on: physical)
         for index in windows.indices {
-            guard let final = mac.frame(of: windows[index].window.number) else {
-                windows[index].wasClosed = true
-                continue
+            if let final = mac.frame(of: windows[index].window.number) {
+                windows[index].final = final
+                let home = physical.filter { $0.key == windows[index].home.key }
+                windows[index].hasReturned =
+                    final.isWithinOnePoint(of: windows[index].target) && mac.usableDisplays(physical).reach(final)
+                    || final.isWithinOnePoint(of: windows[index].window.frame) && mac.usableDisplays(home).reach(final)
             }
-            windows[index].final = final
-            let home = physical.filter { $0.key == windows[index].home.key }
-            windows[index].hasReturned =
-                final.isWithinOnePoint(of: windows[index].target) && mac.usableDisplays(physical).reach(final)
-                || final.isWithinOnePoint(of: windows[index].window.frame) && mac.usableDisplays(home).reach(final)
+            if windows[index].parkedAt != nil, !windows[index].hasReturned { windows[index].end = state(of: windows[index]) }
         }
+    }
+
+    private func state(of window: TestedWindow) -> WindowState {
+        if !isOwn, let saved = saved?.windows.first(where: { $0.number == window.window.number }) {
+            return mac.state(of: saved)
+        }
+        return window.final.map(WindowState.open) ?? .gone
     }
 }

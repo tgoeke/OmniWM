@@ -3,6 +3,7 @@ import Foundation
 
 struct ChosenWindow: Equatable, Sendable {
     var number: Int
+    var pid: Int32
     var application: String
     var frame: CGRect
 }
@@ -49,7 +50,9 @@ struct AppChoice {
                         && ordinary.contains { $0.id == window.number && $0.frame.isWithinOnePoint(of: window.frame) }
                 }
                 if let front, !application.isHidden {
-                    windows.append(ChosenWindow(number: front.number, application: application.name, frame: front.frame))
+                    windows.append(
+                        ChosenWindow(
+                            number: front.number, pid: application.pid, application: application.name, frame: front.frame))
                 } else {
                     problems.append("\(application.name) has no ordinary window in view.")
                 }

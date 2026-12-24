@@ -15,6 +15,12 @@ do {
 
 let stop = StopRequest()
 let mac = RunningParkingMac(stop: stop)
+if command == .restore {
+    // Ctrl-C ends this at once. The saved positions stay, so it can be run again.
+    let report = ParkingRestore(on: mac).run()
+    say(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
+    exit(report.status)
+}
 guard let test = ParkingTest(command, on: mac) else {
     let plan = ParkingReport.plan(on: mac)
     say(plan.text, to: plan.isRefusal ? STDERR_FILENO : STDOUT_FILENO)

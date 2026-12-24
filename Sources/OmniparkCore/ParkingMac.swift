@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import TestAppCore
 
 public enum LockResult: Sendable { case taken, busy, failed }
@@ -19,7 +20,35 @@ public protocol ParkingMac: AnyObject {
     var isTrusted: Bool { get }
     var terminalName: String? { get }
 
+    // The saved positions
+    /// Written completely before it replaces the earlier one. False if that is not certain.
+    func save(_ data: Data) -> Bool
+    /// Nil if nothing is saved.
+    func readSaved() throws(Unreadable) -> Data?
+    /// True if nothing is saved any more.
+    func deleteSaved() -> Bool
+    /// Gives the new path. Nil if macOS refuses.
+    func setSavedAside() -> String?
+    var savedPath: String { get }
+    var date: Date { get }
+    /// Differs after each start of the Mac, and only then. Nil if macOS does not say.
+    var macStart: String? { get }
+    /// The number of this process.
+    var pid: Int32 { get }
+    /// In microseconds since 1970. Nil if there is no such process.
+    func processStart(of pid: Int32) throws(NoAnswer) -> Int?
+
+    /// Goes on while the Mac sleeps. For the length of a test, and for times in the report.
     var now: Duration { get }
+    /// Stands still while the Mac sleeps. For every limit, so that sleep does not use it up.
+    var awake: Duration { get }
+    /// How often macOS announced sleep.
+    var sleeps: Int { get }
+    /// From the announcement until the Mac has woken. Also true while the Mac runs for a while
+    /// with its screens off.
+    var isAsleep: Bool { get }
+    /// Whether the main display is off.
+    var isScreenAsleep: Bool { get }
     /// After Ctrl-C and similar requests.
     var stopWasRequested: Bool { get }
     func wait(_ duration: Duration)
@@ -41,7 +70,7 @@ public protocol ParkingMac: AnyObject {
     func closeOwnWindows()
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
     func listedWindows() -> [ListedWindow]?
-    /// Where macOS shows the window. Nil if it has closed.
+    /// Where macOS shows the window. Nil if it has closed, and also while it is minimized.
     func frame(of window: Int) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
@@ -62,6 +91,30 @@ public protocol ParkingMac: AnyObject {
 }
 
 extension ParkingMac {
+    /// Why this program may not start. The lock is kept until the program ends.
+    func lockProblem() -> String? {
+        switch lock() {
+        case .taken: nil
+        case .busy: "Another parktest is running. Wait until it has ended."
+        case .failed: "The lock file that keeps two tests apart could not be opened."
+        }
+    }
+
+    /// Why the windows of other applications cannot be moved.
+    var accessProblems: [String] {
+        var problems: [String] = []
+        if !canNumberWindows {
+            problems.append("This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).")
+        }
+        if !isTrusted {
+            problems.append(
+                "\(terminalName ?? "The application that runs this command") needs the Accessibility "
+                    + "permission to move windows. Turn it on in System Settings > Privacy & Security > "
+                    + "Accessibility, then run the command again.")
+        }
+        return problems
+    }
+
     func usableDisplays(_ displays: [ConnectedDisplay]) -> [Display] {
         displays.map {
             Display(

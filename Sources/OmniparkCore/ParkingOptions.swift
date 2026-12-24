@@ -2,24 +2,29 @@ import Foundation
 
 public enum ParkingCommand: Equatable, Sendable {
     case plan
-    case own(putBack: Bool)
+    /// `hold` is in minutes.
+    case own(putBack: Bool, hold: Int? = nil)
     /// Names or bundle IDs.
-    case apps([String], putBack: Bool)
+    case apps([String], putBack: Bool, hold: Int? = nil)
     case fightsBack(putBack: Bool)
     case reopens(putBack: Bool)
+    case restore
 
     public static let usage = """
         Usage: parktest plan
-               parktest own [--put-back]
-               parktest apps --apps "NAME,NAME" [--put-back]
+               parktest own [--hold MINUTES] [--put-back]
+               parktest apps --apps "NAME,NAME" [--hold MINUTES] [--put-back]
                parktest fights-back [--put-back]
                parktest reopens [--put-back]
+               parktest restore
           plan        show the displays and where the parking display would go, and change nothing
           own         hide one test window from each display for 20 seconds
           apps        hide one window of each named application for 20 seconds
           fights-back hide a test window that moves itself back, up to 10 times in 10 seconds
           reopens     quit a test application while its window is hidden, and open it again
+          restore     return the windows that a killed parktest apps left hidden
           --apps      names or bundle IDs, separated by commas
+          --hold      keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
           --put-back  return a physical display that macOS moves because of the parking display
         """
 
@@ -28,16 +33,22 @@ public enum ParkingCommand: Equatable, Sendable {
     }
 
     public init(_ arguments: [String]) throws(Bad) {
-        guard let command = arguments.first else { throw Bad(description: "expected plan, own, apps, fights-back or reopens") }
-        guard ["plan", "own", "apps", "fights-back", "reopens"].contains(command) else {
+        guard let command = arguments.first else { throw Bad(description: "expected plan, own, apps, fights-back, reopens or restore") }
+        guard ["plan", "own", "apps", "fights-back", "reopens", "restore"].contains(command) else {
             throw Bad(description: "unknown command \(command)")
         }
         var putBack = false
         var names: [String]?
+        var hold: Int?
         var rest = arguments.dropFirst()
         while let option = rest.popFirst() {
             switch option {
-            case "--put-back" where command != "plan": putBack = true
+            case "--put-back" where command != "plan" && command != "restore": putBack = true
+            case "--hold" where (command == "own" || command == "apps") && hold == nil:
+                guard let minutes = rest.popFirst().flatMap({ Int($0) }), (1...60).contains(minutes) else {
+                    throw Bad(description: "--hold must be followed by a whole number from 1 to 60")
+                }
+                hold = minutes
             case "--apps" where command == "apps" && names == nil:
                 names = (rest.popFirst() ?? "").split(separator: ",", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -46,14 +57,15 @@ public enum ParkingCommand: Equatable, Sendable {
         }
         switch command {
         case "plan": self = .plan
-        case "own": self = .own(putBack: putBack)
+        case "own": self = .own(putBack: putBack, hold: hold)
         case "fights-back": self = .fightsBack(putBack: putBack)
+        case "restore": self = .restore
         case "reopens": self = .reopens(putBack: putBack)
         default:
             guard let names, !names.contains("") else {
                 throw Bad(description: "--apps must be followed by names, such as \"Notes,Finder\"")
             }
-            self = .apps(names, putBack: putBack)
+            self = .apps(names, putBack: putBack, hold: hold)
         }
     }
 }

@@ -1,6 +1,7 @@
 import CVirtualDisplay
 import Dispatch
 import Foundation
+import OmniparkCore
 import TestAppCore
 import Testing
 
@@ -105,5 +106,90 @@ import Testing
         #expect(TestAppProcess.program(.fighter, for: command)?.lastPathComponent == "omnipark-test-fighter")
         #expect(TestAppProcess.program(.reopener, for: command) == nil)
         #expect(TestAppProcess.program(.fighter, for: root.appending(path: "bin/parktest")) == nil)
+    }
+}
+
+/// Everything is written to a temporary folder.
+@Suite final class SavedFolderTests {
+    private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+    private var folder: SavedFolder { SavedFolder(path: root.path + "/omnipark") }
+
+    init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    private func mode(_ path: String) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+    }
+
+    private var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+
+    @Test func c4_savesReplacesAndDeletes() throws {
+        #expect(try folder.read() == nil)
+        #expect(folder.save(Data("one".utf8)))
+        let large = Data(repeating: 7, count: 300_000)
+        #expect(folder.save(large))
+        #expect(try folder.read() == large)
+        #expect(names == ["parktest-positions.json"])
+        #expect(folder.delete() && folder.delete())
+        #expect(try folder.read() == nil && names == [])
+    }
+
+    @Test func c5_onlyTheOwnerCanReadIt() throws {
+        // As if somebody had opened the folder, and an earlier crash had left half a file.
+        try FileManager.default.createDirectory(atPath: folder.path, withIntermediateDirectories: false)
+        #expect(chmod(folder.path, 0o777) == 0)
+        try Data("half".utf8).write(to: URL(filePath: folder.file + ".new"))
+        #expect(chmod(folder.file + ".new", 0o666) == 0)
+        #expect(folder.save(Data("one".utf8)))
+        #expect(try mode(folder.path) == 0o700 && mode(folder.file) == 0o600)
+        #expect(names == ["parktest-positions.json"])
+    }
+
+    @Test func c4_aFailedSaveKeepsTheEarlierFile() throws {
+        #expect(folder.save(Data("one".utf8)))
+        // A folder in the way of the new file.
+        try FileManager.default.createDirectory(atPath: folder.file + ".new", withIntermediateDirectories: false)
+        #expect(!folder.save(Data("two".utf8)))
+        #expect(try folder.read() == Data("one".utf8))
+        #expect(!SavedFolder(path: root.path + "/no/such").save(Data()))
+    }
+
+    @Test func c5_followsNoLink() throws {
+        let other = root.appending(path: "other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: other.path)
+        #expect(!folder.save(Data("one".utf8)))
+        try FileManager.default.removeItem(atPath: folder.path)
+        try FileManager.default.createDirectory(atPath: folder.path, withIntermediateDirectories: false)
+        try Data("other".utf8).write(to: other.appending(path: "file"))
+        try FileManager.default.createSymbolicLink(
+            atPath: folder.file, withDestinationPath: other.appending(path: "file").path)
+        #expect(throws: Unreadable.self) { try folder.read() }
+        #expect(folder.save(Data("two".utf8)))
+        #expect(try Data(contentsOf: other.appending(path: "file")) == Data("other".utf8))
+    }
+
+    @Test func c9_setsAFileAside() throws {
+        for text in ["one", "two"] {
+            #expect(folder.save(Data(text.utf8)))
+            let aside = try #require(folder.setAside())
+            #expect(try Data(contentsOf: URL(filePath: aside)) == Data(text.utf8))
+            #expect(try folder.read() == nil && mode(aside) == 0o600)
+        }
+        #expect(folder.setAside() == nil)
+    }
+
+    @Test func knowsWhenTheMacAndAProcessStarted() throws {
+        #expect(Starts.mac.flatMap(UUID.init(uuidString:)) != nil)
+        let start = try #require(try Starts.process(getpid()))
+        #expect(try Starts.process(getpid()) == start)
+        #expect(abs(Date().timeIntervalSince1970 - Double(start) / 1_000_000) < 3600)
+        #expect(try Starts.process(999_999) == nil)
+    }
+
+    @Test func bothClocksRunWhileTheMacIsAwake() {
+        let (now, awake) = (DisplayReader.now, DisplayReader.awake)
+        usleep(20_000)
+        #expect(DisplayReader.now - now >= .milliseconds(20) && DisplayReader.awake - awake >= .milliseconds(20))
     }
 }

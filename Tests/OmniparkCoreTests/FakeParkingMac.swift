@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import TestAppCore
 
 @testable import OmniparkCore
@@ -19,6 +20,8 @@ final class FakeParkingMac: ParkingMac {
         var frame: CGRect
         var kind = AppWindow.Kind.ordinary
         var isListed = true
+        /// False if its application leaves it out, as on another Space or after it was closed and kept.
+        var isReported = true
     }
 
     nonisolated static let parkingID: UInt32 = 99
@@ -39,6 +42,32 @@ final class FakeParkingMac: ParkingMac {
     var isTrusted = true
     var terminalName: String? = "Warp"
     var givesList = true
+
+    // The saved positions
+    var saved: Data?
+    private(set) var setAside: Data?
+    var cannotRead = false
+    /// Saves that succeed, and then no more.
+    var savesLeft = Int.max
+    var canDelete = true
+    var canSetAside = true
+    /// Runs after each save.
+    var onSave: () -> Void = {}
+    private(set) var saves: [Data] = []
+    let savedPath = "/saved/positions.json"
+    var date = Date(timeIntervalSince1970: 1_800_000_000)
+    var macStart: String? = "start 1"
+    let pid: Int32 = 0
+    /// Replaces the normal start of a process. Nil means that it has ended.
+    var processStarts: [Int32: Int?] = [:]
+    var hidesProcesses = false
+
+    /// How long it slept in all.
+    private(set) var slept = Duration.zero
+    var awake: Duration { now - slept }
+    private(set) var sleeps = 0
+    private(set) var isAsleep = false
+    var isScreenAsleep = false
 
     var now = Duration.zero
     var stopWasRequested = false
@@ -99,6 +128,40 @@ final class FakeParkingMac: ParkingMac {
     func at(_ time: Duration, _ run: @escaping () -> Void) { events.append((time, run)) }
     func after(_ time: Duration, _ run: @escaping () -> Void) { at(now + time, run) }
 
+    enum News { case onTime, late, noWaking }
+
+    /// macOS says that it will sleep. That comes some seconds later.
+    func announceSleep() {
+        sleeps += 1
+        isAsleep = true
+    }
+
+    /// The end of a dark wake.
+    func wake() { (isAsleep, isScreenAsleep) = (false, false) }
+
+    /// Goes to sleep now. `onWaking` runs as soon as the clocks go on.
+    func sleep(for time: Duration, news: News = .onTime, onWaking: () -> Void = {}) {
+        if news != .late, !isAsleep { announceSleep() }
+        now += time
+        slept += time
+        onWaking()
+        switch news {
+        case .onTime: isAsleep = false
+        case .late: after(.milliseconds(300)) { [self] in sleeps += 1 }
+        case .noWaking: break
+        }
+    }
+
+    /// The same Mac after `parktest` was killed at this moment. macOS removes the parking display.
+    func afterCrash() -> FakeParkingMac {
+        let mac = FakeParkingMac(displays: displays.physical)
+        mac.applications = applications
+        mac.windowsByNumber = windowsByNumber.filter { $0.value.pid != pid }
+        mac.order = order
+        mac.saved = saved
+        return mac
+    }
+
     /// Announces the change, as macOS does.
     func change(_ id: UInt32, _ edit: (inout ConnectedDisplay) -> Void) {
         for index in displays.indices where displays[index].id == id { edit(&displays[index]) }
@@ -132,16 +195,49 @@ final class FakeParkingMac: ParkingMac {
     // MARK: ParkingMac
 
     func lock() -> LockResult { lockResult }
+
+    func save(_ data: Data) -> Bool {
+        guard savesLeft > 0 else { return false }
+        savesLeft -= 1
+        saved = data
+        saves.append(data)
+        onSave()
+        return true
+    }
+
+    func readSaved() throws(Unreadable) -> Data? {
+        if cannotRead { throw Unreadable() }
+        return saved
+    }
+
+    func deleteSaved() -> Bool {
+        if canDelete { saved = nil }
+        return saved == nil
+    }
+
+    func setSavedAside() -> String? {
+        guard canSetAside else { return nil }
+        (setAside, saved) = (saved, nil)
+        return "/saved/unusable.json"
+    }
+
+    func processStart(of pid: Int32) throws(NoAnswer) -> Int? {
+        if hidesProcesses { throw NoAnswer() }
+        return processStarts[pid] ?? 1000 + Int(pid)
+    }
+
     func say(_ text: String) { messages.append(text) }
 
     func wait(_ duration: Duration) {
-        let end = now + duration
+        // Sleep does not use up the time.
+        let endAwake = awake + duration
+        var end: Duration { endAwake + slept }
         while let next = events.indices.filter({ events[$0].time <= end }).min(by: { events[$0].time < events[$1].time }) {
             let event = events.remove(at: next)
             now = max(now, event.time)
             event.run()
         }
-        now = end
+        now = max(now, end)
     }
 
     func readings() -> [DisplayReading] {
@@ -171,7 +267,7 @@ final class FakeParkingMac: ParkingMac {
 
     func removeParkingDisplay() {
         actions.append(.remove)
-        if removes { displays.removeAll { $0.id == Self.parkingID } }
+        if removes { displays.removeAll { $0.id == Self.parkingID || $0.hasParkingNumbers } }
         onRemove()
     }
 
@@ -186,7 +282,7 @@ final class FakeParkingMac: ParkingMac {
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         try checkAnswer(application.pid)
         return order.compactMap { number in
-            guard let window = windowsByNumber[number], window.pid == application.pid else { return nil }
+            guard let window = windowsByNumber[number], window.pid == application.pid, window.isReported else { return nil }
             return AppWindow(id: number, kind: window.kind, frame: window.frame)
         }
     }
@@ -199,7 +295,10 @@ final class FakeParkingMac: ParkingMac {
         }
     }
 
-    func frame(of window: Int) -> CGRect? { windowsByNumber[window]?.frame }
+    /// None for a minimized window, as seen on macOS 27.
+    func frame(of window: Int) -> CGRect? {
+        windowsByNumber[window].flatMap { $0.kind == .minimized ? nil : $0.frame }
+    }
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         actions.append(.position(window, position))
