@@ -5,7 +5,7 @@ See `DESIGN.md` for how it works.
 
 ## Requirements
 
-- macOS 26 or later, and stock Xcode Swift 6.2 or later to build.
+- macOS 27 or later, and stock Xcode Swift 6.2 or later to build.
 - OmniWM 0.9.6 or OmniWM Dev, with IPC on. It is off by default: set `ipcEnabled = true` under `general` in OmniWM's settings.
 - No macOS privacy permission. If macOS ever asks for one, decline it and report it.
 

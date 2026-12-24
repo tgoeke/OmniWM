@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "omnirec",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS("27.0")],
     products: [.executable(name: "omnirec", targets: ["omnirec"])],
     targets: [
         .target(name: "OmnirecCore"),
