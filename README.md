@@ -14,10 +14,10 @@ there if a chord does nothing. The group is also in the command palette as **Ope
 
 ## Deploy
 
-Use `omniwm` for the release and `omniwm-dev` for Dev. Launch the app once first, so that the folder exists.
+OmniWM Dev uses `~/.config/omniwm-dev`. Launch the app once first, so that the folder exists.
 
 ```sh
-target=~/.config/omniwm            # or ~/.config/omniwm-dev
+target=~/.config/omniwm-dev
 backup="$target.backup-$(date +%Y%m%d-%H%M%S)"
 cp -Rp "$target" "$backup"
 ls "$target/init.luau"             # if this exists and is not ours, merge by hand instead of copying
@@ -65,7 +65,10 @@ recently closed windows takes precedence over a rule.
   apart from an app taking focus, so the final switch still happens. The same is true of the workspace you started from.
 - If OmniWM's window list is incomplete (more than 256 windows, or 128 KiB), nothing opens.
 
-## Settings for release 0.9.6
+## Settings for OmniWM Dev
+
+**These need the WP6 build.** Release 0.9.6, and the fork before WP6, reject the whole file if it contains
+`type = "rank"`. Never copy these settings to a release install.
 
 Edit the `settings.luau` that OmniWM generated. Do not replace the file with these fragments: a list you supply replaces
 the whole default list, and one unknown key or bad value rejects the whole file. Keep all nine workspace rows, their `id`
@@ -74,7 +77,7 @@ values and the default `appRules`. Dismiss the Monitor Setup assistant, then con
 Values marked `DISCOVER` come from the host, with IPC enabled and the displays connected:
 
 ```sh
-/Applications/OmniWM.app/Contents/MacOS/omniwmctl query displays    # name and uuid of each display
+"$HOME/Applications/OmniWM Dev.app/Contents/MacOS/omniwmctl" query displays    # name and uuid of each display
 ```
 
 The display names below are from the owner's notes. Use the names OmniWM reports.
@@ -90,43 +93,7 @@ The display names below are from the owner's notes. Use the names OmniWM reports
    | `focus.crossesMonitorAtEdge`, `focus.moveCrossesMonitorAtEdge` | `true` |
    | `clipboard.historyEnabled` | `false` |
 
-2. Add the ranking. Name-only rows survive a port change; give a row a `displayUUID` only if two displays share a name.
-
-   ```lua
-   monitors = {
-       ranking = {
-           { name = "PA32QCV" },
-           { name = "TYPE-C" },
-           { name = "U32J59x" },
-       },
-   },
-   ```
-
-3. In `workspaces`, change only `monitorAssignment` in rows 8 and 9. The generated file has both on `main`.
-
-   ```lua
-   -- the row with name = "8"
-   monitorAssignment = { type = "tertiary" },
-
-   -- the row with name = "9"; a name alone does not match, so the UUID is required
-   monitorAssignment = {
-       type = "specificDisplay",
-       output = { name = "LG Ultra HD", displayUUID = "DISCOVER-LG-UUID" },
-   },
-   ```
-
-   If workspace 9 shows **(Disconnected)** after a cable or port change, the LG has a new UUID. Assign it again.
-
-The release leaves the built-in display without a workspace when the lid is open at the desk. Keep the lid closed there,
-or add the workspace 10 row below with a `specificDisplay` home and the built-in display's UUID.
-
-## Settings for Dev, after WP6
-
-**Only in `~/.config/omniwm-dev/settings.luau`.** Release 0.9.6, and the fork before WP6, reject the whole file if it
-contains `type = "rank"`. Never copy Dev settings back to the release. Dev copies `settings.luau` from the release once;
-`init.luau` must be copied by hand.
-
-1. Replace the ranking with all eight displays. Disconnected rows are skipped, so one list serves desk and travel.
+2. Add the ranking, with all eight displays. Disconnected rows are skipped, so one list serves desk and travel.
 
    ```lua
    monitors = {
@@ -145,9 +112,12 @@ contains `type = "rank"`. Never copy Dev settings back to the release. Dev copie
 
    Leave out rows you have not discovered yet. If the two portables report the same name, both need a `displayUUID`.
 
-2. Change row 9, and add row 10 after it. The new `id` must stay the same from then on.
+3. In `workspaces`, change `monitorAssignment` in rows 8 and 9, and add row 10 after them. The new `id` must stay the same from then on.
 
    ```lua
+   -- the row with name = "8"
+   monitorAssignment = { type = "tertiary" },
+
    -- the row with name = "9"
    monitorAssignment = { type = "rank", rank = 4 },
 
@@ -164,7 +134,7 @@ contains `type = "rank"`. Never copy Dev settings back to the release. Dev copie
    than five displays, workspace 10 falls back to a connected display and stays reachable. If a desk display is missing
    while the lid is open, the built-in display moves up to rank 4 and takes workspace 9.
 
-3. Give workspace 10 shortcuts. The defaults cover only 1 to 9, and higher workspaces start unassigned. `Option + 0` and
+4. Give workspace 10 shortcuts. The defaults cover only 1 to 9, and higher workspaces start unassigned. `Option + 0` and
    `Option + Shift + 0` are free by default. Action IDs count from zero, so workspace 10 is `.9`. Add these rows to the
    existing `hotkeys` list, or set them in **Settings > Keyboard Shortcuts**, where the rows appear once workspace 10
    exists. If the list already has these IDs, edit those rows, because a duplicate ID rejects the file.
