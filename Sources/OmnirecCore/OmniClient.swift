@@ -1,0 +1,112 @@
+import AppKit
+import Foundation
+
+public struct OmniLocation: Equatable, Sendable {
+    public var cliPath: String
+    public var bundleId: String?
+    public var pid: Int32?
+    public init(cliPath: String, bundleId: String? = nil, pid: Int32? = nil) {
+        (self.cliPath, self.bundleId, self.pid) = (cliPath, bundleId, pid)
+    }
+}
+
+public protocol OmniLocating: Sendable {
+    /// Called before every use, because the app can be replaced or restarted at any time.
+    func locate() -> OmniLocation?
+}
+
+/// Uses the `omniwmctl` inside the running app, whose protocol version matches that app.
+public struct RunningAppLocator: OmniLocating {
+    public static let bundleIds = ["com.barut.OmniWM", "com.barut.OmniWM.dev"]
+    private let override: String?
+
+    public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        override = environment["OMNIREC_OMNIWMCTL"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    public func locate() -> OmniLocation? {
+        for id in Self.bundleIds {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where !app.isTerminated {
+                guard let path = override ?? app.bundleURL?.appendingPathComponent("Contents/MacOS/omniwmctl").path else { continue }
+                return OmniLocation(cliPath: path, bundleId: id, pid: app.processIdentifier)
+            }
+        }
+        return override.map { OmniLocation(cliPath: $0) }
+    }
+}
+
+/// Fixed reason codes. These are what the journal and the terminal show, never text from OmniWM.
+public enum OmniFailure: String, Error, Sendable {
+    case notRunning = "omniwm_not_running"
+    case rejected
+    case unauthorized
+    case protocolMismatch = "protocol_mismatch"
+    case transport = "transport_failure"
+    case invalidArguments = "invalid_arguments"
+    case internalError = "internal_error"
+    case timedOut = "timed_out"
+    case cancelled
+    case unreadableOutput = "unreadable_output"
+    case outputTooLarge = "output_too_large"
+    case cannotStart = "cli_cannot_start"
+    case crashed = "cli_crashed"
+    case streamEnded = "stream_ended"
+
+    /// The failure a finished child stands for, or nil if it exited with 0.
+    static func from(_ end: ProcessEnd, code: String?) -> OmniFailure? {
+        switch end {
+        case .exited(0): nil
+        case .exited(1):
+            switch code {
+            case "protocol_mismatch": .protocolMismatch
+            case "unauthorized": .unauthorized
+            default: .rejected
+            }
+        case .exited(2): .transport
+        case .exited(3): .invalidArguments
+        case .exited: .internalError
+        case .signaled: .crashed
+        case .timedOut: .timedOut
+        case .cancelled: .cancelled
+        case .outputTooLarge: .outputTooLarge
+        case .failedToStart: .cannotStart
+        }
+    }
+}
+
+public struct OmniVersion: Equatable, Sendable {
+    /// App version, plus "+commit" when OmniWM reports one.
+    public var version: String?
+    public var protocolVersion: Int?
+    public init(version: String? = nil, protocolVersion: Int? = nil) { (self.version, self.protocolVersion) = (version, protocolVersion) }
+}
+
+public struct OmniClient: Sendable {
+    static let windowsQuery = ["query", "windows", "--fields",
+        "id,pid,window-id,workspace,display,app,frame,mode,layout-reason,is-visible,is-app-hidden,hidden-reason,column-index", "--format", "json"]
+    static let displaysQuery = ["query", "displays", "--fields", "id,name,uuid,is-main,frame,visible-frame,orientation,active-workspace", "--format", "json"]
+    static let workspacesQuery = ["query", "workspaces", "--fields", "id,raw-name,layout,display,is-visible", "--format", "json"]
+    static let versionQuery = ["version", "--format", "json"]
+    static let subscription = ["subscribe", "windows-changed,layout-changed,active-workspace,display-changed", "--format", "ndjson"]
+
+    let runner: any ProcessRunning
+    let timeoutMs: Int
+    let cancel: Cancellation?
+
+    public init(runner: any ProcessRunning = ChildProcessRunner(), timeoutMs: Int, cancel: Cancellation? = nil) {
+        (self.runner, self.timeoutMs, self.cancel) = (runner, timeoutMs, cancel)
+    }
+
+    func windows(_ at: OmniLocation) -> Result<[WindowState], OmniFailure> {
+        ask(at, Self.windowsQuery) { Decoding.windows($0, omniwmPid: at.pid) }
+    }
+    func displays(_ at: OmniLocation) -> Result<[DisplayState], OmniFailure> { ask(at, Self.displaysQuery, Decoding.displays) }
+    func workspaces(_ at: OmniLocation) -> Result<[WorkspaceState], OmniFailure> { ask(at, Self.workspacesQuery, Decoding.workspaces) }
+    public func version(_ at: OmniLocation) -> Result<OmniVersion, OmniFailure> { ask(at, Self.versionQuery, Decoding.version) }
+
+    private func ask<T>(_ at: OmniLocation, _ arguments: [String], _ decode: (Data) -> T?) -> Result<T, OmniFailure> {
+        let outcome = runner.run(at.cliPath, arguments, timeoutMs: timeoutMs, cancel: cancel)
+        if let failure = OmniFailure.from(outcome.end, code: Decoding.header(outcome.output)?.code) { return .failure(failure) }
+        return decode(outcome.output).map(Result.success) ?? .failure(.unreadableOutput)
+    }
+}

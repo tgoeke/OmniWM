@@ -1,0 +1,420 @@
+{
+ "startedAt": 1800000000000,
+ "finishedAt": 1800000000040,
+ "windows": [
+  {
+   "windowId": 101,
+   "pid": 1101,
+   "bundleId": "example.synthetic.app101",
+   "isHosted": false,
+   "workspace": "1",
+   "display": "1",
+   "frame": {
+    "x": 10.5,
+    "y": 10,
+    "width": 1669.5,
+    "height": 1840
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": true,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 10.5,
+     "y": 10,
+     "width": 1669.5,
+     "height": 1840
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   }
+  },
+  {
+   "windowId": 102,
+   "pid": 1102,
+   "bundleId": "example.synthetic.app102",
+   "isHosted": false,
+   "workspace": "1",
+   "display": "1",
+   "frame": {
+    "x": 1690,
+    "y": 10,
+    "width": 1660,
+    "height": 1840
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": true,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 1690,
+     "y": 10,
+     "width": 1660,
+     "height": 1840
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   }
+  },
+  {
+   "windowId": 103,
+   "pid": 1103,
+   "bundleId": "example.synthetic.app103",
+   "isHosted": false,
+   "workspace": "2",
+   "display": "1",
+   "frame": {
+    "x": 5051,
+    "y": 900,
+    "width": 1660,
+    "height": 1840
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": false,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 5051,
+     "y": 900,
+     "width": 1660,
+     "height": 1840
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   },
+   "hiddenReason": "workspace-inactive"
+  },
+  {
+   "windowId": 104,
+   "pid": 1104,
+   "bundleId": "example.synthetic.app104",
+   "isHosted": false,
+   "workspace": "6",
+   "display": "2",
+   "frame": {
+    "x": 10,
+    "y": 1900.5,
+    "width": 3340,
+    "height": 1839.5
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": true,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 10,
+     "y": 1900.5,
+     "width": 3340,
+     "height": 1839.5
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   }
+  },
+  {
+   "windowId": 105,
+   "pid": 1105,
+   "bundleId": "example.synthetic.app105",
+   "isHosted": false,
+   "workspace": "7",
+   "display": "2",
+   "frame": {
+    "x": 5051,
+    "y": 1500,
+    "width": 1660,
+    "height": 1840
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": false,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 5051,
+     "y": 1500,
+     "width": 1660,
+     "height": 1840
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   },
+   "hiddenReason": "workspace-inactive"
+  },
+  {
+   "windowId": 106,
+   "pid": 1106,
+   "bundleId": "example.synthetic.app106",
+   "isHosted": false,
+   "workspace": "8",
+   "display": "3",
+   "frame": {
+    "x": -2150,
+    "y": -50,
+    "width": 2140,
+    "height": 1890
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": true,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": -2150,
+     "y": -50,
+     "width": 2140,
+     "height": 1890
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   }
+  },
+  {
+   "windowId": 107,
+   "pid": 1107,
+   "bundleId": "example.synthetic.app107",
+   "isHosted": false,
+   "workspace": "8",
+   "display": "3",
+   "frame": {
+    "x": -4299,
+    "y": 1860,
+    "width": 2140,
+    "height": 1890
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": false,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": -4299,
+     "y": 1860,
+     "width": 2140,
+     "height": 1890
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   },
+   "hiddenReason": "layout-transient"
+  },
+  {
+   "windowId": 108,
+   "pid": 1108,
+   "bundleId": "example.synthetic.app108",
+   "isHosted": false,
+   "workspace": "9",
+   "display": "4",
+   "frame": {
+    "x": 3370,
+    "y": 410,
+    "width": 1672,
+    "height": 1470
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": true,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 3370,
+     "y": 410,
+     "width": 1672,
+     "height": 1470
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   }
+  },
+  {
+   "windowId": 109,
+   "pid": 1109,
+   "bundleId": "example.synthetic.app109",
+   "isHosted": false,
+   "workspace": "1",
+   "display": "1",
+   "frame": {
+    "x": 3359,
+    "y": 10,
+    "width": 1660,
+    "height": 1840
+   },
+   "mode": "tiling",
+   "layoutReason": "standard",
+   "isVisible": false,
+   "isAppHidden": false,
+   "cg": {
+    "frame": {
+     "x": 3359,
+     "y": 10,
+     "width": 1660,
+     "height": 1840
+    },
+    "layer": 0,
+    "isOnscreen": true,
+    "alpha": 1
+   },
+   "hiddenReason": "layout-transient"
+  }
+ ],
+ "displays": [
+  {
+   "id": "1",
+   "uuid": "SYNTHETIC-1",
+   "name": "PA32QCV",
+   "isMain": true,
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "width": 3360,
+    "height": 1890
+   },
+   "visibleFrame": {
+    "x": 0,
+    "y": 0,
+    "width": 3360,
+    "height": 1860
+   },
+   "activeWorkspace": "1"
+  },
+  {
+   "id": "2",
+   "uuid": "SYNTHETIC-2",
+   "name": "TYPE-C",
+   "isMain": false,
+   "frame": {
+    "x": 0,
+    "y": 1890,
+    "width": 3360,
+    "height": 1890
+   },
+   "visibleFrame": {
+    "x": 0,
+    "y": 1890,
+    "width": 3360,
+    "height": 1860
+   },
+   "activeWorkspace": "6"
+  },
+  {
+   "id": "3",
+   "uuid": "SYNTHETIC-3",
+   "name": "U32J59x",
+   "isMain": false,
+   "frame": {
+    "x": -2160,
+    "y": -60,
+    "width": 2160,
+    "height": 3840
+   },
+   "visibleFrame": {
+    "x": -2160,
+    "y": -60,
+    "width": 2160,
+    "height": 3816
+   },
+   "activeWorkspace": "8"
+  },
+  {
+   "id": "4",
+   "uuid": "SYNTHETIC-4",
+   "name": "LG Ultra HD",
+   "isMain": false,
+   "frame": {
+    "x": 3360,
+    "y": 400,
+    "width": 1692,
+    "height": 3008
+   },
+   "visibleFrame": {
+    "x": 3360,
+    "y": 400,
+    "width": 1692,
+    "height": 2978
+   },
+   "activeWorkspace": "9"
+  }
+ ],
+ "workspaces": [
+  {
+   "id": "ws-1",
+   "rawName": "1",
+   "layout": "niri",
+   "display": "1",
+   "isVisible": true
+  },
+  {
+   "id": "ws-2",
+   "rawName": "2",
+   "layout": "niri",
+   "display": "1",
+   "isVisible": false
+  },
+  {
+   "id": "ws-3",
+   "rawName": "3",
+   "layout": "niri",
+   "display": "1",
+   "isVisible": false
+  },
+  {
+   "id": "ws-4",
+   "rawName": "4",
+   "layout": "niri",
+   "display": "1",
+   "isVisible": false
+  },
+  {
+   "id": "ws-5",
+   "rawName": "5",
+   "layout": "niri",
+   "display": "1",
+   "isVisible": false
+  },
+  {
+   "id": "ws-6",
+   "rawName": "6",
+   "layout": "niri",
+   "display": "2",
+   "isVisible": true
+  },
+  {
+   "id": "ws-7",
+   "rawName": "7",
+   "layout": "niri",
+   "display": "2",
+   "isVisible": false
+  },
+  {
+   "id": "ws-8",
+   "rawName": "8",
+   "layout": "niri",
+   "display": "3",
+   "isVisible": true
+  },
+  {
+   "id": "ws-9",
+   "rawName": "9",
+   "layout": "niri",
+   "display": "4",
+   "isVisible": true
+  }
+ ],
+ "conditions": {
+  "screenLocked": false,
+  "displaysAsleep": false,
+  "missionControl": false
+ },
+ "unavailable": []
+}

@@ -1,0 +1,153 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import OmnirecCore
+
+/// All inputs are synthetic.
+@Suite struct OmniClientTests {
+    let location: OmniLocation
+    let fake: FakeCLI
+    init() throws {
+        fake = try FakeCLI()
+        location = fake.locate()!
+    }
+
+    @Test func readsAllThreeQueriesAndVersion() throws {
+        let client = OmniClient(timeoutMs: 10_000)
+        let windows = try client.windows(location).get()
+        #expect(windows.map(\.windowId) == [11, 12, 13])
+        #expect(windows[0].bundleId == "com.example.editor" && !windows[0].isHosted && windows[0].display == "display:1" && windows[0].workspace == "1")
+        #expect(windows[1].isHosted && windows[1].bundleId == nil)
+        #expect(windows[2].bundleId == nil && windows[2].hiddenReason == "unknown" && windows[2].frame == nil)
+        #expect(try client.displays(location).get().first?.activeWorkspace == "1")
+        #expect(try client.workspaces(location).get().first?.layout == "niri")
+        #expect(try client.version(location).get() == OmniVersion(version: "0.9.6+abc1234", protocolVersion: 25))
+        #expect(!fake.calls.joined().contains("title") && !fake.calls.joined().contains("externally-claimed"))
+    }
+
+    @Test(arguments: [("rejected", OmniFailure.rejected), ("mismatch", .protocolMismatch), ("unauthorized", .unauthorized), ("down", .transport),
+                      ("invalid", .invalidArguments), ("internal", .internalError), ("crash", .crashed), ("truncated", .unreadableOutput)])
+    func reportsFailuresAsFixedCodes(mode: String, expected: OmniFailure) throws {
+        try fake.set(mode: mode)
+        #expect(OmniClient(timeoutMs: 10_000).windows(location) == .failure(expected))
+    }
+
+    @Test func missingExecutable() {
+        #expect(OmniClient(timeoutMs: 1000).windows(OmniLocation(cliPath: "/nonexistent/omniwmctl")) == .failure(.cannotStart))
+    }
+
+    @Test func hugeOutputDoesNotDeadlock() throws {
+        try fake.set(mode: "huge")
+        #expect(try OmniClient(timeoutMs: 30_000).windows(location).get().count == 5000)
+    }
+
+    @Test func endlessOutputIsCutOff() {
+        #expect(ChildProcessRunner().run("/usr/bin/yes", [], timeoutMs: 30_000, cancel: nil).end == .outputTooLarge)
+    }
+
+    @Test func hungCLIIsKilledAtTheTimeout() throws {
+        try fake.set(mode: "hung")
+        let start = SystemClock.uptimeMs()
+        #expect(OmniClient(timeoutMs: 200).windows(location) == .failure(.timedOut))
+        #expect(SystemClock.uptimeMs() - start < 5000)
+    }
+
+    @Test func cancellationEndsAHungCLI() throws {
+        try fake.set(mode: "hung")
+        let cancel = Cancellation()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { cancel.cancel() }
+        #expect(OmniClient(timeoutMs: 60_000, cancel: cancel).windows(location) == .failure(.cancelled))
+    }
+
+    @Test func toleratesMissingFieldsAndUnknownValues() {
+        func decode(_ windows: String) -> [WindowState]? {
+            Decoding.windows(Data(#"{"ok":true,"kind":"query","new":1,"result":{"kind":"windows","payload":{"windows":\#(windows)}}}"#.utf8), omniwmPid: nil)
+        }
+        let result = decode(#"[{"windowId":1,"pid":2,"hiddenReason":"brand-new","mode":7,"frame":{"x":1},"isVisible":null}, 5, {"windowId":1,"pid":3}]"#)
+        #expect(result == [WindowState(windowId: 1, pid: 2, isVisible: false, hiddenReason: "brand-new")])
+        #expect(decode("[]") == [])
+        #expect(decode(#"[{"pid":1}]"#) == nil, "all windows unreadable is a failure, not an empty desktop")
+        #expect(Decoding.windows(Data(#"{"ok":false,"result":{"payload":{"windows":[]}}}"#.utf8), omniwmPid: nil) == nil)
+        #expect(Decoding.displays(Data(#"{"ok":true,"result":{"payload":{"displays":[{"id":"1"}]}}}"#.utf8)) == nil)
+    }
+
+    @Test func splitsLinesAcrossChunksAndDropsOversizedOnes() {
+        var splitter = LineSplitter(limit: 5)
+        var lines: [String?] = []
+        for chunk in ["ab", "c\nd", "\n123456", "789\nok\npartial"] {
+            splitter.add(Data(chunk.utf8)) { lines.append($0.map { String(decoding: $0, as: UTF8.self) }) }
+        }
+        #expect(lines == ["abc", "d", nil, "ok"])
+    }
+}
+
+@Suite struct SessionSourceTests {
+    static let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+
+    func entry(_ id: Int, pid: Int32 = 5, layer: Int = 0, bounds: CGRect = screen, onscreen: Bool = true, owner: String = "Synthetic") -> [CFString: Any] {
+        [kCGWindowNumber: id, kCGWindowOwnerPID: pid, kCGWindowLayer: layer, kCGWindowBounds: bounds.dictionaryRepresentation,
+         kCGWindowIsOnscreen: onscreen, kCGWindowAlpha: 1.0, kCGWindowOwnerName: owner, kCGWindowName: "MARKER-TITLE"]
+    }
+
+    @Test func convertsFramesAndSkipsBrokenEntries() {
+        let window = CGRect(x: 10, y: 20, width: 100, height: 50)
+        let capture = CoreGraphicsSource.parse([entry(1, bounds: window), [kCGWindowNumber: 2]], displays: [Self.screen], mainDisplayHeight: 800) { _ in nil }
+        #expect(capture.windows.keys.sorted() == [1])
+        #expect(capture.windows[1]?.state.frame == Rect(x: 10, y: 730, width: 100, height: 50))
+        #expect(!String(describing: capture).contains("MARKER"))
+    }
+
+    @Test(arguments: [
+        (19, "com.apple.WindowManager", "", true), (18, "com.apple.WindowManager", "", true), (18, "com.apple.dock", "", true),
+        (19, "com.apple.dock", "", false), (0, "com.apple.WindowManager", "", false), (18, "com.example.app", "Dock", false),
+        (19, nil, "WindowManager", true), (18, nil, "Dock", true), (18, nil, "Other", false),
+    ] as [(Int, String?, String, Bool)])
+    func detectsMissionControl(layer: Int, bundleId: String?, owner: String, expected: Bool) {
+        func shown(_ bounds: CGRect, onscreen: Bool = true) -> Bool {
+            CoreGraphicsSource.parse([entry(1, layer: layer, bounds: bounds, onscreen: onscreen, owner: owner)], displays: [Self.screen],
+                                     mainDisplayHeight: 800) { _ in bundleId }.missionControl
+        }
+        #expect(shown(Self.screen) == expected)
+        #expect(!shown(CGRect(x: 0, y: 0, width: 90, height: 90)), "Stage Manager draws small surfaces at these layers")
+        #expect(!shown(Self.screen, onscreen: false))
+    }
+
+    @Test func reportsTimeSinceChanges() {
+        let clock = FakeClock()
+        let probes = SessionConditions.Probes(locked: { true }, asleep: { nil }, arrangement: { [CGRect(x: 0, y: 0, width: clock.ms < 9000 ? 10 : 20, height: 10)] })
+        let session = SessionConditions(tracksChanges: true, probes: probes, uptime: { clock.ms })
+        clock.advance(6000)
+        #expect(session.read(missionControl: false)
+            == Conditions(screenLocked: true, displaysAsleep: nil, missionControl: false, msSinceDisplayChange: 6000, msSinceSpaceChange: 6000))
+        session.noteSpaceChange()
+        clock.advance(500)
+        #expect(session.read(missionControl: nil).msSinceSpaceChange == 500)
+        clock.advance(5000)
+        #expect(session.read(missionControl: nil).msSinceDisplayChange == 0, "a changed arrangement counts even without a callback")
+        #expect(SessionConditions(tracksChanges: false, probes: probes, uptime: { clock.ms }).read(missionControl: nil).msSinceDisplayChange == nil)
+    }
+
+    @Test func announcesDisplayAndSpaceChanges() {
+        let inbox = RecorderInbox()
+        let session = SessionConditions(tracksChanges: true, onChange: { inbox.post(.event) })
+        #expect(inbox.take(waitingMs: 0) == [])
+        session.noteDisplayChange()
+        #expect(inbox.take(waitingMs: 0) == [.event])
+        session.noteSpaceChange()
+        #expect(inbox.take(waitingMs: 0) == [.event])
+    }
+
+    @Test func joinsSourcesByWindowNumber() throws {
+        let snapshot = Snapshotter(locator: try FakeCLI(), client: OmniClient(timeoutMs: 10_000), windowServer: FixedWindowServer.synthetic, conditions: FixedConditions()).take()
+        #expect(snapshot.unavailable == [])
+        #expect(snapshot.windows.map { $0.cg != nil } == [true, false, false])
+        let stopped = Snapshotter(locator: NothingRunning(), client: OmniClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions()).take()
+        #expect(stopped.unavailable == ["windows", "displays", "workspaces", "coreGraphics"])
+    }
+
+    /// Reads the real window server but checks nothing about its content.
+    @Test func liveSourcesDoNotCrash() {
+        _ = CoreGraphicsSource().capture()
+        _ = SessionConditions(tracksChanges: true).read(missionControl: nil)
+    }
+}

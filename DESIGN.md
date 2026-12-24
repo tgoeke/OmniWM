@@ -1,0 +1,75 @@
+# omnirec design
+
+Records OmniWM window layout so that layout problems can be diagnosed later. Implements WP1 and WP2 of
+`../omniwm-enhancements-spec.md`, as amended by "Corrections to the spec" in `../CLAUDE.md`.
+Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must not depend on, or copy from, OmniWM (GPL).
+
+`Sources/OmnirecCore/Models.swift` is the shared contract.
+
+## Ownership
+
+| Area | Files in `Sources/OmnirecCore` |
+| --- | --- |
+| Recorder | `Decoding*`, `OmniClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/omnirec/*` |
+| Doctor | `Geometry*`, `AnomalyEvaluator*`, `Journal*`, `DiffCodec*`, `Doctor*` |
+
+## Privacy
+
+Never store or print window titles, document paths, `app.name`, workspace `displayName`, raw `omniwmctl` output or its
+stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit codes. The event reader decodes only
+`kind`, `channel`, `ok` and `code`, then drops the line.
+
+## Recording
+
+- Run `omniwmctl subscribe windows-changed,layout-changed,active-workspace,display-changed --format ndjson` WITHOUT
+  `--reconnect`. Supervise it: on any exit write a `gap`, resolve the CLI again from the running app, and retry with a
+  1 to 30 second backoff. Exit 1 (including unauthorized and protocol mismatch) and 2 are retryable. Exit 3 is a bug in
+  omnirec: log it and use the maximum backoff.
+- Find the CLI from the running app: bundle ID `com.barut.OmniWM` or `com.barut.OmniWM.dev`, then
+  `Contents/MacOS/omniwmctl`. `OMNIREC_OMNIWMCTL` overrides the path (used by tests).
+- Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
+- While the evaluator reports `pending`, take a follow-up about every second until it is empty.
+- After a suppressed snapshot, look again without waiting for an event, because OmniWM may send none: when the settle time
+  ends after a display or Space change, every 2 seconds during Mission Control, and every 15 seconds while locked or asleep.
+- A display change, Space change, display wake, unlock or return to this login session is also a hint, like an OmniWM event.
+- Use release 0.9.6 field names only. Do not request `externally-claimed` or `--managed`.
+- Every child process has a timeout. A hung CLI must never block `mark` or shutdown.
+
+## Journal
+
+`~/Library/Logs/omnirec/journal.jsonl` (`OMNIREC_LOG_DIR` overrides the folder), folder 0700, file 0600, rotated at 4 MiB
+to `journal.1.jsonl`. Writers take an advisory lock on a separate lock file, so rotation is safe with several writers.
+A record is one complete line. Readers skip a truncated or unknown line and count it.
+
+Full snapshots are written at start, after a gap, at a mark, every 30 minutes, and first in a rotated file. Everything
+else is a `diff` against the previous state, and an unchanged observation is an empty diff. A marker from another
+process must not corrupt the recorder's diff chain: replay treats a full snapshot as a new base, so the recorder must
+write a full snapshot next whenever the file grew by someone else's write.
+
+## Evaluation
+
+One pure, deterministic `AnomalyEvaluator` is used live by `run` and offline by `doctor`:
+
+    public struct AnomalyEvaluator { public init(); public mutating func evaluate(_ snapshot: Snapshot) -> Evaluation; public mutating func reset() }
+
+- Time comes only from the snapshots. An anomaly is confirmed after at least 3 seconds of continuous observation. If two
+  snapshots are more than 3.5 seconds apart, pending state is cleared, because the time between them was not observed.
+- Suppress and clear pending when: locked, displays asleep, Mission Control showing, under 5 seconds since a display
+  change, or under 2 seconds since a Space change.
+- Skip hosted windows, native fullscreen, hidden apps, and unknown `hiddenReason` values.
+- `leaked`: hiddenReason `workspace-inactive` or `scratchpad`, Core Graphics says on screen, and the window overlaps some
+  display's VISIBLE frame by more than 2 points in both dimensions. (Parking is relative to the visible frame.)
+  This also covers a window with no hiddenReason that is not visible and whose workspace is not visible, which extends the
+  spec's definition: OmniWM sets the reason only when it hides a window, so one that it failed to hide has none. Such a
+  window is inconclusive if it is absent from the Core Graphics list.
+- `stranded`: `isVisible`, yet no display's full frame is overlapped by more than 2 points in both dimensions.
+- `wrong_display`: `isVisible`, tiled, and another display holds more than half of its area. A window mostly on no
+  display is not `wrong_display`.
+- `missing`: absent from the FULL Core Graphics list while OmniWM says `isVisible`.
+- `uncovered_display`: a display with no active workspace.
+- `misplaced` is not implemented: OmniWM's CLI frame is the live window-server frame, not its intended one. The report says so.
+- `tab-inactive` and `layout-transient` are normal. Not visible with no hiddenReason on a visible workspace is inconclusive.
+
+## Exit status of `doctor`
+
+0 no anomalies, 1 anomalies, 2 insufficient data (nothing could be evaluated), 3 usage or internal error.
