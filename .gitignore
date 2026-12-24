@@ -1,3 +1,16 @@
+# Build output
 .build/
 .build-*/
+.swiftpm/
+DerivedData/
+
+# Xcode and editors
+xcuserdata/
+*.xcodeproj/
+.vscode/
+.idea/
+
+# Local files
+.claude/
 .DS_Store
+*.log
