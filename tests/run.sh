@@ -1,5 +1,5 @@
 #!/bin/bash
-# Type-checks init.luau against both definitions files, then runs the behavior tests.
+# Type-checks init.luau against the definitions of the installed build, then runs the behavior tests.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -8,14 +8,13 @@ fork="$root/OmniWM"
 luau="$fork/Sources/OmniWMLuau"
 check="$fork/.cache/flake-tools/bin/luau-check"
 definitions="Sources/OmniWM/Resources/omniwm-config.d.luau"
+branch="${OMNIWM_BRANCH:-wp6-display-ranks}"
 build="${TMPDIR:-/tmp}/omniwm-config-tests"
 mkdir -p "$build/obj"
 
-git -C "$root/upstream/OmniWM" show "v0.9.6:$definitions" > "$build/release.d.luau"
-echo "type check: release 0.9.6"
-"$check" "$build/release.d.luau" "$here/../init.luau"
-echo "type check: fork"
-"$check" "$fork/$definitions" "$here/../init.luau"
+echo "type check: $branch"
+git -C "$fork" show "$branch:$definitions" > "$build/omniwm-config.d.luau"
+"$check" "$build/omniwm-config.d.luau" "$here/../init.luau"
 
 if [ ! -x "$build/runner" ] || [ "$here/runner.cpp" -nt "$build/runner" ]; then
     echo "building the test runner"

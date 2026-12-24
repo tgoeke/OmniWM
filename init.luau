@@ -1,121 +1,92 @@
 --!strict
--- OmniWM script for the desk workflow. See README.md for deployment and editing.
--- Loads on release 0.9.6 and on the fork. Edit sections 1 to 3; the rest is machinery.
+-- OmniWM script: app groups, native fullscreen return and the recorder hotkey.
+-- See README.md for deployment and editing. Edit sections 1 and 2; the rest is machinery.
 
 local wm = omniwm
 
-type App = { bundleId: string, workspace: number, span: number? }
-type Group = { name: string, chord: string?, finish: number, apps: { string } }
+type App = { name: string, bundleId: string }
+type Group = { name: string, chord: string?, apps: { App } }
 
 ---------------------------------------------------------------------------------------------------
--- 1. Applications: one row per app, and the only place a bundle ID appears.
---    workspace  where the app's first window opens; later windows open where you are working
---    span       optional starting column width, 0.05 to 1.0, for every new window of the app
----------------------------------------------------------------------------------------------------
-local apps: { [string]: App } = {
-    ["Warp"] = { bundleId = "dev.warp.Warp-Stable", workspace = 1, span = 1 / 3 },
-
-    ["VS Code"] = { bundleId = "com.microsoft.VSCode", workspace = 3 },
-    ["CLion"] = { bundleId = "com.jetbrains.CLion", workspace = 3 },
-    ["DataGrip"] = { bundleId = "com.jetbrains.datagrip", workspace = 3 },
-    ["GoLand"] = { bundleId = "com.jetbrains.goland", workspace = 3 },
-    ["IntelliJ IDEA"] = { bundleId = "com.jetbrains.intellij", workspace = 3 },
-    ["PyCharm"] = { bundleId = "com.jetbrains.pycharm", workspace = 3 },
-    ["Rider"] = { bundleId = "com.jetbrains.rider", workspace = 3 },
-    ["RustRover"] = { bundleId = "com.jetbrains.rustrover", workspace = 3 },
-    ["WebStorm"] = { bundleId = "com.jetbrains.WebStorm", workspace = 3 },
-
-    ["Proton Mail"] = { bundleId = "ch.protonmail.desktop", workspace = 4 },
-    ["Slack"] = { bundleId = "com.tinyspeck.slackmacgap", workspace = 4 },
-    ["Teams"] = { bundleId = "com.microsoft.teams2", workspace = 4 },
-
-    ["Finder"] = { bundleId = "com.apple.finder", workspace = 5 },
-    ["Brave"] = { bundleId = "com.brave.Browser", workspace = 6 },
-    ["Chrome"] = { bundleId = "com.google.Chrome", workspace = 8 },
-}
-
----------------------------------------------------------------------------------------------------
--- 2. Groups: apps are names from section 1, opened in this order. finish is the last workspace.
+-- 1. Groups: apps that open together, on the workspace you are using. Empty until you add one.
+--    name      shown in the command palette as "Open Group: <name>" and in notices
+--    chord     optional shortcut
+--    apps      opened in this order; an app that already has a window is left alone
+--
+--    A group looks like this:
+--        {
+--            name = "Example",
+--            chord = "Control+Option+Shift+E",
+--            apps = {
+--                { name = "TextEdit", bundleId = "com.apple.TextEdit" },
+--                { name = "Calculator", bundleId = "com.apple.calculator" },
+--            },
+--        },
 ---------------------------------------------------------------------------------------------------
 local groups: { Group } = {
-    {
-        name = "Desk",
-        chord = "Control+Option+Shift+D",
-        finish = 1,
-        apps = { "Warp", "VS Code", "Chrome", "Proton Mail" },
-    },
 }
 
 ---------------------------------------------------------------------------------------------------
--- 3. Other settings
+-- 2. Other settings
 ---------------------------------------------------------------------------------------------------
 local RECORDER_CHORD = "Control+Option+Shift+W"
 local RECORDER_COMMAND = 'exec "$HOME/.local/bin/omnirec" mark --source hotkey'
-local DEADLINE_SECONDS = 30 -- stop waiting for windows after this long
+local DEADLINE_SECONDS = 30 -- stop waiting for windows this long after the last launch; at least 30, OmniWM's launch limit
 local LAUNCH_SECONDS = 3 -- open the next app after this long, even if the last launch has not reported back
-local SETTLE_SECONDS = 2 -- quiet time after the last window before the final switch; at least 1
+local SETTLE_SECONDS = 2 -- quiet time after a window opens before it may be moved; at least 1
 
 ---------------------------------------------------------------------------------------------------
--- Window rules
+-- Group opening. Tables keyed by app use the bundle ID.
 ---------------------------------------------------------------------------------------------------
-local ownerOf: { [string]: string } = {}
-for name, app in apps do
-    local other = ownerOf[app.bundleId]
-    if other then
-        error(`"{name}" and "{other}" have the same bundle ID; keep one row`)
-    end
-    ownerOf[app.bundleId] = name
-    wm.rule({
-        bundleId = app.bundleId,
-        assignToWorkspace = tostring(app.workspace),
-        initialContainerPrimarySpan = app.span,
-    })
-end
-
----------------------------------------------------------------------------------------------------
--- Group opening
----------------------------------------------------------------------------------------------------
+type Stray = { id: string, from: string }
 type Run = {
     group: Group,
-    launched: { [string]: boolean }, -- app names this run opens
-    waiting: { [string]: boolean }, -- of those, the ones without a window yet
+    apps: { App }, -- the ones this run opens
+    home: string?, -- the workspace where the group was started
+    watched: { [string]: boolean }, -- apps whose new windows belong to this run
+    waiting: { [string]: boolean }, -- apps without a tiled window yet; a floating one may be a splash screen
+    appeared: { [string]: boolean }, -- apps that have opened any window
     confirmed: { [string]: boolean }, -- launches that macOS reported as done
-    failed: { string },
-    expected: { [string]: boolean }, -- workspaces this run may bring forward by itself
-    visited: { [string]: boolean }, -- workspaces that did come forward
-    started: boolean, -- at least one app launched, failed or opened a window
-    queued: boolean, -- every launch has been requested
+    failed: { string }, -- names of apps that could not open
+    strays: { Stray }, -- windows that opened on another workspace, and where
     expires: number,
     deadline: ConfigTimer?,
     settle: ConfigTimer?,
 }
 local active: Run? = nil
 
-local function openApps(ctx: ConfigLookups): { [string]: boolean }?
-    local windows = ctx.windows
-    if not windows or (ctx.truncated and ctx.truncated.windows) then
+local function completeWindows(ctx: ConfigLookups): { read [number]: ConfigWindowRow }?
+    if ctx.truncated and ctx.truncated.windows then
         return nil
     end
+    return ctx.windows
+end
+
+local function openApps(windows: { read [number]: ConfigWindowRow }, tiledOnly: boolean?): { [string]: boolean }
     local open: { [string]: boolean } = {}
     for _, window in windows do
-        local name = window.bundleId and ownerOf[window.bundleId]
-        if name then
-            open[name] = true
+        if window.bundleId and not (tiledOnly and window.floating) then
+            open[window.bundleId] = true
         end
     end
     return open
 end
 
-local function switchTo(workspace: number, current: string?)
-    if current ~= tostring(workspace) then
-        wm.dispatch(wm.cmd.switchWorkspace(workspace))
+-- OmniWM does not tell the script that it refused a launch, so a silent one may still be under way.
+-- A second press must not repeat it. Apps that show only floating windows do not hold up a press.
+local function stillOpening(run: Run, open: { [string]: boolean }): boolean
+    if os.time() > run.expires then
+        return false
     end
+    for id in run.waiting do
+        if not open[id] then
+            return true
+        end
+    end
+    return #run.strays > 0
 end
 
-local function finish(run: Run, ctx: ConfigContext)
-    if active ~= run then
-        return
-    end
+local function stop(run: Run)
     active = nil
     if run.deadline then
         run.deadline.cancel()
@@ -123,12 +94,52 @@ local function finish(run: Run, ctx: ConfigContext)
     if run.settle then
         run.settle.cancel()
     end
+end
 
-    local open = openApps(ctx) or {}
+-- Moves strays to the workspace where the group was started, and returns whether any were left to
+-- move. Focus stays where the owner is. A window that is gone, in native fullscreen, or no longer
+-- where it opened is left alone. A refused move stops the ones queued after it, so each attempt
+-- starts with a different window.
+local function sendHome(run: Run, ctx: ConfigLookups): boolean
+    local home = run.home
+    if not home then
+        return false
+    end
+    local rows: { [string]: ConfigWindowRow } = {}
+    for _, window in ctx.windows or {} do
+        rows[window.id] = window
+    end
+    local remaining: { Stray } = {}
+    for _, stray in run.strays do
+        local row = rows[stray.id]
+        if row and row.workspace == stray.from and row.fullscreen ~= "native" then
+            table.insert(remaining, stray)
+        end
+    end
+    for _, stray in remaining do
+        wm.dispatch("window", "move-to-workspace", stray.id, home)
+    end
+    local first = table.remove(remaining, 1)
+    if first then
+        table.insert(remaining, first)
+    end
+    run.strays = remaining
+    return first ~= nil
+end
+
+local function finish(run: Run, ctx: ConfigContext)
+    if active ~= run then
+        return
+    end
+    stop(run)
+
+    local open = openApps(ctx.windows or {})
     local problems: { string } = {}
-    for _, name in run.group.apps do
-        if run.waiting[name] and not open[name] then
-            table.insert(problems, if run.confirmed[name] then `no window yet from {name}` else `{name} did not open`)
+    for _, app in run.apps do
+        local id = app.bundleId
+        if run.waiting[id] and not run.appeared[id] and not open[id] then
+            local confirmed = run.confirmed[id]
+            table.insert(problems, if confirmed then `no window yet from {app.name}` else `{app.name} did not open`)
         end
     end
     for _, name in run.failed do
@@ -137,44 +148,47 @@ local function finish(run: Run, ctx: ConfigContext)
     if #problems > 0 then
         wm.notify(`{run.group.name}: {table.concat(problems, ", ")}`)
     end
-
-    if not run.started then
-        return
-    end
-
-    -- Any workspace this run cannot explain means the owner went there, so leave them alone.
-    if ctx.workspace then
-        run.visited[ctx.workspace] = true
-    end
-    for name in run.visited do
-        if not run.expected[name] then
-            return
-        end
-    end
-    switchTo(run.group.finish, ctx.workspace)
+    sendHome(run, ctx)
 end
 
--- Starts or extends the quiet period once every app has a window or has failed.
+-- Starts or extends the quiet period. Moving a window only after it lets the app finish taking
+-- focus first; an app that takes focus after its window moved would pull the owner along.
 local function settle(run: Run)
-    if next(run.waiting) then
-        return
-    end
-    if run.settle then
-        run.settle.rearm(SETTLE_SECONDS)
+    if run.settle and run.settle.rearm(SETTLE_SECONDS) then
         return
     end
     run.settle = wm.timer({ afterSeconds = SETTLE_SECONDS }, function(ctx: ConfigContext)
-        finish(run, ctx)
+        if active ~= run then
+            return
+        end
+        -- Once an app has a tiled window, the windows it opens from now on are the owner's own.
+        local tiled = openApps(ctx.windows or {}, true)
+        for id in table.clone(run.watched) do
+            if tiled[id] or not run.waiting[id] then
+                run.waiting[id] = nil
+                run.watched[id] = nil
+            end
+        end
+        if sendHome(run, ctx) then
+            settle(run)
+        elseif not next(run.waiting) then
+            finish(run, ctx)
+        end
     end, { reads = { "windows" } })
 end
 
 -- One app at a time through /usr/bin/open. omniwm.openApp would abandon the rest of the group
--- when one app is not installed, and does not report launch failures to the script.
-local function launchFrom(run: Run, queue: { string }, index: number)
-    local name = queue[index]
-    if not name then
-        run.queued = true
+-- when one app is not installed, and does not report launch failures to the script. With -g the
+-- app opens without coming to the front, so it does not pull the owner to its workspace.
+local function launchFrom(run: Run, queue: { App }, index: number)
+    local app = queue[index]
+    if not app then
         return
+    end
+    -- An accepted launch reports back within the deadline, so none is under way when the run ends.
+    run.expires = os.time() + DEADLINE_SECONDS + 5
+    if run.deadline then
+        run.deadline.rearm(DEADLINE_SECONDS)
     end
 
     -- OmniWM never calls back for a launch it refuses, such as while Overview is open. The timer
@@ -187,17 +201,16 @@ local function launchFrom(run: Run, queue: { string }, index: number)
         end
     end
     local watchdog = wm.timer({ afterSeconds = LAUNCH_SECONDS }, advance)
-    wm.launch({ "/usr/bin/open", "-b", apps[name].bundleId }, function(result: ConfigLaunchResult)
+    wm.launch({ "/usr/bin/open", "-g", "-b", app.bundleId }, function(result: ConfigLaunchResult)
         if active ~= run then
             return
         end
         watchdog.cancel()
-        run.started = true
         if result.status == "exited" and result.code == 0 then
-            run.confirmed[name] = true
-        elseif run.waiting[name] then
-            run.waiting[name] = nil
-            table.insert(run.failed, name)
+            run.confirmed[app.bundleId] = true
+        elseif run.waiting[app.bundleId] and not run.appeared[app.bundleId] then
+            run.waiting[app.bundleId] = nil
+            table.insert(run.failed, app.name)
             settle(run)
         end
         advance()
@@ -206,57 +219,48 @@ end
 
 local function openGroup(group: Group): ConfigFunction
     return function(ctx: ConfigContext)
-        local previous = active
-        if previous and os.time() <= previous.expires then
-            if previous.started or not previous.queued then
-                wm.notify(`{previous.group.name} is still opening`)
-                return
-            end
-            -- Every launch was refused or is stuck, so this press starts again.
-            active = nil
-            if previous.deadline then
-                previous.deadline.cancel()
-            end
-        end
-        local open = openApps(ctx)
-        if not open then
+        local windows = completeWindows(ctx)
+        if not windows then
             wm.notify(`{group.name}: window list incomplete; nothing opened`)
             return
         end
 
-        local queue: { string } = {}
-        for _, name in group.apps do
-            if not open[name] and not table.find(queue, name) then
-                table.insert(queue, name)
+        local open = openApps(windows)
+        local previous = active
+        if previous and stillOpening(previous, open) then
+            wm.notify(`{previous.group.name} is still opening`)
+            return
+        end
+        local waiting: { [string]: boolean } = {}
+        local queue: { App } = {}
+        for _, app in group.apps do
+            if not open[app.bundleId] and not waiting[app.bundleId] then
+                waiting[app.bundleId] = true
+                table.insert(queue, app)
             end
         end
         if #queue == 0 then
-            switchTo(group.finish, ctx.workspace)
+            wm.notify(`{group.name} is already open`)
             return
         end
 
+        if previous then
+            stop(previous)
+        end
         local run: Run = {
             group = group,
-            launched = {},
-            waiting = {},
+            apps = queue,
+            home = ctx.workspace,
+            watched = table.clone(waiting),
+            waiting = waiting,
+            appeared = {},
             confirmed = {},
             failed = {},
-            expected = { [tostring(group.finish)] = true },
-            visited = {},
-            started = false,
-            queued = false,
-            expires = os.time() + DEADLINE_SECONDS + 5,
+            strays = {},
+            expires = 0,
             deadline = nil,
             settle = nil,
         }
-        if ctx.workspace then
-            run.expected[ctx.workspace] = true
-        end
-        for _, name in queue do
-            run.launched[name] = true
-            run.waiting[name] = true
-            run.expected[tostring(apps[name].workspace)] = true
-        end
         run.deadline = wm.timer({ afterSeconds = DEADLINE_SECONDS }, function(late: ConfigContext)
             finish(run, late)
         end, { reads = { "windows" } })
@@ -267,35 +271,18 @@ end
 
 wm.on("window.open", function(e: ConfigWindowEdge)
     local run = active
-    local name = e.bundleId and ownerOf[e.bundleId]
-    if not run or not name or not run.launched[name] then
+    local id = e.bundleId
+    if not run or not id or not run.watched[id] then
         return
     end
-    run.started = true
-    if e.workspaceName then
-        run.expected[e.workspaceName] = true
+    run.appeared[id] = true
+    if e.workspaceName and e.workspaceName ~= run.home then
+        table.insert(run.strays, { id = e.id, from = e.workspaceName })
     end
-    run.waiting[name] = nil
     settle(run)
 end)
 
-wm.on("workspace.active", function(e: ConfigWorkspaceEvent)
-    local run = active
-    if not run or not e.name then
-        return
-    end
-    run.visited[e.name] = true
-    if run.settle then
-        settle(run)
-    end
-end)
-
 for _, group in groups do
-    for _, name in group.apps do
-        if not apps[name] then
-            error(`group "{group.name}" names "{name}", which is not in the applications table`)
-        end
-    end
     local open = openGroup(group)
     wm.command("Open Group: " .. group.name, open, { reads = { "windows" } })
     if group.chord then
