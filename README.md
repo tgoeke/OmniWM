@@ -114,7 +114,9 @@ Set these existing values:
 | --- | --- |
 | `general.ipcEnabled` | `true` |
 | `general.restoreReopenedAppWindows` | `true` |
-| `focus.crossesMonitorAtEdge`, `focus.moveCrossesMonitorAtEdge` | `true` |
+
+Two more are worth trying, and are off by default: `focus.crossesMonitorAtEdge` and `focus.moveCrossesMonitorAtEdge`. With
+them on, focus or a moved window continues to the next display at a screen edge.
 
 ### Give every display a workspace
 
