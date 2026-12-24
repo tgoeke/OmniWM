@@ -21,6 +21,10 @@ enum FixedWaits {
         where matches(call.arguments, #"(?i)\b\w*(timeout|deadline|delay|within|until|interval|pause|seconds|limit)\w*\s*:[^,:]*"# + number) != [] {
             found.insert(call.start)
         }
+        // The same in Objective-C, such as "[NSThread sleepForTimeInterval:0.5]".
+        for start in matches(text, #"\b\w*([sS]leep|[wW]ait|[tT]imeout|TimeInterval|[dD]elay)\w*\s*:[^,:\]\n]*"# + number) {
+            found.insert(start)
+        }
         // A number with the name or the type of a time.
         let names = #"(?i)\b\w*(seconds|pause|timeout|limit|delay|wait|interval|deadline|duration|longest|hold|time|elapsed)\w*"#
         for start in matches(text, names + #"\s*(:\s*[\w.?]+\s*)?=\s*[-(]*"# + number) { found.insert(start) }
@@ -28,7 +32,8 @@ enum FixedWaits {
         // Any other number with a name could be passed to a wait, here or in another file. So the name must
         // say that it is something else.
         for value in [
-            #"\s*(:\s*[\w.?]+\s*)?=\s*([^\n;{=]*\?\s*)?[-(\[]*"#,
+            // Also in a list, which can have a type such as "[Double]", "[String: Double]" or "Array<Double>".
+            #"\s*(:\s*(\[[^=\n]*\]|\w+<[^=\n]*>|[\w.])[\w.?]*\s*)?=\s*([^\n;{=]*\?\s*)?([-(]|\[([\s\w.]+[,:]\s*)*)*"#,
             // A property or a function that only gives a number.
             #"\s*(\([^{}]*\)\s*(->\s*)?|:\s*)[\w.?]+\s*\{\s*(return\s+)?[-(]*"#,
         ] {
@@ -145,7 +150,7 @@ enum FixedWaits {
         return expression.matches(in: text, range: NSRange(location: 0, length: text.utf16.count)).map(\.range.location)
     }
 
-    /// Keeps the line breaks. What a text inserts with `\(...)` goes too.
+    /// Keeps the line breaks, and the code that a text inserts with `\(...)`.
     static func withoutCommentsAndTexts(_ source: String) -> String {
         var rest = Array(source)[...]
         var code = ""
@@ -163,15 +168,17 @@ enum FixedWaits {
                     skip(rest.first == "\\" ? 2 : 1)
                     continue
                 }
+                rest = rest.dropFirst()
                 var depth = 0
                 repeat {
                     if rest.first == "\"" { skipText(); continue }
                     if rest.first == "(" { depth += 1 }
                     if rest.first == ")" { depth -= 1 }
-                    skip(1)
-                } while !rest.isEmpty && (depth > 0 || rest.first == "(")
+                    if let first = rest.popFirst() { keep(first) }
+                } while !rest.isEmpty && depth > 0
             }
             skip(quotes)
+            code += "\"\""
         }
         while let first = rest.first {
             if rest.starts(with: "//") {
@@ -181,7 +188,6 @@ enum FixedWaits {
                 skip(2)
             } else if first == "\"" {
                 skipText()
-                code += "\"\""
             } else {
                 keep(first)
                 rest = rest.dropFirst()

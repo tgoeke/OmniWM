@@ -47,17 +47,11 @@ public struct Gather: Sendable {
 
         var (findings, moves, seen) = look(at: mac, target: target)
         if !options.dryRun {
-            let mover = Mover(mac: mac, target: target, deadline: start + limits.moving, settle: limits.settle)
+            let mover = Mover(
+                mac: mac, displays: mac.displays, target: target, all: options.all, deadline: start + limits.moving,
+                settle: limits.settle)
             let landings = mover.run(moves)
-            for move in moves {
-                switch landings[move.window.id] {
-                case .closed: break
-                case .at(let frame) where target.reaches(frame)
-                    && (frame.isClose(to: move.target) || !frame.isClose(to: move.window.frame)):
-                    findings.moved.append(move.application)
-                default: findings.stuck.append(move.application)
-                }
-            }
+            for move in moves { findings.add(landings[move.window.id], of: move, on: target) }
             seen.update(landings)
         }
         lookAgain(at: mac, seen, &findings)
@@ -76,8 +70,8 @@ public struct Gather: Sendable {
                     var window = window
                     switch landings[window.id] {
                     case .closed: return nil
-                    case .at(let frame): window.frame = frame
-                    case nil: break
+                    case .at(let frame, _): window.frame = frame
+                    case .skipped, nil: break
                     }
                     return window
                 }
@@ -89,7 +83,7 @@ public struct Gather: Sendable {
         let applications = mac.applications
         let answers = runTogether(applications, until: start + limits.reading) { try? mac.windows(of: $0) }
         let reported = answers.compactMapValues { $0 }
-        let listed = listedWindows(on: mac)
+        let listed = listedWindows(on: mac, until: lastAnswer)
 
         var findings = Findings()
         findings.hasWindowList = listed != nil
@@ -107,19 +101,15 @@ public struct Gather: Sendable {
 
         var chosen: [(application: Application, window: AppWindow)] = []
         for application in applications {
-            for window in reported[application] ?? [] where window.kind != .other {
-                if application.isHidden {
-                    findings.inHiddenApplications += 1
-                } else if window.kind == .minimized {
-                    findings.minimized += 1
-                } else if window.kind == .fullscreen {
-                    findings.fullscreen += 1
-                } else {
-                    let isLost = !mac.displays.reach(window.frame)
+            for window in reported[application] ?? [] {
+                let choice = Choice(
+                    window, inHiddenApplication: application.isHidden, displays: mac.displays, target: target,
+                    all: options.all)
+                if case .move(let isLost) = choice {
                     if isLost { findings.lost += 1 }
-                    if isLost || options.all && !window.frame.isInside(target.usable) {
-                        chosen.append((application, window))
-                    }
+                    chosen.append((application, window))
+                } else {
+                    findings.count(choice)
                 }
             }
         }
@@ -137,15 +127,49 @@ public struct Gather: Sendable {
     /// A window can be on its way somewhere during the first look, and a sheet follows the
     /// window that was moved.
     private func lookAgain(at mac: any MacReader, _ seen: Seen, _ findings: inout Findings) {
-        guard !findings.leftBehind.isEmpty else { return }
-        if options.dryRun { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
-        guard let listed = listedWindows(on: mac) else { return }
+        if options.dryRun, !findings.leftBehind.isEmpty { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
+        let deadline = lastAnswer
+        findings.displaysChanged = runTogether([0], until: deadline) { _ in mac.displaysHaveChanged() }[0] ?? true
+        guard !findings.leftBehind.isEmpty, let listed = listedWindows(on: mac, until: deadline) else { return }
         let list = WindowList(listed.filter { seen.lost.contains($0.number) }, reported: seen.reported)
         findings.leftBehind = LeftBehind(list, reported: seen.reported, displays: mac.displays)
     }
 
-    private func listedWindows(on mac: any MacReader) -> [ListedWindow]? {
-        let deadline = max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook)
-        return runTogether([0], until: deadline) { _ in mac.listedWindows() }[0] ?? nil
+    private var lastAnswer: Instant { max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook) }
+
+    /// Those on the screen, front to back, and then the open ones that macOS does not list there, because
+    /// they are wholly outside every display. Nil if macOS does not say everything.
+    private func listedWindows(on mac: any MacReader, until deadline: Instant) -> [ListedWindow]? {
+        let answer = runTogether([0], until: deadline) { _ -> [ListedWindow]? in
+            guard let listed = mac.listedWindows(), let others = mac.offScreenWindows() else { return nil }
+            let numbers = Set(listed.map(\.number))
+            return listed
+                + others.filter { $0.isOpen && !$0.isOnAnotherSpace && !numbers.contains($0.window.number) }.map(\.window)
+        }
+        return answer[0] ?? nil
+    }
+}
+
+extension Findings {
+    mutating func count(_ choice: Choice) {
+        switch choice {
+        case .inHiddenApplication: inHiddenApplications += 1
+        case .minimized: minimized += 1
+        case .fullscreen: fullscreen += 1
+        case .other, .leave, .move: break
+        }
+    }
+
+    fileprivate mutating func add(_ landing: Landing?, of move: Move, on target: Display) {
+        switch landing {
+        case .closed: break
+        case .skipped(.other): stuck.append(move.application)
+        case .skipped(let choice): count(choice)
+        case .at(let frame, let asked) where frame.fits(asked, in: target.usable): moved.append(move.application)
+        case .at(let frame, _) where target.reaches(frame) && !frame.isClose(to: move.window.frame):
+            misfit.append(move.application)
+        case .at: stuck.append(move.application)
+        case nil: unconfirmed.append(move.application)
+        }
     }
 }

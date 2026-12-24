@@ -189,7 +189,10 @@ public enum Setting: String, CaseIterable, Sendable {
     /// Such as "20 s", or "10" for a count.
     public func text(_ value: Double) -> String { definition.unit == .count ? number(value) : "\(number(value)) s" }
     public var standardText: String { text(definition.standard) }
-    public var rangeText: String { "\(number(definition.range.lowerBound)) to \(text(definition.range.upperBound))" }
+    public var rangeText: String {
+        "\(number(definition.range.lowerBound)) to \(text(definition.range.upperBound))"
+            + (definition.unit == .seconds ? "" : ", whole numbers only")
+    }
 
     /// Follows "must be".
     var acceptedText: String {

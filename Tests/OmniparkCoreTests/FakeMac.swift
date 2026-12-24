@@ -21,6 +21,8 @@ final class FakeMac: Mac {
         case movesBack
         /// Is back where it was 20 milliseconds after each move.
         case movesBackLater
+        /// Is back where it was at the next look but one, which gets no answer.
+        case movesBackAndStopsAnswering
         /// Halves the size of the window at the second look, once.
         case shrinksLater
         /// Halves the size of a window that is moved, as a change of scale can.
@@ -28,7 +30,18 @@ final class FakeMac: Mac {
         /// Refuses a position until the window fits on the main display.
         case refusesUntilItFits
         case refusesToShrink
+        /// Rounds a new size down to whole characters of 9 by 19 points, as a terminal does.
+        case roundsItsSize
+        case staysSmall
         case closesWhenMoved
+    }
+
+    /// Why macOS has a window, but not as on the screen.
+    enum OffScreen: Sendable {
+        case outsideEveryDisplay
+        /// Also a window that was closed or never shown.
+        case tab
+        case otherSpace
     }
 
     enum Request: Equatable, Sendable {
@@ -43,6 +56,8 @@ final class FakeMac: Mac {
         var frame: CGRect
         var isReported = true
         var isListed = true
+        /// Nil for a window that macOS does not have, or has as on the screen.
+        var offScreen: OffScreen?
         var layer = 0
         var alpha = 1.0
         var original: CGRect
@@ -57,6 +72,9 @@ final class FakeMac: Mac {
         var requests: [Request] = []
         var listReads = 0
         var goesAwayAfterFirstList: Set<Int> = []
+        var applications: [Application] = []
+        var displaysChanged = false
+        var beforeMoving: (@Sendable (FakeMac) -> Void)?
     }
 
     let isTrusted: Bool
@@ -64,6 +82,7 @@ final class FakeMac: Mac {
     let displays: [Display]
     let applications: [Application]
     let givesList: Bool
+    let givesOffScreenList: Bool
     let ended: Set<Int32>
     let listTakes: Double
     private let behaviors: [Int32: Behavior]
@@ -73,7 +92,7 @@ final class FakeMac: Mac {
     init(
         displays: [Display] = desk, applications: [Application] = [notes, safari],
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
-        givesList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0
+        givesList: Bool = true, givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -81,22 +100,25 @@ final class FakeMac: Mac {
         self.isTrusted = isTrusted
         self.terminalName = terminalName
         self.givesList = givesList
+        self.givesOffScreenList = givesOffScreenList
         self.ended = ended
         self.listTakes = listTakes
+        state.withLock { $0.applications = applications }
     }
 
     /// Windows that are added first are in front.
     @discardableResult
     func add(
         _ application: Application, _ frame: CGRect, kind: AppWindow.Kind = .ordinary, reported: Bool = true,
-        listed: Bool = true, layer: Int = 0, alpha: Double = 1, goesAway: Bool = false
+        listed: Bool = true, offScreen: OffScreen? = nil, layer: Int = 0, alpha: Double = 1, goesAway: Bool = false
     ) -> Int {
         state.withLock {
             let id = $0.windows.count
             $0.windows.append(
                 Window(
                     id: id, pid: application.pid, kind: kind, frame: frame, isReported: reported,
-                    isListed: listed && kind != .minimized && !application.isHidden,
+                    isListed: listed && offScreen == nil && kind != .minimized && !application.isHidden,
+                    offScreen: offScreen,
                     layer: layer, alpha: alpha, original: frame))
             if goesAway { $0.goesAwayAfterFirstList.insert(id) }
             return id
@@ -104,6 +126,18 @@ final class FakeMac: Mac {
     }
 
     func thaw() { for _ in 0..<100 { ice.signal() } }
+
+    /// Runs once, after the applications were read and before the first move.
+    func beforeMoving(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeMoving = change } }
+    func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
+    func hide(_ application: Application) {
+        state.withLock { state in
+            for index in state.applications.indices where state.applications[index].pid == application.pid {
+                state.applications[index].isHidden = true
+            }
+        }
+    }
+    func changeDisplays() { state.withLock { $0.displaysChanged = true } }
 
     var requests: [Request] { state.withLock { $0.requests } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
@@ -126,6 +160,13 @@ final class FakeMac: Mac {
     func listedWindows() -> [ListedWindow]? {
         guard givesList else { return nil }
         if listTakes > 0 { Thread.sleep(forTimeInterval: listTakes) }
+        defer {
+            let change = state.withLock { state in
+                defer { state.beforeMoving = nil }
+                return state.beforeMoving
+            }
+            change?(self)
+        }
         return state.withLock { state in
             state.listReads += 1
             return state.windows
@@ -134,13 +175,39 @@ final class FakeMac: Mac {
         }
     }
 
-    func frame(of window: Int) throws(NoAnswer) -> CGRect? {
+    func offScreenWindows() -> [OffScreenWindow]? {
+        guard givesOffScreenList else { return nil }
+        return state.withLock { state in
+            state.windows.filter { $0.offScreen != nil }.map {
+                OffScreenWindow(
+                    window: ListedWindow(
+                        number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame),
+                    isOpen: $0.offScreen != .tab, isOnAnotherSpace: $0.offScreen == .otherSpace)
+            }
+        }
+    }
+
+    func displaysHaveChanged() -> Bool { state.withLock { $0.displaysChanged } }
+
+    func look(at window: Int) throws(NoAnswer) -> (window: AppWindow, isInHiddenApplication: Bool)? {
         state.withLock { state in
+            let found = state.windows[window]
+            if found.isClosed { return nil }
+            let isHidden = state.applications.contains { $0.pid == found.pid && $0.isHidden }
+            return (AppWindow(id: window, kind: found.kind, frame: found.frame), isHidden)
+        }
+    }
+
+    func frame(of window: Int) throws(NoAnswer) -> CGRect? {
+        let frame = state.withLock { state -> Result<CGRect?, NoAnswer> in
             state.windows[window].looks += 1
             let looks = state.windows[window].looks
             switch behavior(of: state.windows[window]) {
             case .movesBack where looks > 1:
                 state.windows[window].frame = state.windows[window].original
+            case .movesBackAndStopsAnswering where looks > 1:
+                state.windows[window].frame = state.windows[window].original
+                return .failure(NoAnswer())
             case .movesBackLater:
                 if let movedAt = state.windows[window].movedAt, .now - movedAt >= .milliseconds(20) {
                     state.windows[window].frame = state.windows[window].original
@@ -150,8 +217,9 @@ final class FakeMac: Mac {
                 state.windows[window].frame.size.height /= 2
             default: break
             }
-            return state.windows[window].isClosed ? nil : state.windows[window].frame
+            return .success(state.windows[window].isClosed ? nil : state.windows[window].frame)
         }
+        return try frame.get()
     }
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
@@ -184,7 +252,12 @@ final class FakeMac: Mac {
             state.requests.append(.size(window, size))
             let behavior = behavior(of: state.windows[window])
             if behavior == .ignoresMoves || behavior == .refusesToShrink { return }
-            state.windows[window].frame.size = size
+            state.windows[window].frame.size = switch behavior {
+            case .roundsItsSize:
+                CGSize(width: (size.width / 9).rounded(.down) * 9, height: (size.height / 19).rounded(.down) * 19)
+            case .staysSmall: CGSize(width: 400, height: 300)
+            default: size
+            }
         }
     }
 

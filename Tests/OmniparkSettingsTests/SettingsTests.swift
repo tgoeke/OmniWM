@@ -111,6 +111,8 @@ import Testing
         #expect(file.list.contains("* parking.timeHidden: 5 s (changed, default 20 s, accepts 1 to 3600 s)"))
         // A default that is written out is not a change.
         #expect(file.list.contains("  rescue.request: 1 s (default 1 s, accepts 0.1 to 5 s)"))
+        #expect(file.list.contains("  parking.fightMoves: 10 (default 10, accepts 1 to 100, whole numbers only)"))
+        #expect(file.list.contains("  check.timeFrozen: 45 s (default 45 s, accepts 6 to 60 s, whole numbers only)"))
         #expect(file.list.count { $0.hasPrefix("*") } == 1)
         for setting in Setting.allCases {
             #expect(file.list.contains { $0.dropFirst(2).hasPrefix("\(setting.rawValue): ") })
@@ -212,7 +214,7 @@ import Testing
     @Test(arguments: [
         (#"{ "parking.steadyAfterSleep": 16 }"#, "parking.displayMissingAfterSleep"),
         (#"{ "parking.displayMissingAfterSleep": 121 }"#, "parking.longestWaitAfterSleep"),
-        (#"{ "parking.displayMissingAfterSleep": 115 }"#, "parking.longestWaitAfterSleep"),
+        (#"{ "parking.displayMissingAfterSleep": 120 }"#, "parking.longestWaitAfterSleep"),
         (#"{ "parking.steadyAfterSleep": 10, "parking.displayMissingAfterSleep": 10, "parking.longestWaitAfterSleep": 10 }"#, "parking.longestWaitAfterSleep"),
         (#"{ "parking.displaysSettle": 2.6 }"#, "parking.displaysGoBack"),
         (#"{ "rescue.lastWindowList": 3.2 }"#, "rescue.moving"),
@@ -223,6 +225,7 @@ import Testing
         (#"{ "testApps.mostLooks": 100, "check.testWindowOpens": 30 }"#, "parking.testAppOpens"),
         (#"{ "testApps.equalLooks": 21 }"#, "testApps.mostLooks"),
         (#"{ "testApps.stateChanges": 8 }"#, "check.testWindowOpens"),
+        (#"{ "testApps.pauseBeforeFreezing": 8 }"#, "check.testWindowOpens"),
         (#"{ "rescue.request": 4 }"#, "rescue.reading"),
         (#"{ "rescue.reading": 6.1 }"#, "rescue.moving"),
         (#"{ "rescue.moving": 8 }"#, "rescue.whole"),
@@ -245,6 +248,9 @@ import Testing
             "testApps.equalLooks is 21, but must be at most testApps.mostLooks, which is 20"
         ])
         #expect(mistakes(#"{ "parking.steadyAfterSleep": 15 }"#) == [])
+        // Only one of the two times after sleep is waited for, and no test window changes its state and freezes.
+        #expect(mistakes(#"{ "parking.longestWaitAfterSleep": 20 }"#) == [])
+        #expect(mistakes(#"{ "testApps.pauseBeforeFreezing": 3.5 }"#) == [])
         // One wrong value is one mistake.
         #expect(mistakes(#"{ "rescue.reading": 700 }"#).count == 1)
     }

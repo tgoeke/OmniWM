@@ -70,5 +70,13 @@ extension CGRect {
         abs(width - other.width) <= 2 && abs(height - other.height) <= 2
     }
 
+    /// Wholly on the usable area at the size that was asked for. Some applications round a size, for example
+    /// a terminal to whole characters.
+    func fits(_ target: CGRect, in usable: CGRect) -> Bool {
+        let sizeRounding: CGFloat = 20
+        return isInside(usable)
+            && abs(width - target.width) <= sizeRounding && abs(height - target.height) <= sizeRounding
+    }
+
     func isInside(_ other: CGRect) -> Bool { other.insetBy(dx: -1, dy: -1).contains(self) }
 }
