@@ -1,6 +1,6 @@
 # omnipark
 
-Small tools for windows that are out of reach, and the test applications used to check them. So far there are the rescue command, `gather-windows`, and the test applications. The check command and the parking test are added by later stories.
+Small tools for windows that are out of reach, and the test applications used to check them. So far there are the rescue command, `gather-windows`, the check command, `omnipark-check`, and the test applications. The parking test is added by a later story.
 
 Needs macOS 27 on Apple silicon and Xcode 27.3. Nothing is downloaded or installed. License: MIT.
 
@@ -51,6 +51,55 @@ The terminal needs the Accessibility permission. Without it, the command says wh
 The output has application names and counts only, never window titles.
 
 `OmniparkCore` makes the decisions, `OmniparkMac` reads and moves windows, and `gather-windows` connects them. The tests use a fake Mac, so they move no real window.
+
+## Check Command
+
+`omnipark-check` measures what `gather-windows` and other commands really do to the windows. Build everything first, so that it checks the current code. It uses the `gather-windows` that was built beside it, not an installed one.
+
+```sh
+make apps
+xcrun swift build -c release
+.build/release/omnipark-check rescue
+```
+
+### Check a Rescue
+
+`omnipark-check rescue` opens small test windows, loses some of them, runs `gather-windows` and prints one line for each criterion of story S1.03: passed, FAILED or not run, with the measurement. It should take about half a minute. Do not move, open or close windows while it runs, because the check cannot tell who did it and would report a failure. Ask the owner first.
+
+Add `--fullscreen` to include a fullscreen test window. It covers a display for a few seconds and takes the keyboard focus.
+
+It opens nothing and gives exit status `2` if:
+
+- OmniWM, OmniWM Dev or a test application is running
+- the terminal does not have Accessibility
+- one of your own windows is out of reach, because the rescue would move it. This is checked again before each rescue, both in the macOS window list and with `gather-windows --dry-run`
+- `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait for that application or quit it first
+
+If an application stops answering or the displays change later, the check ends early. The exit status is `2`, or `1` if a check had already failed. If the first `--dry-run` reports a problem without naming one, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
+
+Ctrl-C closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
+
+### Check Another Command
+
+```sh
+.build/release/omnipark-check save
+# Run the other command here.
+.build/release/omnipark-check compare
+```
+
+`compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels are included. Menu bars, transparent windows and windows smaller than 100 by 50 points are not.
+
+`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it. Both only read positions, and need no permission.
+
+| Exit Status | `rescue` | `compare` |
+| --- | --- | --- |
+| `0` | Every check passed | No window moved |
+| `1` | A check failed | A window moved |
+| `2` | Something could not be checked | Nothing was saved, or it could not be read |
+
+Leaving out `--fullscreen` does not change the exit status. Window titles are never read, printed or saved.
+
+`CheckCore` compares and judges. It shares no code with `gather-windows`, so that a mistake in one is not repeated in the other. The tests give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.
 
 ## Test Applications
 

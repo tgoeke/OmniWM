@@ -1,0 +1,47 @@
+import CoreGraphics
+
+/// One run of the command that is being checked.
+public struct Run: Sendable {
+    /// Standard output and standard error together.
+    public var output: String
+    public var status: Int32
+    public var seconds: Double
+    /// False if it was stopped at the time limit.
+    public var ended: Bool
+
+    public init(output: String, status: Int32, seconds: Double, ended: Bool = true) {
+        self.output = output
+        self.status = status
+        self.seconds = seconds
+        self.ended = ended
+    }
+}
+
+public enum TestWindow: String, Sendable {
+    case normal, minimized, hidden, fullscreen, frozen
+}
+
+/// What the rescue check needs from the Mac. Tests use one with invented windows.
+@MainActor public protocol Desk {
+    var omniWMIsRunning: Bool { get }
+    /// Whether the terminal has the Accessibility permission.
+    var isTrusted: Bool { get }
+    var testApplicationIsRunning: Bool { get }
+    var screens: [Screen] { get }
+    /// Shows whether a display came, went or moved.
+    var displayFrames: [CGRect] { get }
+    var pointer: CGPoint { get }
+
+    /// Nil if macOS gives no list.
+    func windows() -> [Window]?
+    /// Opens a test window and returns its number once it is ready, or nil if that failed.
+    func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int?
+    func isStillFrozen(_ window: Int) -> Bool
+    /// macOS can still list the windows for a moment.
+    func close(_ windows: [Int])
+    func closeAll()
+    func gatherWindows(_ arguments: [String], limit: Double) -> Run
+    func wait(_ seconds: Double)
+    /// Tells the owner something at once.
+    func say(_ text: String)
+}

@@ -1,0 +1,96 @@
+/// The numbers are those of the acceptance criteria in story S1.03.
+enum Criterion: Int, CaseIterable {
+    case rescue = 1, nothingElse, dryRun, frozen, statuses, skipped, titles
+
+    var name: String {
+        switch self {
+        case .rescue: "A lost window comes back at its size"
+        case .nothingElse: "No other window moves"
+        case .dryRun: "--dry-run moves nothing"
+        case .frozen: "A frozen application does not hold it up"
+        case .statuses: "Exit statuses"
+        case .skipped: "Windows hidden on purpose are skipped"
+        case .titles: "No title is printed"
+        }
+    }
+}
+
+struct Results {
+    private struct Result {
+        var failures: [String] = []
+        var missing: [String] = []
+        var measurements: [String] = []
+        var runs = 0
+    }
+
+    private var results: [Criterion: Result] = [:]
+    var notes: [String] = []
+
+    var hasFailure: Bool { results.values.contains { !$0.failures.isEmpty } }
+
+    mutating func failed(_ criterion: Criterion, _ text: String) {
+        // The same fault can show in every run.
+        guard results[criterion]?.failures.contains(text) != true else { return }
+        results[criterion, default: Result()].failures.append(text)
+    }
+
+    mutating func couldNotRun(_ criterion: Criterion, _ text: String) {
+        results[criterion, default: Result()].missing.append(text)
+    }
+
+    mutating func measured(_ criterion: Criterion, _ text: String) {
+        results[criterion, default: Result()].measurements.append(text)
+    }
+
+    mutating func replace(_ criterion: Criterion, _ text: String) {
+        results[criterion, default: Result()].measurements = [text]
+    }
+
+    mutating func measuredRun(_ criterion: Criterion) {
+        let runs = results[criterion, default: Result()].runs + 1
+        results[criterion, default: Result()].runs = runs
+        replace(criterion, "positions compared around \(runs) \(runs == 1 ? "run" : "runs")")
+    }
+
+    mutating func judge(_ criterion: Criterion, _ isRight: Bool, _ right: String?, _ wrong: String) {
+        if !isRight { failed(criterion, wrong) } else if let right { measured(criterion, right) }
+    }
+
+    mutating func expect(_ run: Run, status: Int32, _ when: String) {
+        judge(
+            .statuses, run.status == status, "\(status) \(when)", "\(run.status) and not \(status) \(when)")
+    }
+
+    func report(stoppedBecause reason: String?) -> CheckReport {
+        var lines: [String] = []
+        var failed = 0
+        var notRun = 0
+        for criterion in Criterion.allCases {
+            let result = results[criterion] ?? Result()
+            let word: String
+            var details = result.failures
+            if !result.failures.isEmpty {
+                failed += 1
+                word = "FAILED "
+            } else if !result.missing.isEmpty || result.measurements.isEmpty {
+                notRun += 1
+                word = "not run"
+                details = result.missing
+            } else if reason != nil {
+                // Some of its cases may not have been reached.
+                notRun += 1
+                word = "not run"
+                details = ["passed only until the check ended early"]
+            } else {
+                word = "passed "
+                details = result.measurements
+            }
+            let detail = details.isEmpty ? "" : " (\(details.joined(separator: "; ")))"
+            lines.append("\(word) \(criterion.rawValue). \(criterion.name)\(detail)")
+        }
+        for note in notes where !lines.contains(note) { lines.append(note) }
+        if let reason { lines.append(reason) }
+        lines.append("\(failed) failed, \(notRun) not run")
+        return CheckReport(lines: lines, status: failed > 0 ? 1 : notRun > 0 || reason != nil ? 2 : 0)
+    }
+}

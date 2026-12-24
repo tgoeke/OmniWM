@@ -1,0 +1,115 @@
+import Foundation
+import Synchronization
+
+/// A program that this command started, with everything it printed.
+final class Child: Sendable {
+    let pid: pid_t
+    private let process: Process
+    private let running: DispatchGroup
+    private let reading = DispatchGroup()
+    private let bytes = Mutex<[UInt8]>([])
+
+    fileprivate init(_ program: URL, _ arguments: [String]) throws {
+        let process = Process()
+        let running = DispatchGroup()
+        let pipe = Pipe()
+        process.executableURL = program
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.terminationHandler = { _ in running.leave() }
+        running.enter()
+        do { try process.run() } catch {
+            running.leave()
+            throw error
+        }
+        self.process = process
+        self.running = running
+        pid = process.processIdentifier
+
+        reading.enter()
+        Thread.detachNewThread { [self] in
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let count = read(pipe.fileHandleForReading.fileDescriptor, &buffer, buffer.count)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { break }
+                bytes.withLock { $0 += buffer[..<count] }
+            }
+            reading.leave()
+        }
+    }
+
+    var output: String { bytes.withLock { String(decoding: $0, as: UTF8.self) } }
+    var hasEnded: Bool { waitForEnd(0) }
+
+    @discardableResult
+    func waitForEnd(_ seconds: Double) -> Bool { running.wait(timeout: .now() + seconds) == .success }
+
+    /// Everything that was printed, once the program has ended.
+    func finalOutput() -> String {
+        _ = reading.wait(timeout: .now() + 1)
+        return output
+    }
+
+    /// A signal is given as the shell gives it, as 128 and its number.
+    var status: Int32 { process.terminationStatus + (process.terminationReason == .uncaughtSignal ? 128 : 0) }
+
+    /// Works on a frozen program too.
+    func stop() {
+        if !hasEnded { kill(pid, SIGKILL) }
+    }
+}
+
+/// Every program that was started, so that none stays behind.
+final class Children: Sendable {
+    struct Stopped: Error {}
+
+    private struct State {
+        var isStopped = false
+        var children: [Child] = []
+    }
+
+    private let state = Mutex(State())
+
+    var areStopped: Bool { state.withLock(\.isStopped) }
+
+    func start(_ program: URL, _ arguments: [String]) throws -> Child {
+        try state.withLock { state in
+            guard !state.isStopped else { throw Stopped() }
+            let child = try Child(program, arguments)
+            state.children.append(child)
+            return child
+        }
+    }
+
+    /// After `forGood`, nothing can be started any more.
+    func stopAll(forGood: Bool = false) {
+        let children = state.withLock { state in
+            if forGood { state.isStopped = true }
+            defer { state.children = [] }
+            return state.children
+        }
+        for child in children { child.stop() }
+        for child in children { child.waitForEnd(2) }
+    }
+}
+
+/// Stops the children on Ctrl-C and similar requests. If this command crashes or is killed,
+/// the test applications notice and close themselves.
+func stopOnSignals(
+    _ children: Children, signals: [Int32] = [SIGINT, SIGTERM, SIGHUP], then end: @escaping @Sendable () -> Void
+) -> [any DispatchSourceSignal] {
+    signals.map { number in
+        // Replaces the default action. Unlike SIG_IGN, it is not passed on to the children.
+        signal(number) { _ in }
+        let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
+        source.setEventHandler {
+            children.stopAll(forGood: true)
+            end()
+        }
+        source.resume()
+        return source
+    }
+}

@@ -1,0 +1,291 @@
+import CoreGraphics
+import OmniparkCore
+import Testing
+
+@testable import CheckCore
+
+/// The numbers are those of the acceptance criteria in story S1.03.
+@MainActor @Suite struct RescueCheckTests {
+    private let marker = "marker12345"
+
+    private func check(_ desk: FakeDesk, fullscreen: Bool = false) -> CheckReport {
+        RescueCheck.run(on: desk, withFullscreen: fullscreen, marker: marker)
+    }
+
+    private func numbers(_ word: String, in report: CheckReport) -> Set<Int> {
+        Set(report.lines.filter { $0.hasPrefix(word) }.compactMap {
+            Int($0.dropFirst(word.count).drop { $0 == " " }.prefix { $0 != "." })
+        })
+    }
+
+    @Test func aWorkingCommandPassesEveryCheck() {
+        let desk = FakeDesk()
+        let report = check(desk)
+        #expect(numbers("passed", in: report) == Set(1...7), "\(report.lines)")
+        #expect(report.status == 0)
+        #expect(report.lines[0].contains("past the edge: 4480,130 420 x 300 to 0,30 420 x 300"))
+        #expect(report.lines[0].contains("wholly outside, not listed by macOS as on screen: 4700,130"))
+        #expect(report.lines[3].contains("took 1.3 s of 10 s at most"))
+        #expect(report.lines[5].contains("minimized left alone and counted (2 to 3)"))
+        #expect(report.lines.contains { $0.contains("--fullscreen") })
+        #expect(desk.said.count == 1)
+        #expect(desk.said.first?.contains("do not move, open or close windows") == true)
+        #expect(desk.kinds.isEmpty)
+        desk.wait(1)
+        #expect(desk.list?.count == 2)
+    }
+
+    @Test func c6_fullscreenIsIncludedOnRequest() {
+        let desk = FakeDesk()
+        let report = check(desk, fullscreen: true)
+        #expect(report.status == 0, "\(report.lines)")
+        #expect(report.lines[5].contains("fullscreen left alone and counted (0 to 1)"))
+        #expect(desk.kinds.isEmpty)
+    }
+
+    /// Criterion 9. Each fault, and the checks that must notice it.
+    nonisolated static let faults: [(Fault, Set<Int>)] = [
+        (.movesNothing, [1, 4]),
+        (.resizes, [1, 4]),
+        (.resizesByAPoint, [1, 4]),
+        (.movesUnderTheMenuBar, [1, 4]),
+        (.movesToTheWrongDisplay, [1, 4]),
+        (.leavesItOutOfView, [1, 4]),
+        (.movesATestWindowInReach, [2]),
+        (.closesTheOwnersWindow, [2]),
+        (.hidesTheOwnersWindow, [2]),
+        (.movesTheOwnersWindow, [2]),
+        (.closesATestWindow, [2]),
+        (.dryRunMovesTheLostWindow, [3]),
+        (.dryRunMovesAnother, [3]),
+        (.dryRunHidesTheOwnersWindow, [3]),
+        (.neverEnds, [4]),
+        (.neverEndsWithAFrozenApplication, [4]),
+        (.hidesTheFrozenApplication, [4]),
+        (.alwaysSaysZero, [5]),
+        (.saysOneWithNothingLost, [5]),
+        (.acceptsAnything, [5]),
+        (.dryRunSaysZeroWithALostWindow, [5]),
+        (.saysZeroWithAFrozenApplication, [5]),
+        (.realRunSaysOneWithNothingLost, [5]),
+        (.saysOneAfterARescue, [5]),
+        (.unminimizes, [6]),
+        (.movesTheHiddenWindow, [6]),
+        (.doesNotCount, [6]),
+        (.countsWrongly, [6]),
+        (.printsATitle, [7]),
+        (.printsTheTitleOfTheFrozenApplication, [7]),
+        (.printsATitleAsAnApplication, [7]),
+        (.printsATitleForABadOption, [7]),
+    ]
+
+    @Test(arguments: faults) func c9_theRightCheckFails(fault: Fault, expected: Set<Int>) {
+        let desk = FakeDesk()
+        desk.fault = fault
+        let report = check(desk)
+        #expect(numbers("FAILED", in: report) == expected, "\(report.lines)")
+        #expect(report.status == 1)
+        #expect(!report.lines.contains { $0.contains(marker) })
+        #expect(desk.kinds.isEmpty)
+    }
+
+    @Test func c9_everyFaultIsTried() {
+        #expect(Set(Self.faults.map(\.0)) == Set(Fault.allCases))
+    }
+
+    // MARK: Criterion 8
+
+    @Test func c8_stopsBeforeOpeningAnything() {
+        let reasons: [(String, (FakeDesk) -> Void)] = [
+            ("OmniWM is running", { $0.omniWMIsRunning = true }),
+            ("Accessibility", { $0.isTrusted = false }),
+            ("already running", { $0.testApplicationIsRunning = true }),
+            ("no window list", { $0.list = nil }),
+            ("main display", { $0.screens = [] }),
+            ("out of reach: Notes.", { $0.change(1) { $0.frame.origin.x = 4450 } }),
+        ]
+        for (reason, prepare) in reasons {
+            let desk = FakeDesk()
+            prepare(desk)
+            let report = check(desk)
+            #expect(report.lines.first?.contains(reason) == true, "\(report.lines)")
+            #expect(report.lines.count == 2)
+            #expect(report.status == 2)
+            #expect(desk.everOpened == 0)
+            #expect(desk.said.isEmpty)
+            #expect(desk.runs.isEmpty)
+        }
+    }
+
+    @Test func c8_believesTheDryRunAboutAWindowThatMacOSDoesNotList() {
+        let desk = FakeDesk()
+        desk.alsoWouldMove = "Mail"
+        let report = check(desk)
+        #expect(report.lines.first?.contains("out of reach: Mail.") == true)
+        #expect(report.status == 2)
+        #expect(desk.everOpened == 0)
+        #expect(desk.runs == [["--dry-run"]])
+    }
+
+    @Test func c8_looksAgainBeforeEachRescue() {
+        for rescue in 1...3 {
+            let desk = FakeDesk()
+            var looks = 0
+            desk.beforeRun = { desk, arguments in
+                guard arguments == ["--dry-run"] else { return }
+                looks += 1
+                // The first look comes before any test window.
+                if looks == rescue + 1 { desk.change(1) { $0.frame.origin.x = 4450 } }
+            }
+            let report = check(desk)
+            #expect(desk.runs.filter(\.isEmpty).count == rescue - 1)
+            #expect(report.lines.contains { $0.contains("out of reach: Notes.") })
+            #expect(report.status != 0)
+            #expect(desk.kinds.isEmpty)
+        }
+    }
+
+    @Test func c8_stopsIfAnApplicationDoesNotAnswer() {
+        for (name, shown) in [("Mail", "Mail"), ("Private title", "an unknown application")] {
+            let desk = FakeDesk()
+            desk.doesNotAnswer = name
+            let report = check(desk)
+            #expect(report.lines.first?.contains("a window of: \(shown).") == true, "\(report.lines)")
+            #expect(report.status == 2)
+            #expect(desk.everOpened == 0)
+            #expect(desk.said.isEmpty)
+            #expect(desk.runs == [["--dry-run"]])
+        }
+    }
+
+    @Test func opensNothingIfTheFirstStatusIsUnexplained() {
+        let desk = FakeDesk()
+        desk.fault = .saysOneWithNothingLost
+        let report = check(desk)
+        #expect(numbers("FAILED", in: report) == [5])
+        #expect(report.status == 1)
+        #expect(desk.everOpened == 0)
+        #expect(desk.runs == [["--dry-run"]])
+    }
+
+    @Test func c8_stopsBeforeARescueIfAnApplicationStopsAnswering() {
+        for rescue in 1...3 {
+            let desk = FakeDesk()
+            var looks = 0
+            desk.beforeRun = { desk, arguments in
+                guard arguments == ["--dry-run"] else { return }
+                looks += 1
+                if looks == rescue + 1 { desk.doesNotAnswer = "Mail" }
+            }
+            let report = check(desk)
+            #expect(desk.runs.filter(\.isEmpty).count == rescue - 1)
+            #expect(report.lines.contains { $0.contains("a window of: Mail.") })
+            #expect(report.status == 2, "\(report.lines)")
+            #expect(desk.kinds.isEmpty)
+        }
+    }
+
+    @Test func anApplicationThatStopsAnsweringDuringARescueIsNotAFailure() {
+        let desk = FakeDesk()
+        desk.beforeRun = { desk, arguments in desk.doesNotAnswer = arguments.isEmpty ? "Mail" : nil }
+        let report = check(desk)
+        #expect(report.status == 2, "\(report.lines)")
+        #expect(desk.runs.count == 3)
+    }
+
+    @Test func findsTheApplicationsWithProblems() {
+        let output = """
+            Moved 1 window to the main display:
+              Notes: 1
+            Mail did not answer, so its windows could not be checked.
+            Safari does not report 1 window out of reach, so this command cannot move it. Quit Safari and open it again.
+            Slack has 1 dialog or panel out of reach. This command does not move dialogs or panels.
+            No window is out of reach.
+            Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.
+            Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.
+            """
+        #expect(Run(output: output, status: 1, seconds: 1).applicationsWithProblems == ["Mail", "Safari", "Slack"])
+    }
+
+    @Test func stopsIfTheDisplaysChange() {
+        for change in 1...7 {
+            let desk = FakeDesk()
+            desk.beforeRun = { desk, _ in
+                guard desk.runs.count == change - 1 else { return }
+                desk.screens.removeLast()
+                desk.change(1) { $0.frame.origin.x -= 50 }
+            }
+            let report = check(desk)
+            #expect(report.lines.contains("The displays changed, so the check ended early."))
+            #expect(report.status == 2, "\(report.lines)")
+            #expect(desk.runs.count == change)
+            #expect(desk.kinds.isEmpty)
+        }
+    }
+
+    @Test func c8_stopsIfOmniWMStarts() {
+        let desk = FakeDesk()
+        desk.beforeRun = { desk, _ in if desk.everOpened > 3 { desk.omniWMIsRunning = true } }
+        let report = check(desk)
+        #expect(report.status == 2)
+        #expect(numbers("not run", in: report) == Set(1...7))
+        #expect(desk.runs.filter(\.isEmpty).count == 1)
+        #expect(desk.kinds.isEmpty)
+    }
+
+    // MARK: Cases that cannot be set up
+
+    @Test func aTestWindowThatDoesNotOpen() {
+        for kind in [TestWindow.normal, .minimized, .hidden, .frozen, .fullscreen] {
+            let desk = FakeDesk()
+            desk.cannotOpen = kind
+            let report = check(desk, fullscreen: true)
+            #expect(report.status == 2, "\(kind)")
+            #expect(report.lines.contains("The \(kind.rawValue) test window did not open."))
+            #expect(desk.kinds.isEmpty)
+        }
+    }
+
+    @Test func macOSKeepsWindowsOnTheDisplays() {
+        let desk = FakeDesk()
+        desk.macOSPullsBackWindowsThatAreOutside = true
+        let report = check(desk)
+        #expect(report.status == 0, "\(report.lines)")
+        #expect(report.lines.contains { $0.contains("that was not tried") })
+    }
+
+    @Test func aFrozenApplicationThatRecoversProvesNothing() {
+        let desk = FakeDesk()
+        desk.frozenRecovers = true
+        let report = check(desk)
+        #expect(numbers("not run", in: report) == [4])
+        #expect(report.status == 2)
+    }
+
+    // MARK: What is out of reach
+
+    @Test func outOfReach() {
+        let screens = [FakeDesk.main, FakeDesk.right]
+        func isLost(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> Bool {
+            screens.areOutOfReach(CGRect(x: x, y: y, width: width, height: height))
+        }
+        #expect(!isLost(4400, 100, 400, 300))
+        #expect(isLost(4401, 100, 400, 300))
+        #expect(isLost(100, -270, 400, 399))
+        #expect(!isLost(100, -270, 400, 400))
+        #expect(!isLost(4440, 100, 60, 300))
+        #expect(isLost(4441, 100, 60, 300))
+        // 99 points on each of two displays are not enough.
+        #expect(isLost(2901, 100, 198, 300))
+        #expect(isLost(6000, 100, 400, 300))
+    }
+
+    @Test func theParkingDisplayIsTheSameAsInTheRescueCommand() {
+        #expect(Screen.parkingVendor == ParkingDisplay.vendor)
+        #expect(Screen.parkingProduct == ParkingDisplay.product)
+        let parking = Screen(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 900), usable: CGRect(x: 0, y: 0, width: 900, height: 900),
+            isMain: false, vendor: Screen.parkingVendor, product: Screen.parkingProduct)
+        #expect([parking].areOutOfReach(CGRect(x: 100, y: 100, width: 300, height: 300)))
+    }
+}

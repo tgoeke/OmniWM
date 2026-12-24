@@ -13,6 +13,7 @@ APPS := .build/test-apps
 check: build test apps live-check-build
 	./Scripts/check-bad-options.sh "$(APPS)"
 	./Scripts/check-gather-options.sh
+	./Scripts/check-check-options.sh
 	@echo "make check passed"
 
 build:
