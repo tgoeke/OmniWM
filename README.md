@@ -115,7 +115,6 @@ Set these existing values:
 | `general.ipcEnabled` | `true` |
 | `general.restoreReopenedAppWindows` | `true` |
 | `focus.crossesMonitorAtEdge`, `focus.moveCrossesMonitorAtEdge` | `true` |
-| `clipboard.historyEnabled` | `false` |
 
 ### Give every display a workspace
 
