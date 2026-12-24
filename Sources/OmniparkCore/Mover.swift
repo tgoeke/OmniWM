@@ -43,16 +43,18 @@ final class Mover: Sendable {
     func run(_ moves: [Move]) -> [Int: Landing] {
         let groups = Dictionary(grouping: moves, by: \.application)
         _ = runTogether(Array(groups.keys), until: deadline) { application in
-            try? self.move(groups[application] ?? [])
+            try? self.move(groups[application] ?? [], of: application)
         }
         return landings.withLock { $0 }
     }
 
     /// Stops at the first request that gets no answer, because the next one would not get one either.
-    private func move(_ moves: [Move]) throws {
+    private func move(_ moves: [Move], of application: Application) throws {
+        // Only once, because a slow application needs the time for its windows.
+        let isHidden = try ask { () throws(NoAnswer) in try mac.isHidden(application) }
         var moved: [Move] = []
         for move in moves {
-            if let move = try startAgain(move) {
+            if let move = try startAgain(move, inHiddenApplication: isHidden) {
                 try self.move(move)
                 moved.append(move)
             }
@@ -77,26 +79,26 @@ final class Mover: Sendable {
 
     /// Seconds can have passed since the window was read, if another application was slow. Nil if it is
     /// not to be moved any more.
-    private func startAgain(_ move: Move) throws -> Move? {
-        guard let now = try ask({ () throws(NoAnswer) in try mac.look(at: move.window.id) }) else {
+    private func startAgain(_ move: Move, inHiddenApplication isHidden: Bool) throws -> Move? {
+        let look = { () throws(NoAnswer) in try self.mac.look(at: move.window.id, inHiddenApplication: isHidden) }
+        guard let now = try ask(look) else {
             note(.closed, for: move)
             return nil
         }
-        let choice = Choice(
-            now.window, inHiddenApplication: now.isInHiddenApplication, displays: displays, target: target, all: all)
+        let choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
         guard case .move = choice else {
             note(.skipped(choice), for: move)
             return nil
         }
         var move = move
-        if !now.window.frame.hasSize(of: move.window.frame) {
+        if !now.frame.hasSize(of: move.window.frame) {
             let area = target.usable
             move.target.size = CGSize(
-                width: min(now.window.frame.width, area.width), height: min(now.window.frame.height, area.height))
+                width: min(now.frame.width, area.width), height: min(now.frame.height, area.height))
             move.target.origin.x = min(move.target.minX, area.maxX - move.target.width)
             move.target.origin.y = min(move.target.minY, area.maxY - move.target.height)
         }
-        move.window = now.window
+        move.window = now
         return move
     }
 

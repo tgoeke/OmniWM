@@ -9,7 +9,6 @@ public final class RunningMac: Mac {
     /// Accessibility elements can be used from any thread.
     private struct Element: @unchecked Sendable {
         let reference: AXUIElement
-        let pid: pid_t
     }
 
     public let isTrusted = AXIsProcessTrusted()
@@ -66,7 +65,7 @@ public final class RunningMac: Mac {
     private func window(_ reference: AXUIElement, of application: Application) throws(NoAnswer) -> AppWindow? {
         limitWaiting(for: reference)
         guard let (kind, frame) = try look(at: reference, inHiddenApplication: application.isHidden) else { return nil }
-        let element = Element(reference: reference, pid: application.pid)
+        let element = Element(reference: reference)
         let id = elements.withLock {
             $0.append(element)
             return $0.count - 1
@@ -98,7 +97,9 @@ public final class RunningMac: Mac {
     public func offScreenWindows() -> [OffScreenWindow]? {
         guard let open = OpenWindows(), let all = list(.optionAll) else { return nil }
         // Menu bars and the like are on other layers.
-        return all.filter { !$0.isOnScreen && $0.window.layer == 0 }.compactMap { open.look(at: $0.window) }
+        return all.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
+            OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
+        }
     }
 
     private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
@@ -118,17 +119,20 @@ public final class RunningMac: Mac {
 
     // MARK: Moving windows
 
-    public func look(at window: Int) throws(NoAnswer) -> (window: AppWindow, isInHiddenApplication: Bool)? {
-        let element = elements.withLock { $0[window] }
-        // Not from NSRunningApplication, which can be late.
-        let application = AXUIElementCreateApplication(element.pid)
-        limitWaiting(for: application)
+    /// Not from NSRunningApplication, which can be late.
+    public func isHidden(_ application: Application) throws(NoAnswer) -> Bool {
+        let element = AXUIElementCreateApplication(application.pid)
+        limitWaiting(for: element)
         var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(application, kAXHiddenAttribute as CFString, &value)
+        let result = AXUIElementCopyAttributeValue(element, kAXHiddenAttribute as CFString, &value)
         if result == .cannotComplete { throw NoAnswer() }
-        let isHidden = value as? Bool == true
-        guard let (kind, frame) = try look(at: element.reference, inHiddenApplication: isHidden) else { return nil }
-        return (AppWindow(id: window, kind: kind, frame: frame), isHidden)
+        return value as? Bool == true
+    }
+
+    public func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        guard let (kind, frame) = try look(at: element(window), inHiddenApplication: inHiddenApplication)
+        else { return nil }
+        return AppWindow(id: window, kind: kind, frame: frame)
     }
 
     public func frame(of window: Int) throws(NoAnswer) -> CGRect? {

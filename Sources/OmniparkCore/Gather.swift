@@ -141,12 +141,27 @@ public struct Gather: Sendable {
     /// they are wholly outside every display. Nil if macOS does not say everything.
     private func listedWindows(on mac: any MacReader, until deadline: Instant) -> [ListedWindow]? {
         let answer = runTogether([0], until: deadline) { _ -> [ListedWindow]? in
-            guard let listed = mac.listedWindows(), let others = mac.offScreenWindows() else { return nil }
+            guard let listed = mac.listedWindows(), var others = mac.offScreenWindows() else { return nil }
+            let refused = refusedNumbers(others, on: mac)
+            if !refused.isEmpty {
+                // A window that has just closed is gone now. For any other one, it is not known if it is lost.
+                guard let again = mac.offScreenWindows(), refused.isDisjoint(with: refusedNumbers(again, on: mac))
+                else { return nil }
+                others = again
+            }
             let numbers = Set(listed.map(\.number))
             return listed
-                + others.filter { $0.isOpen && !$0.isOnAnotherSpace && !numbers.contains($0.window.number) }.map(\.window)
+                + others.filter { $0.isOpenHere == true && !numbers.contains($0.window.number) }.map(\.window)
         }
         return answer[0] ?? nil
+    }
+
+    /// The windows that would be out of reach if they are open, but macOS refused to say whether they are.
+    private func refusedNumbers(_ windows: [OffScreenWindow], on mac: any MacReader) -> Set<Int> {
+        let pids = Set(mac.applications.filter { !$0.isHidden }.map(\.pid))
+        return Set(
+            windows.filter { $0.isOpenHere == nil && pids.contains($0.window.pid) && $0.window.isLost(on: mac.displays) }
+                .map(\.window.number))
     }
 }
 

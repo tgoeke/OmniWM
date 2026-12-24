@@ -42,6 +42,10 @@ final class FakeMac: Mac {
         /// Also a window that was closed or never shown.
         case tab
         case otherSpace
+        /// macOS does not say whether it is open.
+        case refused
+        /// The same, but it is gone at the next look, because it was just closing.
+        case refusedAndGone
     }
 
     enum Request: Equatable, Sendable {
@@ -71,6 +75,8 @@ final class FakeMac: Mac {
         var windows: [Window] = []
         var requests: [Request] = []
         var listReads = 0
+        var offScreenReads = 0
+        var hiddenReads = 0
         var goesAwayAfterFirstList: Set<Int> = []
         var applications: [Application] = []
         var displaysChanged = false
@@ -140,6 +146,7 @@ final class FakeMac: Mac {
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
 
     var requests: [Request] { state.withLock { $0.requests } }
+    var hiddenReads: Int { state.withLock { $0.hiddenReads } }
     var frames: [CGRect] { state.withLock { $0.windows.map(\.frame) } }
 
     func isRunning(_ application: Application) -> Bool { !ended.contains(application.pid) }
@@ -178,23 +185,31 @@ final class FakeMac: Mac {
     func offScreenWindows() -> [OffScreenWindow]? {
         guard givesOffScreenList else { return nil }
         return state.withLock { state in
-            state.windows.filter { $0.offScreen != nil }.map {
+            state.offScreenReads += 1
+            let isFirst = state.offScreenReads == 1
+            return state.windows.filter { $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone) }.map {
                 OffScreenWindow(
                     window: ListedWindow(
                         number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame),
-                    isOpen: $0.offScreen != .tab, isOnAnotherSpace: $0.offScreen == .otherSpace)
+                    isOpenHere: [.refused, .refusedAndGone].contains($0.offScreen)
+                        ? nil : $0.offScreen == .outsideEveryDisplay)
             }
         }
     }
 
     func displaysHaveChanged() -> Bool { state.withLock { $0.displaysChanged } }
 
-    func look(at window: Int) throws(NoAnswer) -> (window: AppWindow, isInHiddenApplication: Bool)? {
+    func isHidden(_ application: Application) throws(NoAnswer) -> Bool {
+        state.withLock { state in
+            state.hiddenReads += 1
+            return state.applications.contains { $0.pid == application.pid && $0.isHidden }
+        }
+    }
+
+    func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
         state.withLock { state in
             let found = state.windows[window]
-            if found.isClosed { return nil }
-            let isHidden = state.applications.contains { $0.pid == found.pid && $0.isHidden }
-            return (AppWindow(id: window, kind: found.kind, frame: found.frame), isHidden)
+            return found.isClosed ? nil : AppWindow(id: window, kind: found.kind, frame: found.frame)
         }
     }
 

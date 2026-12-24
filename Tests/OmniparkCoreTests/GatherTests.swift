@@ -316,6 +316,15 @@ import Testing
         }
     }
 
+    /// Each request takes time from the windows of a slow application.
+    @Test func c11_asksOnlyOnceIfAnApplicationIsHidden() throws {
+        let mac = FakeMac()
+        for _ in 0..<5 { mac.add(notes, lost) }
+        mac.add(safari, lost)
+        #expect(try gather(on: mac).status == 0)
+        #expect(mac.hiddenReads == 2)
+    }
+
     @Test func c5_usesTheSizeThatTheWindowHasNow() throws {
         let mac = FakeMac()
         mac.add(safari, lost)
@@ -333,6 +342,8 @@ import Testing
         let report = try gather(arguments, on: mac)
         #expect(mac.requests.isEmpty)
         #expect(report.status == 1 && report.lines[0].hasPrefix("The displays changed during this run"))
+        // omnipark-check looks for these words, or it would take the line for one about an application.
+        #expect(report.lines[0].contains("macOS did not answer"))
     }
 
     /// Also with nothing to move, because the windows were compared with the old displays.
@@ -512,6 +523,26 @@ import Testing
             let report = try gather(on: mac)
             #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
         }
+    }
+
+    @Test(arguments: [[], ["--dry-run"]]) func c15_saysWhenMacOSRefusesToSayIfAWindowIsOpen(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refused)
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
+        #expect(!report.text.contains("No window is out of reach."))
+    }
+
+    @Test func c15_raisesNoAlarmForARefusalThatDoesNotMatter() throws {
+        let mail = app(3, "Mail", hidden: true)
+        let mac = FakeMac(applications: [notes, safari, mail])
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAndGone)
+        mac.add(notes, inView, reported: false, offScreen: .refused)
+        mac.add(notes, rect(9000, 0, 1, 1), reported: false, offScreen: .refused)
+        mac.add(mail, lost, reported: false, offScreen: .refused)
+        mac.add(app(77, "Agent"), lost, reported: false, offScreen: .refused)
+        let report = try gather(on: mac)
+        #expect(report.status == 0 && report.lines[0] == "No window is out of reach.", "\(report.text)")
     }
 
     private var short: Limits {

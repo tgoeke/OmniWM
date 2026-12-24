@@ -159,25 +159,31 @@ enum FixedWaits {
             for character in rest.prefix(count) where character == "\n" { code.append(character) }
             rest = rest.dropFirst(count)
         }
+        func startsText() -> Bool { rest.drop { $0 == "#" }.first == "\"" }
         func skipText() {
-            let quotes = rest.starts(with: "\"\"\"") ? 3 : 1
-            let mark = String(repeating: "\"", count: quotes)
-            skip(quotes)
+            // A raw text, such as #"a \#(b)"#, has the same number of "#" at each end and after a backslash.
+            let raw = String(rest.prefix { $0 == "#" })
+            skip(raw.count)
+            // In a raw text on one line, such as #""""#, three quotes do not start a text of several lines.
+            let isLong = rest.starts(with: "\"\"\"") && (raw.isEmpty || rest.dropFirst(3).first == "\n")
+            let mark = String(repeating: "\"", count: isLong ? 3 : 1) + raw
+            let escape = "\\" + raw
+            skip(isLong ? 3 : 1)
             while !rest.isEmpty, !rest.starts(with: mark) {
-                guard rest.starts(with: "\\(") else {
-                    skip(rest.first == "\\" ? 2 : 1)
+                guard rest.starts(with: escape + "(") else {
+                    skip(rest.starts(with: escape) ? escape.count + 1 : 1)
                     continue
                 }
-                rest = rest.dropFirst()
+                rest = rest.dropFirst(escape.count)
                 var depth = 0
                 repeat {
-                    if rest.first == "\"" { skipText(); continue }
+                    if startsText() { skipText(); continue }
                     if rest.first == "(" { depth += 1 }
                     if rest.first == ")" { depth -= 1 }
                     if let first = rest.popFirst() { keep(first) }
                 } while !rest.isEmpty && depth > 0
             }
-            skip(quotes)
+            skip(mark.count)
             code += "\"\""
         }
         while let first = rest.first {
@@ -186,7 +192,7 @@ enum FixedWaits {
             } else if rest.starts(with: "/*") {
                 while !rest.isEmpty, !rest.starts(with: "*/") { skip(1) }
                 skip(2)
-            } else if first == "\"" {
+            } else if startsText() {
                 skipText()
             } else {
                 keep(first)

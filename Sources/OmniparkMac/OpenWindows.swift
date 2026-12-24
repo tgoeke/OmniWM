@@ -36,15 +36,13 @@ struct OpenWindows {
         guard !spacesInView.isEmpty else { return nil }
     }
 
-    /// Nil if the window has closed.
-    func look(at window: ListedWindow) -> OffScreenWindow? {
+    /// Nil if macOS refuses to say.
+    func isOpenHere(_ window: ListedWindow) -> Bool? {
         var isOpen = false
         guard isOrderedIn(connection, CGWindowID(window.number), &isOpen) == .success else { return nil }
-        guard isOpen else { return OffScreenWindow(window: window, isOpen: false, isOnAnotherSpace: false) }
+        guard isOpen else { return false }
         // 7 asks for every kind of Space.
         let spaces = copyWindowSpaces(connection, 7, [window.number] as CFArray)?.takeRetainedValue() as? [Int]
-        return OffScreenWindow(
-            window: window, isOpen: true,
-            isOnAnotherSpace: spaces.map { !$0.isEmpty && spacesInView.isDisjoint(with: $0) } ?? false)
+        return spaces.map { $0.isEmpty || !spacesInView.isDisjoint(with: $0) }
     }
 }
