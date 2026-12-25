@@ -21,7 +21,8 @@ enum Fault: CaseIterable, Sendable {
     case dryRunMovesTheLostWindow, dryRunMovesAnother
     case unminimizes, movesTheHiddenWindow, doesNotCount, countsWrongly, closesATestWindow
     case mixesUpTheCounts, rescuesAMinimizedWindow, rescuesAHiddenWindow
-    case rescuesSkippedWindowsThatAreOutside
+    case rescuesSkippedWindowsThatAreOutside, countsNothingWhenItRescues, dryRunCountsNothingWithALostWindow
+    case dryRunClosesAWindowThatIsNotInView, closesAWindowThatIsNotInView
 }
 
 /// A desk with invented windows, and a stand-in for `gather-windows` that works or has one fault.
@@ -51,6 +52,10 @@ final class FakeDesk: Desk {
     ]
     /// The numbers of windows that are closed, minimized or in a hidden application.
     var notOpen: Set<Int> = []
+    /// Tabs, helper windows and closed windows, which their application does not report.
+    var notReported: Set<Int> = []
+    /// Applications that do not say which windows they have.
+    var silent: Set<Int32> = []
     /// Called after each test window has opened, so between two runs.
     var afterOpening: (FakeDesk) -> Void = { _ in }
     /// Called before each run of the command.
@@ -62,7 +67,8 @@ final class FakeDesk: Desk {
     var cannotOpen: TestWindow?
     /// How each run ends, except for what it does to the windows.
     var changeRun: (inout Run, _ arguments: [String]) -> Void = { _, _ in }
-    var macOSPullsBackWindowsThatAreOutside = false
+    /// Where macOS puts windows that are wholly outside, instead of leaving them there.
+    var macOSPullsBackTo: CGFloat?
     var frozenRecovers = false
 
     private(set) var kinds: [Int: TestWindow] = [:]
@@ -80,6 +86,11 @@ final class FakeDesk: Desk {
     func windows() -> [Window]? { list }
     func isOpen(_ window: Window) -> Bool { !notOpen.contains(window.number) }
 
+    func reportedWindows(of pid: Int32) -> Set<Int>? {
+        silent.contains(pid) ? nil
+            : Set((list ?? []).filter { $0.pid == pid }.map(\.number)).subtracting(notReported)
+    }
+
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? {
         guard kind != cannotOpen else { return nil }
         everOpened += 1
@@ -88,7 +99,7 @@ final class FakeDesk: Desk {
         let number = 100 + everOpened
         kinds[number] = kind
         var frame = frame
-        if macOSPullsBackWindowsThatAreOutside, frame.minX > 4500 { frame.origin.x = 4000 }
+        if let macOSPullsBackTo, frame.minX > 4500 { frame.origin.x = macOSPullsBackTo }
         list?.append(
             Window(
                 number: number, pid: Int32(number), application: application(kind), isTest: true,
@@ -151,6 +162,7 @@ final class FakeDesk: Desk {
             if fault == .dryRunShowsTheOwnersWindow { change(2) { $0.isOnScreen = true } }
             if fault == .dryRunOpensTheOwnersWindowAgain { openAgain(2) }
             if fault == .dryRunUnminimizes { change(first(.minimized)) { $0.isOnScreen = true } }
+            if fault == .dryRunClosesAWindowThatIsNotInView { list?.removeAll { $0.number == 2 } }
             if fault == .dryRunHidesTheOwnersWindow { change(1) { $0.isOnScreen = false } }
         } else {
             rescue(lost)
@@ -170,7 +182,13 @@ final class FakeDesk: Desk {
             lines.append("Omnipark Test Frozen: safe to close")
         }
         if let doesNotAnswer { lines.append("\(doesNotAnswer) did not answer, so its windows could not be checked.") }
-        if fault != .doesNotCount { lines.append(counts) }
+        let countsNothing = !lost.isEmpty
+            && (isDryRun ? fault == .dryRunCountsNothingWithALostWindow : fault == .countsNothingWhenItRescues)
+        if countsNothing {
+            lines.append("Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.")
+        } else if fault != .doesNotCount {
+            lines.append(counts)
+        }
 
         var status: Int32 = isDryRun && !lost.isEmpty || hasFrozen || doesNotAnswer != nil ? 1 : 0
         if fault == .dryRunSaysZeroWithALostWindow, isDryRun { status = 0 }
@@ -205,6 +223,7 @@ final class FakeDesk: Desk {
         case .movesATestWindowInReach: move(first(.normal), by: 3)
         case .movesTheOwnersWindow: move(1, by: 3)
         case .closesTheOwnersWindow: list?.removeAll { $0.number == 1 }
+        case .closesAWindowThatIsNotInView: list?.removeAll { $0.number == 2 }
         case .opensTheOwnersWindowAgain: openAgain(2)
         case .hidesTheOwnersWindow: change(1) { $0.isOnScreen = false }
         case .unminimizes: change(first(.minimized)) { $0.isOnScreen = true }

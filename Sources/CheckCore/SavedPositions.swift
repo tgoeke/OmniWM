@@ -26,7 +26,8 @@ public struct SavedPositions: Sendable {
         }
     }
 
-    /// Deletes the file only if `deliver` says that the report was shown, or if it can never be understood.
+    /// Deletes the file only if `deliver` says that the report was shown. The next `save` replaces one that
+    /// cannot be read.
     @MainActor public func compare(
         with windows: () -> [Window]?, deliver: (CheckReport) -> Bool
     ) throws(Problem) {
@@ -35,10 +36,7 @@ public struct SavedPositions: Sendable {
         // Stays open until the end, so that no newer file can get the same number.
         let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         guard let data = try? handle.readToEnd() ?? Data() else { throw .unreadable }
-        guard let saved = try? JSONDecoder().decode([Window].self, from: data) else {
-            try? alone { delete(ifStill: handle) }
-            throw .unreadable
-        }
+        guard let saved = try? JSONDecoder().decode([Window].self, from: data) else { throw .unreadable }
         guard let windows = windows() else { throw .noWindowList }
         if deliver(Comparison(before: saved, after: windows).report) { try? alone { delete(ifStill: handle) } }
     }

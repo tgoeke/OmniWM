@@ -118,7 +118,7 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(0.4, 0.05...1, "Before the last look at returned windows, because some change a moment later")
 
         case .rescueRequest:
-            Definition(1, 0.1...5, "For an application to answer one request. parktest uses it too")
+            Definition(1, 0.1...5, "For an application to answer one request. The other tools use it too")
         case .rescueReading:
             Definition(4, 0.5...20, "From the start until the windows of every application are read")
         case .rescueMoving:

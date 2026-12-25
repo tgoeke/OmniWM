@@ -42,6 +42,8 @@ struct Results {
     }
 
     mutating func measured(_ criterion: Criterion, _ text: String) {
+        // The same can be measured in every run.
+        guard results[criterion]?.measurements.contains(text) != true else { return }
         results[criterion, default: Result()].measurements.append(text)
     }
 
