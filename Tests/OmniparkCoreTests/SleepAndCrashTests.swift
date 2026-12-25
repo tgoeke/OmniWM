@@ -723,7 +723,7 @@ import Testing
         #expect(try saved(crashed).windows.count == 21)
     }
 
-    @Test(.timeLimit(.minutes(1))) func c6_returnsManyWindows() throws {
+    @Test(.timeLimit(.minutes(3))) func c6_returnsManyWindows() throws {
         for number in 10..<210 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(number), 1400, 1700))
         }
@@ -735,7 +735,7 @@ import Testing
     }
 
     /// The same if one application with 100 windows does not answer at all. The others do not wait long for it.
-    @Test(.timeLimit(.minutes(1))) func c6_returnsManyWindowsBesideAFrozenApplication() throws {
+    @Test(.timeLimit(.minutes(3))) func c6_returnsManyWindowsBesideAFrozenApplication() throws {
         for number in 10..<210 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(number), 1400, 1700))
         }

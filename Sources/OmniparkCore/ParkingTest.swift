@@ -186,7 +186,7 @@ public final class ParkingTest {
         var limits = ParkingLimits(settings)
         var chosenTime: Duration?
         switch command {
-        case .plan, .restore, .settings: return nil
+        case .plan, .restore, .settings, .log: return nil
         case .own(let putBack, let hold):
             (trial, mayPutBack) = (.own, putBack)
             chosenTime = hold.map(Duration.minutes)
@@ -867,11 +867,14 @@ public final class ParkingTest {
         var end = mac.awake + limits.movingLate
         // For a window that never stays.
         let latest = end + limits.returning
+        defer { mac.note(.watchEnded) }
         while mac.awake < min(end, latest) {
             mac.wait(limits.returnPause)
             observe()
             // Before sleep, because the key that wakes the Mac counts as one too.
+            mac.note(.lookBegan)
             for index in windows.indices { lookWhetherTaken(index) }
+            mac.note(.lookEnded(windows: windows.count))
             if returnAgain(watched, since: look) { end = mac.awake + limits.movingLate }
             if hasSlept { waitAfterSleep() }
             if knownSleep != look.sleep { return false }
@@ -924,6 +927,7 @@ public final class ParkingTest {
             }
             if target != windows[index].target { windows[index].inPlaceAt = nil }
             windows[index].target = target
+            mac.note(.wanted(windows[index].window.number, target))
         }
     }
 
@@ -994,6 +998,9 @@ public final class ParkingTest {
             windows[index].final = frame
             windows[index].hasReturned = isCurrent && isInPlace(windows[index], on: physical)
             if !windows[index].hasReturned { keepIfNeeded(index, .open(frame), on: physical) }
+        }
+        for window in windows where window.parkedAt != nil {
+            mac.note(.ended(window.window.number, window.hasReturned ? .back : window.end?.asEnd ?? .notBack))
         }
     }
 

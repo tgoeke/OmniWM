@@ -22,6 +22,14 @@ enum WindowState {
     }
     var isOpen: Bool { if case .open = self { true } else { false } }
     var isGone: Bool { if case .gone = self { true } else { false } }
+    /// For a window that is not back.
+    var asEnd: WindowEnd {
+        switch self {
+        case .open, .noAnswer, .noPlace: .notBack
+        case .notShown, .notReported: .notInView
+        case .gone: .closed
+        }
+    }
 }
 
 /// The applications that kept a look at several windows waiting.

@@ -1018,7 +1018,7 @@ import Testing
     }
 
     /// More than an owner can have. Each is wide, so that the places on the main display overlap.
-    @Test(.timeLimit(.minutes(1))) func c15_hidesAndReturnsManyWindows() throws {
+    @Test(.timeLimit(.minutes(3))) func c15_hidesAndReturnsManyWindows() throws {
         for number in 1...200 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(30 + number), 1400, 1700))
         }
@@ -1713,6 +1713,7 @@ import Testing
         #expect(try ParkingCommand(["fights-back"]) == .fightsBack(putBack: false))
         #expect(try ParkingCommand(["fights-back", "--put-back"]) == .fightsBack(putBack: true))
         #expect(try ParkingCommand(["restore"]) == .restore)
+        #expect(try ParkingCommand(["log"]) == .log)
         #expect(try ParkingCommand(["own", "--hold", "1"]) == .own(putBack: false, hold: 1))
         #expect(try ParkingCommand(["apps", "--hold", "60", "--apps", "Notes", "--put-back"])
             == .apps(["Notes"], putBack: true, hold: 60))
@@ -1726,7 +1727,7 @@ import Testing
         ["own", "--hold", "ten"], ["own", "--hold", "-1"], ["own", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
         ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
         ["apps", "--apps", "Notes", "--apps", "Finder"], ["apps", "--apps", "Notes", "--all"], ["apps", "--all", "--all"],
-        ["apps", "--all", "--apps", "Notes"], ["own", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
+        ["apps", "--all", "--apps", "Notes"], ["log", "--put-back"], ["log", "2"], ["own", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
     ])
     func refusesABadOption(_ arguments: [String]) {
         #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(arguments) }

@@ -339,7 +339,7 @@ extension Double {
 }
 
 extension CGFloat {
-    fileprivate var text: String {
+    var text: String {
         let rounded = (self * 100).rounded() / 100
         return rounded == rounded.rounded() ? "\(Int(rounded))" : "\(rounded)"
     }

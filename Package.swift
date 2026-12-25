@@ -25,8 +25,12 @@ let package = Package(
             swiftSettings: strict),
         .testTarget(
             name: "OmniparkMacTests",
-            dependencies: ["CVirtualDisplay", "OmniparkCore", "OmniparkMac", "OmniparkSettings", "TestAppCore"],
+            dependencies: ["CVirtualDisplay", "LogProbe", "OmniparkCore", "OmniparkMac", "OmniparkSettings", "TestAppCore"],
             swiftSettings: strict),
+        // Writes a log about invented windows, so that a test can kill it.
+        .executableTarget(
+            name: "LogProbe", dependencies: ["OmniparkCore", "OmniparkMac"],
+            path: "Tests/LogProbe", swiftSettings: strict),
         .testTarget(
             name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "OmniparkSettings", "TestAppCore"],
             swiftSettings: strict),

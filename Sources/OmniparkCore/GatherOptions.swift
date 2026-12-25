@@ -26,4 +26,9 @@ public struct GatherOptions: Equatable, Sendable {
             }
         }
     }
+
+    /// How a log calls the run.
+    public var logTitle: String {
+        "gather-windows" + (all ? " --all" : "") + (dryRun ? " --dry-run" : "") + (force ? " --force" : "")
+    }
 }

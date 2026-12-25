@@ -110,7 +110,7 @@ enum FixedWaits {
     private static let number = #"(?<![\w$])(?<![\w)\]}?!>]\.)(?!0+(\.0+)?(?!\w|\.\d))\d"#
     /// What a name must have in it if its number has nothing to do with time.
     private static let otherNumbers =
-        #"([bB]ytes|[sS]ize|[wW]idth|[hH]eight|[oO]ffset|[pP]iece|[rR]ounding|[aA]lpha|[pP]osition|[vV]ersion|[vV]endor|[pP]roduct|[sS]erial|[sS]tatus|[rR]efusals|freezeRange|countRange|windowRange|applicationCount|mostRuns)"#
+        #"([bB]ytes|[sS]ize|[wW]idth|[hH]eight|[oO]ffset|[pP]iece|[rR]ounding|[aA]lpha|[pP]osition|[vV]ersion|[vV]endor|[pP]roduct|[sS]erial|[sS]tatus|[rR]efusals|[lL]ogs|freezeRange|countRange|windowRange|applicationCount|mostRuns)"#
 
     private struct Call {
         let start: Int
