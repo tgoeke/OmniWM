@@ -153,8 +153,8 @@ public final class ParkingTest {
     /// When `parktest` began to add or remove its display.
     private var stepStart = Duration.zero
     private var wasCreated = false
-    /// The applications that did not answer when their windows were returned the last time.
-    private var silent: Set<Int32> = []
+    /// How often the application of a window did not answer the request to return it.
+    private var failures: [Int: Int] = [:]
     /// Then the owner may have moved a window that was not hidden, so it is saved but not returned.
     private var wasUsedWhileAdding = false
     /// Only until its numbers are verified. The ID can change during sleep.
@@ -849,18 +849,25 @@ public final class ParkingTest {
             place, on: now, asMuchAs: windows[index].window.frame, on: watch.start.map { ($0.key, $0.frame) })
     }
 
-    /// One round. An application that does not answer is asked only once in it, and last in the next one, so that
-    /// it does not hold up the windows of the others.
+    /// One round. An application that does not answer is asked only once in it, and after all others in the next
+    /// one, so that it does not hold them up. It is then asked for another window, in case only one is stuck.
     private func giveBack(_ moved: [Int], while mayMove: () -> Bool) {
-        let wasSilent = silent
-        silent = []
-        let isLate = { (index: Int) in wasSilent.contains(self.windows[index].window.pid) }
-        for index in moved.filter({ !isLate($0) }) + moved.filter(isLate)
+        let slow = Set(failures.keys.map { windows[$0].window.pid })
+        let turns = moved.enumerated().sorted { one, other in
+            let ranks = [one, other].map { slow.contains(windows[$0.element].window.pid) ? 1 + failures[$0.element, default: 0] : 0 }
+            return (ranks[0], one.offset) < (ranks[1], other.offset)
+        }
+        var silent: Set<Int32> = []
+        for (_, index) in turns
         where !hasSlept && !silent.contains(windows[index].window.pid) && !isBack(index) && mayMove() {
             do {
                 try mac.put(windows[index].window.number, at: windows[index].target, limits: limits, mayCorrect: mayMove)
                 windows[index].wasAskedBack = true
-            } catch { silent.insert(windows[index].window.pid) }
+                failures[index] = nil
+            } catch {
+                silent.insert(windows[index].window.pid)
+                failures[index, default: 0] += 1
+            }
         }
     }
 

@@ -764,7 +764,7 @@ import Testing
         let crashed = try crash()
         crashed.displays.removeAll { $0.id == 4 }
         _ = restore(crashed)
-        #expect(crashed.frame(of: 3) == rect(0, 30, 1692, 1860))
+        #expect(crashed.frame(of: 3) == rect(30, 30, 1692, 1860))
     }
 
     /// It was on two displays, and the smaller part of its place is gone.

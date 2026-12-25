@@ -74,15 +74,15 @@ import Testing
     @Test func startsAgainWhenThereIsNoRoom() {
         var placement = Placement(area: rect(0, 30, 1000, 800))
         let size = CGSize(width: 900, height: 740)
-        #expect((0..<4).map { _ in placement.place(size).origin } == [
-            CGPoint(x: 0, y: 30), CGPoint(x: 30, y: 60), CGPoint(x: 60, y: 90), CGPoint(x: 0, y: 30),
+        #expect((0..<5).map { _ in placement.place(size).origin } == [
+            CGPoint(x: 0, y: 30), CGPoint(x: 30, y: 60), CGPoint(x: 60, y: 90), CGPoint(x: 90, y: 90), CGPoint(x: 0, y: 30),
         ])
     }
 
     @Test func makesALargeWindowJustFit() {
         var placement = Placement(area: rect(0, 30, 1000, 800))
         #expect(placement.place(CGSize(width: 1200, height: 500)) == rect(0, 30, 1000, 500))
-        #expect(placement.place(CGSize(width: 400, height: 900)) == rect(0, 30, 400, 800))
+        #expect(placement.place(CGSize(width: 400, height: 900)) == rect(30, 30, 400, 800))
     }
 }
 

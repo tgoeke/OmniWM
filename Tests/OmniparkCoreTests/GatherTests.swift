@@ -61,6 +61,16 @@ import Testing
         #expect(mac.frames.allSatisfy { mainArea.contains($0) })
     }
 
+    /// As seen in the demo: a window as high as the display covered a smaller one completely.
+    @Test func c4_aHighWindowIsMovedOnlyToTheSide() throws {
+        let mac = FakeMac()
+        mac.add(safari, rect(5051, 0, 800, 600))
+        mac.add(notes, rect(5051, 0, 2160, 1860))
+        mac.add(safari, rect(5051, 0, 1692, 1290))
+        #expect(try gather(on: mac).status == 0)
+        #expect(mac.frames == [rect(60, 90, 800, 600), rect(30, 30, 2160, 1860), rect(0, 30, 1692, 1290)])
+    }
+
     /// README.md states this limit. Both windows are in view, so nothing is lost.
     @Test func c4_aRescuedWindowCanCoverAnotherOne() throws {
         let full = FakeMac()

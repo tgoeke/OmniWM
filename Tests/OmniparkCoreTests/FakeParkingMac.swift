@@ -76,6 +76,8 @@ final class FakeParkingMac: ParkingMac {
     var lastInput: Duration?
     /// Applications that do not answer until a time.
     var frozenUntil: [Int32: Duration] = [:]
+    /// Only requests to move these get no answer.
+    var stuckWindows: Set<Int> = []
     private var events: [(time: Duration, run: () -> Void)] = []
     private var unread: [DisplayReading] = []
     private var sharedKeys: Set<String> = []
@@ -300,7 +302,8 @@ final class FakeParkingMac: ParkingMac {
         if let parking = displays.first(where: \.hasParkingNumbers) {
             stranded = Set(windowsByNumber.filter { number, window in
                 let isFrozen = frozenUntil[window.pid].map { now < $0 } ?? false
-                return parking.frame.covers(window.frame) && !ignoresMoves.contains(number) && !isFrozen
+                return parking.frame.covers(window.frame) && !ignoresMoves.contains(number)
+                    && !stuckWindows.contains(number) && !isFrozen
             }.keys)
         }
         if removes { displays.removeAll { $0.id == Self.parkingID || $0.hasParkingNumbers } }
@@ -346,6 +349,10 @@ final class FakeParkingMac: ParkingMac {
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         actions.append(.position(window, position))
         try checkAnswer(windowsByNumber[window]?.pid)
+        if stuckWindows.contains(window) {
+            now += .seconds(1)
+            throw NoAnswer()
+        }
         if !ignoresMoves.contains(window) { windowsByNumber[window]?.frame.origin = position }
         onMove(window)
         testAppNotices(window)

@@ -1105,6 +1105,17 @@ import Testing
         #expect(report.text.contains("Not every window returned to its place: Safari") && mac.saved != nil, "\(report.text)")
     }
 
+    @Test func c12_stuckWindowsDoNotKeepTheOthersOfTheirApplication() throws {
+        for number in 1...4 { mac.add(number, safari, rect(200, Double(number * 100), 800, 600)) }
+        mac.at(.seconds(10)) { [mac] in
+            mac.stuckWindows = [1, 2]
+            mac.stopWasRequested = true
+        }
+        let report = try run(.apps(nil, putBack: false))
+        for number in 3...4 { #expect(mac.frame(of: number) == rect(200, Double(number * 100), 800, 600), "\(report.text)") }
+        #expect(report.status != 0 && mac.saved != nil)
+    }
+
     /// The application answers, but moves nothing for the first five seconds.
     @Test func c10_theDisplayStaysUntilASlowWindowIsBack() throws {
         addAppWindows()
