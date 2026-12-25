@@ -16,6 +16,16 @@ public protocol LogWriter: Sendable {
 /// The log of one run: takes events, hands each on at once, and names the known cases among them.
 /// Nothing here can change what a run does.
 public final class RunLog: Sendable {
+    /// Either an interruption or the normal end wins, and the other one then does nothing.
+    private enum Phase: Sendable {
+        case running, interrupted
+        /// The normal end has won: it changes the saved positions, writes its result, and has written it.
+        case ending, finished, closed
+    }
+
+    /// Every log starts with this. Only files that do are printed or deleted.
+    public static let marker = "omnipark log 5e0c8a41: "
+
     private struct State: Sendable {
         var cases: KnownCases?
         /// The place of each window that was written last. A window is missing until it was seen for the first
@@ -25,8 +35,8 @@ public final class RunLog: Sendable {
         var lastInput = ""
         var looks: [Duration] = []
         var lookStart = Duration.zero
-        var isFinished = false
-        var wasInterrupted = false
+        var phase = Phase.running
+        var hasEnded: Bool { phase != .running && phase != .ending }
     }
 
     private let writer: any LogWriter
@@ -39,13 +49,13 @@ public final class RunLog: Sendable {
         self.start = start
         state = Mutex(State(cases: slowLook.map { KnownCases(slowLook: $0, ownPid: pid) }))
         let time = start.formatted(date: .long, time: .standard)
-        writer.write(Self.printable("\(title), process \(pid), started \(time)") + "\n")
+        writer.write(Self.marker + Self.printable("\(title), process \(pid), started \(time)") + "\n")
     }
 
     /// Both times are measured from the start. `time` stands still while the Mac sleeps.
     func add(_ event: RunEvent, at time: Duration, onTheWall wall: Duration) {
         state.withLock { state in
-            guard !state.isFinished else { return }
+            guard !state.hasEnded else { return }
             if let text = Self.text(event, at: time, &state) {
                 // Only to the second, so that the log does not show how somebody types.
                 let isInput = if case .input = event { true } else { false }
@@ -60,32 +70,44 @@ public final class RunLog: Sendable {
     /// Only for the moment after an application has answered. Before a request, the checks of the run would get old.
     func catchUp() { writer.catchUp() }
 
-    /// For a signal that ends the program at once. Nothing is asked of any window from then on.
-    public func interrupt(signal: Int32) {
-        let isFirst = state.withLock { state in
-            guard !state.isFinished else { return false }
-            (state.isFinished, state.wasInterrupted) = (true, true)
+    /// Before the saved positions change. An interruption comes too late from then on. False if there was one.
+    func beginEnding() -> Bool {
+        state.withLock { state in
+            if state.phase == .running { state.phase = .ending }
+            return state.phase != .interrupted
+        }
+    }
+
+    /// For a signal that ends the program at once. Nothing is asked of any window from then on. Whether the caller
+    /// should end the program: not while the normal end or an earlier signal is doing that.
+    public func interrupt(signal: Int32) -> Bool {
+        let (isFirst, isClosed) = state.withLock { state in
+            guard state.phase == .running else { return (false, state.phase == .closed) }
+            state.phase = .interrupted
             let time = Duration(inSeconds: Date().timeIntervalSince(start))
             write("\(clock(time, exact: true))  The run was INTERRUPTED by signal \(signal), so it has no result")
-            return true
+            return (true, false)
         }
         if isFirst { _ = writer.close() }
+        return isFirst || isClosed
     }
 
     /// The program ends in a moment.
-    var wasInterrupted: Bool { state.withLock { $0.wasInterrupted } }
+    public var wasInterrupted: Bool { state.withLock { $0.phase == .interrupted } }
 
     /// Only the first call counts. Gives one line if there is no complete log.
     public func finish(_ result: String, status: Int32) -> String? {
         let isFirst = state.withLock { state in
-            guard !state.isFinished else { return false }
-            state.isFinished = true
+            guard !state.hasEnded else { return false }
+            state.phase = .finished
             for line in state.cases?.finish() ?? [] { write(line) }
             if state.cases?.isAnyNamed == false { write("No known case was seen.") }
             write("Result, with exit status \(status):\n\(result)")
             return true
         }
-        return isFirst ? writer.close() : nil
+        guard isFirst else { return nil }
+        defer { state.withLock { $0.phase = .closed } }
+        return writer.close()
     }
 
     private func write(_ text: String) { writer.write(Self.printable(text) + "\n") }

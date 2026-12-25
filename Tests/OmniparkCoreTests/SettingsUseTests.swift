@@ -308,6 +308,63 @@ import Testing
     /// seems closed.
     @Test(arguments: [false, true])
     func c4_restoreKeepsThePlaceOfAWindowThatMovedDuringTheLastPause(_ seemsClosed: Bool) throws {
+        let (second, numbers, last) = try twoWindowsAtTheLastLook()
+        second.after(last - .milliseconds(50)) { second.windowsByNumber[numbers[0]] = nil }
+        second.after(last + .milliseconds(100)) {
+            if seemsClosed {
+                second.windowsByNumber[numbers[1]] = nil
+            } else {
+                second.windowsByNumber[numbers[1]]?.frame.origin = CGPoint(x: 700, y: 700)
+            }
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
+        #expect(left == [numbers[1]] && report.status == 1, "\(report.text)")
+    }
+
+    /// One window closes right before the last look, and another one comes back from being gone just then. It is moved
+    /// while the first is looked at again.
+    @Test func c4_restoreLooksAgainAtAWindowThatSeemedGoneBefore() throws {
+        let (second, numbers, last) = try twoWindowsAtTheLastLook()
+        let place = try #require(second.saved.flatMap(SavedWindows.init)?.windows.first { $0.number == numbers[1] }).frame
+        var window = try #require(second.windowsByNumber[numbers[1]])
+        second.windowsByNumber[numbers[1]] = nil
+        window.frame = place
+        second.after(last - .milliseconds(50)) {
+            second.windowsByNumber[numbers[0]] = nil
+            second.windowsByNumber[numbers[1]] = window
+        }
+        second.after(last + .milliseconds(100)) {
+            #expect(second.saved != nil)
+            second.windowsByNumber[numbers[1]]?.frame.origin = CGPoint(x: 700, y: 700)
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        #expect(second.windowsByNumber[numbers[1]]?.frame.origin == CGPoint(x: 700, y: 700))
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
+        #expect(left.contains(numbers[1]) && report.status == 1, "\(report.text)")
+    }
+
+    /// A display changes for good or for a moment, or the Mac sleeps, during the pause before the very last look.
+    @Test(arguments: ["changes", "changes for a moment", "sleeps"])
+    func c4_restoreKeepsEveryPlaceIfTheDisplaysChangeAtTheEnd(_ event: String) throws {
+        let (second, numbers, last) = try twoWindowsAtTheLastLook()
+        let saved = second.saved
+        second.after(last - .milliseconds(50)) { second.windowsByNumber[numbers[0]] = nil }
+        second.after(last + .milliseconds(100)) {
+            guard event != "sleeps" else { return second.sleep(for: .seconds(30)) }
+            second.move(2, to: CGPoint(x: 100, y: -1890))
+            if event == "changes for a moment" { second.move(2, to: CGPoint(x: 0, y: -1890)) }
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        #expect(second.saved == saved && report.status == 1, "\(report.text)")
+        #expect(report.lines == [
+            "The displays changed or the Mac slept at the end, so the windows may not be in their place.",
+            "The saved positions were kept. Run parktest restore again.",
+        ])
+    }
+
+    /// Two windows after a crash, and the time from the start of `restore` to its last look at them.
+    private func twoWindowsAtTheLastLook() throws -> (mac: FakeParkingMac, numbers: [Int], last: Duration) {
         mac.add(9, notes, rect(200, 200, 800, 600))
         var crashed: FakeParkingMac?
         mac.at(.seconds(60)) { [mac] in crashed = mac.afterCrash() }
@@ -321,18 +378,7 @@ import Testing
         first.onAsk = { last = first.now - start }
         #expect(ParkingRestore(on: first, settings: try file("{}")).run().status == 0)
         try #require(first.saved == nil)
-
-        second.after(last - .milliseconds(50)) { second.windowsByNumber[numbers[0]] = nil }
-        second.after(last + .milliseconds(100)) {
-            if seemsClosed {
-                second.windowsByNumber[numbers[1]] = nil
-            } else {
-                second.windowsByNumber[numbers[1]]?.frame.origin = CGPoint(x: 700, y: 700)
-            }
-        }
-        let report = ParkingRestore(on: second, settings: try file("{}")).run()
-        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
-        #expect(left == [numbers[1]] && report.status == 1, "\(report.text)")
+        return (second, numbers, last)
     }
 
     /// The owner drags a window that is back, at any time in the seconds that `restore` takes. Then a display

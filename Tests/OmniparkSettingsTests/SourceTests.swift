@@ -146,6 +146,9 @@ import Testing
         #expect(parking.contains("let mac: any ParkingMac = log.map { LoggedParkingMac(running, log: $0) } ?? running"))
         let macs = parking.matches(of: /\bon: (\w+)/).map(\.output.1)
         #expect(macs.count == 3 && Set(macs) == ["mac"])
+        // After an interruption, `end` lets the signal end the program.
+        #expect(rescue.matches(of: /log\?\.end\(/).count == 2 && parking.matches(of: /log\?\.end\(/).count == 1)
+        for program in [rescue, parking] { #expect(!program.contains("log?.finish(")) }
         #expect(parking.contains(/withExtendedLifetime\(log\.map \{ logInterruptions\(in: \$0\) \}\) \{\s*finish\(ParkingRestore\(/))
     }
 

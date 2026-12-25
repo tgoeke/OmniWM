@@ -23,8 +23,10 @@ fail() {
 [[ -z "$(ls -A "$home")" ]] || fail "a file was created"
 
 mkdir -p "$logs" "$home/.config/omnipark"
-echo "the older one" > "$logs/20261225T100000.000Z-parktest-5.log"
-echo "the last one" > "$logs/20261225T100001.000Z-gather-windows-4.log"
+marker="omnipark log 5e0c8a41: "
+echo "${marker}the older one" > "$logs/20261225T100000.000Z-parktest-5.log"
+echo "${marker}the last one" > "$logs/20261225T100001.000Z-gather-windows-4.log"
+echo "a file of the owner" > "$logs/20261225T100002.000Z-parktest-6.log"
 echo "not a log" > "$logs/zzz.log"
 # A mistake in the settings does not matter here.
 echo "nonsense" > "$home/.config/omnipark/settings.json"

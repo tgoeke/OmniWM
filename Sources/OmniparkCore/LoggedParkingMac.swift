@@ -229,10 +229,11 @@ public final class LoggedParkingMac: ParkingMac {
     public var terminalName: String? { mac.terminalName }
     public var terminalPid: Int32? { mac.terminalPid }
 
-    public func save(_ data: Data) -> Bool { mac.save(data) }
+    // After an interruption, the saved positions stay as they are.
+    public func save(_ data: Data) -> Bool { log.beginEnding() && mac.save(data) }
     public func readSaved() throws(Unreadable) -> Data? { try mac.readSaved() }
-    public func deleteSaved() -> Bool { mac.deleteSaved() }
-    public func setSavedAside() -> String? { mac.setSavedAside() }
+    public func deleteSaved() -> Bool { log.beginEnding() && mac.deleteSaved() }
+    public func setSavedAside() -> String? { log.beginEnding() ? mac.setSavedAside() : nil }
     public var savedPath: String { mac.savedPath }
     public var date: Date { mac.date }
     public var macStart: String? { mac.macStart }

@@ -87,7 +87,7 @@ final class MemoryLog: LogWriter {
         }
         let outcome = try run(scenario)
         let text = outcome.log.text
-        #expect(text.hasPrefix("parktest apps --apps, process 0, started "))
+        #expect(text.hasPrefix("omnipark log 5e0c8a41: parktest apps --apps, process 0, started "))
         #expect(text.contains("Result, with exit status 0:\n\(outcome.report.text)\n"))
         for message in outcome.mac.messages { #expect(text.contains("Printed: \(message)")) }
         #expect(outcome.log.lines.count { $0.contains(": asked to ") } == outcome.mac.requestCount)
@@ -132,12 +132,61 @@ final class MemoryLog: LogWriter {
         rescue.add(notes, inView)
         let log = MemoryLog()
         let runLog = RunLog("x", pid: 1, to: log, start: Date())
-        runLog.interrupt(signal: 2)
+        #expect(runLog.interrupt(signal: 2))
         #expect(throws: NoAnswer.self) { try LoggedParkingMac(parking, log: runLog).setPosition(.zero, of: 1) }
         #expect(throws: NoAnswer.self) { try LoggedMac(rescue, log: runLog, start: .now) { nil }.setPosition(.zero, of: 0) }
         #expect(parking.requestCount == 0 && rescue.requests.isEmpty)
         #expect(runLog.finish("one", status: 0) == nil)
         #expect(log.lines.count == 2 && log.lines[1].hasSuffix("  The run was INTERRUPTED by signal 2, so it has no result"))
+    }
+
+    /// Ctrl-C comes during the first look of `restore` at the displays, in the middle, or during the last one, which
+    /// comes right before the file is changed.
+    @Test(arguments: [0, 0.5, 1])
+    func c1_anInterruptedRestoreChangesNoSavedPosition(_ part: Double) throws {
+        let mac = FakeParkingMac()
+        mac.add(1, notes, inside)
+        var crashed: FakeParkingMac?
+        mac.at(.seconds(10)) { [mac] in crashed = mac.afterCrash() }
+        _ = try #require(ParkingTest(.apps(nil, putBack: false), on: mac, settings: Settings())).run()
+        let first = try #require(crashed)
+        let second = first.afterCrash()
+        let saved = try #require(second.saved)
+        let file = SettingsFile(path: "/no/such/file")
+        var looks = 0
+        first.onReadings = { looks += 1 }
+        #expect(ParkingRestore(on: first, settings: file).run().status == 0 && first.saved == nil)
+
+        let log = RunLog("x", pid: 1, to: MemoryLog(), start: Date())
+        var left = Int(Double(looks - 1) * part)
+        second.onReadings = {
+            if left == 0 { _ = log.interrupt(signal: 2) }
+            left -= 1
+        }
+        _ = ParkingRestore(on: LoggedParkingMac(second, log: log), settings: file).run()
+        #expect(log.wasInterrupted && second.saved == saved && second.setAside == nil)
+    }
+
+    @Test func c1_eitherTheEndOrTheInterruptionWins() {
+        let mac = FakeParkingMac()
+        mac.saved = Data("a".utf8)
+        let (memory, other) = (MemoryLog(), FakeParkingMac())
+        let ending = RunLog("x", pid: 1, to: memory, start: Date())
+        #expect(LoggedParkingMac(mac, log: ending).deleteSaved() && mac.saved == nil)
+        // Too late: the end goes on, and writes its result.
+        #expect(!ending.interrupt(signal: 2) && !ending.wasInterrupted)
+        #expect(ending.finish("one", status: 0) == nil)
+        #expect(memory.text.hasSuffix("Result, with exit status 0:\none\n") && !memory.text.contains("INTERRUPTED"))
+        // Everything is written, so a signal ends a program that waits for a reader of its output.
+        #expect(ending.interrupt(signal: 2))
+
+        other.saved = Data("b".utf8)
+        let interrupted = RunLog("x", pid: 1, to: MemoryLog(), start: Date())
+        // The first signal ends the program, once its line is written.
+        #expect(interrupted.interrupt(signal: 2) && !interrupted.interrupt(signal: 15))
+        let logged = LoggedParkingMac(other, log: interrupted)
+        #expect(!logged.save(Data()) && !logged.deleteSaved() && logged.setSavedAside() == nil)
+        #expect(other.saved == Data("b".utf8) && other.setAside == nil)
     }
 
     /// Any application can report such a place.
@@ -565,6 +614,24 @@ final class MemoryLog: LogWriter {
             mac.at(.seconds(10)) { [mac] in
                 mac.stopWasRequested = true
                 (mac.stuckWindows, mac.ignoresMoves) = ([1], [2])
+            }
+        },
+        Scenario(name: "a size that is corrected before the window is in its place, and changes later") { mac in
+            mac.add(1, notes, inside)
+            mac.at(.seconds(10)) { [mac] in
+                mac.stopWasRequested = true
+                mac.ignoresMoves = [1]
+                mac.onMove = { [mac] _ in
+                    mac.onMove = { _ in }
+                    mac.windowsByNumber[1]?.frame.size = CGSize(width: 450, height: 350)
+                    mac.onResize = { [mac] _ in
+                        mac.onResize = { _ in }
+                        mac.after(.milliseconds(200)) {
+                            mac.windowsByNumber[1]?.frame.size = CGSize(width: 800, height: 500)
+                            mac.ignoresMoves = []
+                        }
+                    }
+                }
             }
         },
         Scenario(name: "a size that is corrected, and the application changes it later") { mac in

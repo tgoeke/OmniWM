@@ -232,12 +232,12 @@ struct KnownCases: Sendable {
             if let size = history.sizeAsked {
                 let isSmall = size.width - place.width > 1 || size.height - place.height > 1
                 history.small = isSmall ? place.size : nil
+                // It took its size, so a later change of it is something else.
+                if place.size.isWithinOnePoint(of: size) { history.sizeAsked = nil }
             }
             if history.wanted?.isWithinOnePoint(of: place) == true {
                 history.forgetPlace()
                 history.settled = (time, place)
-                // It took its size, so a later change of it is something else.
-                (history.sizeAsked, history.small) = (nil, nil)
                 (undone, history.undone) = (history.undone, nil)
             } else if let settled = history.settled {
                 // Where it belongs can have changed since, or it moved together with its display.

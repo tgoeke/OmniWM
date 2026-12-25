@@ -40,7 +40,7 @@ let mac: any ParkingMac = log.map { LoggedParkingMac(running, log: $0) } ?? runn
 
 /// The log comes first, because printing waits for a reader.
 @MainActor func finish(_ report: ParkingReport) -> Never {
-    let problem = log?.finish(report.text, status: report.status)
+    let problem = log?.end(report.text, status: report.status)
     sayLast(report.text, to: report.isRefusal ? STDERR_FILENO : STDOUT_FILENO)
     if let problem { sayLast(problem, to: STDERR_FILENO) }
     exit(report.status)

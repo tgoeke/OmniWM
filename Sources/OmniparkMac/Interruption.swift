@@ -9,13 +9,23 @@ public func logInterruptions(in log: RunLog) -> [any DispatchSourceSignal] {
     StopRequest.signals.filter { !isIgnored($0) }.map { number in
         let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
         source.setEventHandler {
-            log.interrupt(signal: number)
+            guard log.interrupt(signal: number) else { return }
             signal(number, SIG_DFL)
             kill(getpid(), number)
         }
         source.resume()
         signal(number) { _ in }
         return source
+    }
+}
+
+extension RunLog {
+    /// The same as `finish`, for the end of the program. After an interruption it does not return: the signal ends the
+    /// program as soon as the last line is written, or the time for that is used up.
+    public func end(_ result: String, status: Int32) -> String? {
+        let problem = finish(result, status: status)
+        while wasInterrupted { pause() }
+        return problem
     }
 }
 

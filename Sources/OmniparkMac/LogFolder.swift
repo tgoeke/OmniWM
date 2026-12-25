@@ -1,4 +1,5 @@
 import Foundation
+import OmniparkCore
 
 /// The folder with the logs. It is the only place where this program deletes one, and it touches nothing else there.
 public struct LogFolder: Sendable {
@@ -79,21 +80,26 @@ public struct LogFolder: Sendable {
 
     /// Keeps the newest ones, and always the one of this run.
     static func deleteOldLogs(in folder: Int32, except own: String) {
-        let logs = (logs(in: folder) ?? []).filter { $0 != own && startsLikeALog($0, in: folder) }
+        let logs = (logs(in: folder) ?? []).filter { name in
+            guard name != own else { return false }
+            let file = openLog(name, in: folder)
+            guard file >= 0 else { return false }
+            defer { close(file) }
+            return hasMarker(file)
+        }
         for name in logs.dropFirst(mostLogs - 1) { unlinkat(folder, name, 0) }
     }
 
-    /// Whether the first line is the one that `RunLog` writes for this command and process. A file of the owner can
-    /// have the name of a log.
-    private static func startsLikeALog(_ name: String, in folder: Int32) -> Bool {
-        guard let parts = name.wholeMatch(of: /.*Z-(.+)-([0-9]+)\.log/)?.output else { return false }
-        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard file >= 0 else { return false }
-        defer { close(file) }
-        var bytes = [UInt8](repeating: 0, count: 200)
-        let count = read(file, &bytes, bytes.count)
-        let line = String(decoding: bytes.prefix(max(0, count)), as: UTF8.self).prefix { $0 != "\n" }
-        return line.hasPrefix(parts.1) && line.contains(", process \(parts.2), started ")
+    /// Whether it starts with the marker of `RunLog`. A file of the owner can have the name of a log. This does
+    /// not move the position for reading.
+    private static func hasMarker(_ file: Int32) -> Bool {
+        let marker = Array(RunLog.marker.utf8)
+        var bytes = [UInt8](repeating: 0, count: marker.count)
+        return pread(file, &bytes, bytes.count, 0) == marker.count && bytes == marker
+    }
+
+    private static func openLog(_ name: String, in folder: Int32) -> Int32 {
+        openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
     }
 
     /// Changes nothing, and does not make the folder.
@@ -101,12 +107,15 @@ public struct LogFolder: Sendable {
         guard let folder = open() else { return errno == ENOENT ? .none : .unreadable(path: path) }
         defer { close(folder) }
         guard let names = Self.logs(in: folder) else { return .unreadable(path: path) }
-        guard let name = names.first else { return .none }
-        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard file >= 0 else { return .unreadable(path: path + "/" + name) }
-        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
-        guard let text = try? handle.readToEnd() ?? Data() else { return .unreadable(path: path + "/" + name) }
-        return .found(path: path + "/" + name, text: text)
+        for name in names {
+            let file = Self.openLog(name, in: folder)
+            guard file >= 0 else { return .unreadable(path: path + "/" + name) }
+            let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
+            guard Self.hasMarker(file) else { continue }
+            guard let text = try? handle.readToEnd() else { return .unreadable(path: path + "/" + name) }
+            return .found(path: path + "/" + name, text: text)
+        }
+        return .none
     }
 }
 
