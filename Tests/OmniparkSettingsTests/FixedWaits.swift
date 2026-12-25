@@ -37,7 +37,7 @@ enum FixedWaits {
             // A property or a function that only gives a number.
             #"\s*(\([^{}]*\)\s*(->\s*)?|:\s*)[\w.?]+\s*\{\s*(return\s+)?[-(]*"#,
         ] {
-            for start in matches(text, #"(?<!\bcase )(?<!:)(?<!: )\b(?!\w*"# + otherNumbers + #")[a-zA-Z_]\w*"# + value + number) {
+            for start in matches(text, #"(?<!\bcase )(?<!:)(?<!: )\b(?!\w*"# + otherNumbers + #")[a-zA-Z_]\w*(\[[^\]\n]*\])?"# + value + number) {
                 found.insert(start)
             }
         }

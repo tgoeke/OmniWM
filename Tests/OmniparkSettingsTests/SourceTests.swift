@@ -108,6 +108,7 @@ import Testing
         "let backoff: [TimeInterval] = [0.25, 0.5]\nfor delay in backoff { Thread.sleep(forTimeInterval: delay) }",
         "let backoff: Array<Double> = [0.25]", "let steps: [String: Double]? = [name: 0.5]", "let steps = [0, 0.5]",
         "let backoff: [String: TimeInterval] = [\"busy\": 0.25, \"retry\": 0.5]", "let steps = [\"busy\": 0.25]",
+        "backoff[\"busy\"] = 0.25", "steps[0] = 0.5",
     ])
     func c1_findsAFixedWait(_ code: String) {
         #expect(FixedWaits.find(in: "let a = b\n" + code).count == 1, "\(code)")

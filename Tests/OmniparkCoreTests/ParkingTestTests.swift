@@ -687,6 +687,17 @@ import Testing
         #expect(!mac.displays.contains { $0.id == FakeParkingMac.parkingID })
     }
 
+    /// The window is where it is when the state is read, not where an earlier look saw it.
+    @Test func c12_seesAWindowThatIsTakenAwayDuringTheLastLook() throws {
+        addAppWindows()
+        mac.onRemove = { [mac] in
+            mac.onAsk = { mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 9000, y: 0) }
+        }
+        let report = try runApps("Safari")
+        #expect(report.status == 1 && mac.saved != nil, "\(report.text)")
+        #expect(!report.text.contains("yes, (3500, 200)"), "\(report.text)")
+    }
+
     @Test func c10_stopsBetweenTwoWindows() throws {
         addAppWindows()
         mac.onMove = { [mac] _ in mac.stopWasRequested = true }

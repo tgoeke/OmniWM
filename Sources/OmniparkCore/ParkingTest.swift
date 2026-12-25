@@ -762,8 +762,9 @@ public final class ParkingTest {
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: Array(windows.indices), on: physical)
         for index in windows.indices {
-            windows[index].final = mac.frame(of: windows[index].window.number)
             let end = state(of: windows[index])
+            // Read together with the state, because the owner can have moved the window since an earlier look.
+            windows[index].final = end.frame ?? mac.frame(of: windows[index].window.number)
             windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
             guard wasCreated, !windows[index].hasReturned else { continue }
             if windows[index].parkedAt != nil || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {

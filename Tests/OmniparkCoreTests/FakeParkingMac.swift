@@ -87,6 +87,8 @@ final class FakeParkingMac: ParkingMac {
     /// Nil refuses the change. The argument counts the calls from 1.
     var placing: (Int, [UInt32: CGPoint]) -> [UInt32: CGPoint]? = { _, origins in origins }
     var onRemove: () -> Void = {}
+    /// Runs when an application is asked for its windows, before it answers.
+    var onAsk: () -> Void = {}
     var removes = true
     /// Runs after a window was moved. The argument is its number.
     var onMove: (Int) -> Void = { _ in }
@@ -314,6 +316,7 @@ final class FakeParkingMac: ParkingMac {
 
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         try checkAnswer(application.pid)
+        onAsk()
         return order.compactMap { number in
             guard let window = windowsByNumber[number], window.pid == application.pid, window.isReported else { return nil }
             return AppWindow(id: number, kind: window.kind, frame: window.frame)
