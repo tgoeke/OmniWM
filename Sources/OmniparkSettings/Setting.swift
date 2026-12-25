@@ -1,4 +1,4 @@
-/// Every wait and timeout of the tools, and the two counts that end a wait. The name is the one in the
+/// Every wait and timeout of the tools, and the counts that end a wait. The name is the one in the
 /// settings file, and `definition` has the rest.
 public enum Setting: String, CaseIterable, Sendable {
     case parkingTimeHidden = "parking.timeHidden"
@@ -13,6 +13,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case parkingWindowArrives = "parking.windowArrives"
     case parkingWindowsReturn = "parking.windowsReturn"
     case parkingWindowsMoveLate = "parking.windowsMoveLate"
+    case parkingSelfMoves = "parking.selfMoves"
     case parkingFightTime = "parking.fightTime"
     case parkingFightMoves = "parking.fightMoves"
     case parkingTestAppOpens = "parking.testAppOpens"
@@ -105,6 +106,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(10, 2...120, "For all windows to return, if an application does not answer")
         case .parkingWindowsMoveLate:
             Definition(6, 0.5...60, "After the parking display is gone, for macOS to move windows that reach past an edge")
+        case .parkingSelfMoves:
+            Definition(5, 1...100, .count, "How often a window may move away by itself after it was back. Then it is left there")
         case .parkingFightTime:
             Definition(10, 1...300, "The longest fight in fights-back")
         case .parkingFightMoves:

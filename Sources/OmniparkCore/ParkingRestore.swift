@@ -19,6 +19,12 @@ public struct ParkingRestore {
         var inPlaceAt: Duration?
         /// The owner moved it once it was back. It is then left there, but stays saved.
         var isTaken = false
+        var selfMoves = SelfMoves()
+        /// It kept moving itself and can stay where it is, so its place is not saved any more.
+        var canStay = false
+        var isSettled: Bool { isBack || canStay }
+        /// Nothing asks it to return any more.
+        var isLeftAlone: Bool { isTaken || selfMoves.isGivenUp }
     }
 
     private let mac: any ParkingMac
@@ -118,19 +124,24 @@ public struct ParkingRestore {
                     ], status: 1)
             }
             (displays, mark) = (now, mac.sleepMark)
-            for index in windows.indices { windows[index].inPlaceAt = nil }
+            for index in windows.indices {
+                windows[index].inPlaceAt = nil
+                windows[index].selfMoves.forget()
+            }
         }
 
         let visible = mac.usableDisplays(displays.physical)
         silent = SilentApplications(request: limits.request)
-        func look(at index: Int) {
-            windows[index].isBack = false
-            // Only a window that its application reports can be back. Any other one may be closed but kept.
-            windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
-            guard case .open(let frame) = windows[index].state else { return }
+        // Only a window that its application reports can be back. Any other one may be closed but kept.
+        func judge(_ index: Int, _ state: WindowState) {
+            (windows[index].state, windows[index].isBack, windows[index].canStay) = (state, false, false)
+            guard case .open(let frame) = state else { return }
             windows[index].isBack =
                 windows[index].target.map(frame.isWithinOnePoint) == true && visible.haveInView(frame)
+            windows[index].canStay =
+                !windows[index].isBack && windows[index].selfMoves.isGivenUp && mac.canStay(frame, on: displays.physical)
         }
+        func look(at index: Int) { judge(index, mac.state(of: windows[index].saved, skipping: &silent)) }
         let open = windows.indices.filter { !windows[$0].state.isGone }
         for index in windows.indices { look(at: index) }
         // The saved place of a closed window is deleted, so one look is not enough.
@@ -138,19 +149,20 @@ public struct ParkingRestore {
         if !closed.isEmpty {
             mac.wait(limits.lastLookPause)
             // One that was back can have moved during the pause, and its saved place would be deleted too.
-            let back = windows.indices.filter { windows[$0].isBack }
+            let back = windows.indices.filter { windows[$0].isSettled }
             for index in closed + back { look(at: index) }
             // These seem closed for the first time.
             for index in back where windows[index].state.isGone { windows[index].state = .noPlace }
         }
         // Slow applications can make this take long, and then the first windows can have moved again.
         let listed = mac.listedWindows() ?? []
-        for index in windows.indices where windows[index].isBack {
+        for index in windows.indices where windows[index].isSettled {
             let now = listed.first { $0.number == windows[index].saved.number && $0.pid == windows[index].saved.pid }?.frame
-            if let now, windows[index].target.map(now.isWithinOnePoint) == true { continue }
-            (windows[index].isBack, windows[index].state) = (false, now.map(WindowState.open) ?? .noPlace)
+            judge(index, now.map(WindowState.open) ?? .noPlace)
         }
-        for window in windows { mac.note(.ended(window.saved.number, window.isBack ? .back : window.state.asEnd)) }
+        for window in windows {
+            mac.note(.ended(window.saved.number, window.isBack ? .back : window.canStay ? .left : window.state.asEnd))
+        }
         // Otherwise a window can be back where it belonged before, and its saved place would be deleted.
         guard isUnchanged(displays, like: saved), !mac.hasSlept(since: mark) else {
             return ParkingReport(
@@ -213,8 +225,16 @@ public struct ParkingRestore {
     ) {
         chooseTargets(&windows, on: displays.physical, before: saved.displays)
         moveOnce(&windows, Array(windows.indices), since: mark)
-        // For a window that changed a moment later.
-        moveOnce(&windows, Array(windows.indices), since: mark)
+        // For a window that changed a moment later. If one left by itself, all are looked at again, until it stays or
+        // has left too often.
+        var chosen = Array(windows.indices)
+        while !chosen.isEmpty {
+            let before = windows.map(\.selfMoves.count)
+            moveOnce(&windows, chosen, since: mark)
+            guard chosen.contains(where: { windows[$0].selfMoves.count > before[$0] && !windows[$0].isLeftAlone }) else { return }
+            // An application that does not answer would hold up every round.
+            chosen.removeAll { if case .noAnswer = windows[$0].state { true } else { false } }
+        }
     }
 
     private func moveOnce(
@@ -241,9 +261,10 @@ public struct ParkingRestore {
                 mac.wait(limits.pause)
                 isInPlace = look(at: &windows[index])
             }
-            guard isInPlace == false, !windows[index].isTaken, mayMove(), !mac.hasSlept(since: mark)
+            guard isInPlace == false, !windows[index].isLeftAlone, mayMove(), !mac.hasSlept(since: mark)
             else { continue }
             windows[index].wasAsked = true
+            windows[index].selfMoves.forget()
             let start = mac.awake
             do {
                 try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen && mayMove() }
@@ -262,12 +283,16 @@ public struct ParkingRestore {
     private func look(at window: inout Window) -> Bool? {
         let time = mac.awake
         guard let target = window.target, let frame = mac.frame(of: window.saved.number) else { return nil }
-        if frame.isWithinOnePoint(of: target) {
+        let isBack = frame.isWithinOnePoint(of: target)
+        if isBack {
             window.inPlaceAt = time
-            return true
+        } else if !window.selfMoves.isGivenUp, let inPlaceAt = window.inPlaceAt, let input = mac.lastInput, input >= inPlaceAt {
+            window.isTaken = true
         }
-        if let inPlaceAt = window.inPlaceAt, let input = mac.lastInput, input >= inPlaceAt { window.isTaken = true }
-        return false
+        if !window.isTaken, window.selfMoves.see(frame, at: time, target: target, most: limits.selfMoves) {
+            mac.note(.gaveUp(window.saved.number, times: window.selfMoves.count))
+        }
+        return isBack
     }
 
     /// When the parking display goes, macOS moves a window that is not wholly on one display, and that can come
@@ -291,7 +316,7 @@ public struct ParkingRestore {
             guard isUnchanged(displays, like: saved) else { return false }
             // Every window, because the displays can change after the owner moved one.
             mac.note(.lookBegan)
-            let misplaced = windows.indices.filter { look(at: &windows[$0]) == false && !windows[$0].isTaken }
+            let misplaced = windows.indices.filter { look(at: &windows[$0]) == false && !windows[$0].isLeftAlone }
             mac.note(.lookEnded(windows: windows.count))
             if edge.contains(where: misplaced.contains) {
                 moveOnce(&windows, edge, since: mark) { mac.lastInput.map { $0 < start } ?? true }
@@ -327,10 +352,15 @@ public struct ParkingRestore {
             let found = window.found.map { "found \($0)" } ?? "not found"
             lines.append("  \(window.saved.application): \(found). \(text(window))")
         }
-        let failed = windows.filter { !$0.isBack }
+        let failed = windows.filter { !$0.isSettled }
         if !failed.isEmpty {
             let names = Set(failed.map(\.saved.application)).sorted().joined(separator: ", ")
             lines.append("Not returned: \(names). If a window is out of reach, run \(gatherWindows)")
+        }
+
+        for window in windows where window.canStay {
+            guard case .open(let frame) = window.state else { continue }
+            lines.append(.leftInView(window.saved.application, times: window.selfMoves.count, at: frame))
         }
 
         var isDone = failed.isEmpty
@@ -350,7 +380,7 @@ public struct ParkingRestore {
             let names = Set(waiting.map(\.saved.application)).sorted().joined(separator: ", ")
             lines.append(
                 "Still saved: \(names). Run parktest restore again. If nothing else helps, quit the application "
-                    + "first. Until then, no other test can start.")
+                    + "first. That can interrupt its work, such as copying in Finder. Until then, no other test can start.")
         }
 
         let moved = saved.displays.filter { display in !displays.contains { $0.key == display.key && $0.frame == display.frame } }
@@ -378,6 +408,9 @@ public struct ParkingRestore {
             return "\(String.notReported). \(result). Switch to its Space first, or quit the application if "
                 + "you closed the window"
         case .open(let frame):
+            if window.selfMoves.isGivenUp, !window.isBack {
+                return "It moved away by itself \(window.selfMoves.count.times("time")) after it was back, and is \(frame.text)"
+            }
             if window.isTaken { return "It was back, and was then moved during a click or a key press. It was left \(frame.text)" }
             guard window.isBack else { return "It did not go back, and is \(frame.text)" }
             return frame.isWithinOnePoint(of: window.saved.frame)

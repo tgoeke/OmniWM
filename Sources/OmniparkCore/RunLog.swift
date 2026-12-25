@@ -163,10 +163,13 @@ public final class RunLog: Sendable {
             defer { state.looks = [] }
             guard let longest = state.looks.max() else { return nil }
             return "Watched for late moves with \(state.looks.count) looks at all windows. The longest took \(longest.logText)"
+        case .gaveUp(let window, let times):
+            return "\(window.label): it moved away by itself \(times.times("time")) after it was back, so it is not asked to return any more"
         case .ended(let window, let end):
             let text = switch end {
             case .back: "back in its place"
             case .closed: "closed"
+            case .left: "left in view where it moved itself"
             case .notInView: "not back. It is minimized, hidden or on another Space"
             case .notBack: "NOT back in its place"
             }

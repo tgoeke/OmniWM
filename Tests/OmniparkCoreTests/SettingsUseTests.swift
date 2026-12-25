@@ -64,6 +64,7 @@ import Testing
         #expect(try limits("windowArrives", 3).arriving == .seconds(3))
         #expect(try limits("windowsReturn", 3).returning == .seconds(3))
         #expect(try limits("windowsMoveLate", 3).movingLate == .seconds(3))
+        #expect(try limits("selfMoves", 3).selfMoves == 3)
         #expect(try limits("ownWindowsAppear", 3).ownWindows == .seconds(3))
         #expect(try limits("pauseBetweenLooks", 0.25).pause == .milliseconds(250))
         #expect(try limits("pauseBetweenReturns", 0.25).returnPause == .milliseconds(250))

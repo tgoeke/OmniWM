@@ -140,7 +140,7 @@ extension Setting {
         case .checkTimeFrozen, .checkTestWindowOpens, .checkWindowLeavesView, .checkFullscreenCloses,
             .testAppsStateChanges, .testAppsPauseBeforeFreezing, .testAppsPauseWhileFrozen:
             tool == .check
-        case .parkingFightTime, .parkingFightMoves, .parkingTestAppOpens, .parkingTestAppQuits, .parkingTestAppCloses,
+        case .parkingSelfMoves, .parkingFightTime, .parkingFightMoves, .parkingTestAppOpens, .parkingTestAppQuits, .parkingTestAppCloses,
             .parkingTestAppRests, .parkingTestAppLastOutput, .parkingOwnWindowsAppear, .parkingPauseBetweenTrialLooks:
             tool == .parktest
         default: tool == .many || (group == "parking") == (tool == .parktest)

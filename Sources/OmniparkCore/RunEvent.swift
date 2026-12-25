@@ -47,12 +47,16 @@ enum RunEvent: Sendable {
     case lookBegan
     case lookEnded(windows: Int)
     case watchEnded
+    /// It moved away by itself so often that it is not asked to return any more.
+    case gaveUp(LoggedWindow, times: Int)
     case ended(LoggedWindow, WindowEnd)
 }
 
 /// How a run leaves a window that it hid.
 public enum WindowEnd: Sendable {
     case back, closed
+    /// It kept moving itself, and is in view.
+    case left
     /// Minimized, hidden or on another Space.
     case notInView
     case notBack
@@ -68,5 +72,6 @@ public enum RunNote: Sendable {
     case lookBegan
     case lookEnded(windows: Int)
     case watchEnded
+    case gaveUp(Int, times: Int)
     case ended(Int, WindowEnd)
 }
