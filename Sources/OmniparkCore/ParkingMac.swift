@@ -73,10 +73,10 @@ public protocol ParkingMac: AnyObject {
     func closeOwnWindows()
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
     func listedWindows() -> [ListedWindow]?
-    /// Where macOS shows the window. Nil if it has closed, and also while it is minimized.
+    /// Where macOS shows the window. Nil if it has closed, while it is minimized, and if macOS does not say.
     func frame(of window: Int) -> CGRect?
     /// The number of the process that has the window now. Nil if macOS lists no such window.
-    func owner(of window: Int) -> Int32?
+    func owner(of window: Int) throws(NoAnswer) -> Int32?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
 

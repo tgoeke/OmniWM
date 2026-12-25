@@ -32,7 +32,7 @@ extension Fight {
 
     private func text(of move: Move) -> String {
         if move.wasMissed { return "did not arrive in time. macOS or the application refused it, or it came later" }
-        let doubt = move.mayBeEarlier ? ". This can be the move before, arriving late" : ""
+        let doubt = move.mayBeEarlier ? ". This can be an earlier move, arriving late" : ""
         if move.wasTooShort { return "undone before parktest could measure it\(doubt)" }
         guard let arrived = move.arrived, let landed = move.landed else {
             return "not seen to arrive before the fight ended"

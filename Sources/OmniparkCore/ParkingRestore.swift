@@ -108,7 +108,6 @@ public struct ParkingRestore {
                     ], status: 1)
             }
             (displays, mark) = (now, mac.sleepMark)
-            for index in windows.indices { windows[index].state = mac.state(of: windows[index].saved) }
         }
 
         let visible = mac.usableDisplays(displays.physical)
@@ -170,11 +169,13 @@ public struct ParkingRestore {
     }
 
     private func moveOnce(_ windows: inout [Window], since mark: SleepMark) {
-        for index in windows.indices where windows[index].state.isOpen && !mac.hasSlept(since: mark) {
-            guard let target = windows[index].target else { continue }
-            let number = windows[index].saved.number
-            if mac.frame(of: number)?.isWithinOnePoint(of: target) ?? true { continue }
-            do { try mac.put(number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
+        for index in windows.indices where !mac.hasSlept(since: mark) {
+            // The owner can have hidden or minimized it while the others returned.
+            windows[index].state = mac.state(of: windows[index].saved)
+            guard case .open(let frame) = windows[index].state, let target = windows[index].target,
+                !frame.isWithinOnePoint(of: target)
+            else { continue }
+            do { try mac.put(windows[index].saved.number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
         }
         mac.wait(limits.lastLookPause)
     }
@@ -247,6 +248,7 @@ public struct ParkingRestore {
     private func text(_ window: Window) -> String {
         switch window.state {
         case .noAnswer: return "The application did not answer"
+        case .noPlace: return "It was not moved, because \(String.noPlaceGiven)"
         case .gone: return "This window no longer exists"
         case .notShown: return "It was not moved, because \(String.notShown). Show it first"
         case .notReported:

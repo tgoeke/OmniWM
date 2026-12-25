@@ -340,6 +340,34 @@ import Testing
         #expect(report.text.contains("while the mouse or the keyboard was used") == (step != .removing))
     }
 
+    /// The owner drags a display while the parking display settles or is placed, and `parktest` is stopped before
+    /// it has judged the change.
+    @Test(arguments: [true, false])
+    func c7_neverUndoesAMoveAfterAStopDuringTheAdding(_ isPlacing: Bool) throws {
+        let chosen = CGPoint(x: 3360, y: -500)
+        let interrupt = { [mac] in
+            mac.after(.milliseconds(300)) { mac.moveByHand(4, to: chosen) }
+            mac.after(.milliseconds(500)) { mac.stopWasRequested = true }
+        }
+        if isPlacing {
+            mac.placing = { _, origins in
+                interrupt()
+                return origins
+            }
+        } else { mac.onCreate = interrupt }
+        #expect(try run(.own(putBack: true)).text.contains("The test was stopped early."))
+        #expect(mac.displays.first { $0.id == 4 }?.frame.origin == chosen)
+        #expect(mac.origins.allSatisfy { Set($0.keys) == [FakeParkingMac.parkingID] })
+    }
+
+    /// The first request also contained the displays to put back.
+    @Test func c7_doesNotTryAgainAfterARefusedPlacing() throws {
+        mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
+        mac.placing = { _, _ in nil }
+        #expect(try run(.own(putBack: true)).status == 1)
+        #expect(mac.origins.count == 1)
+    }
+
     /// The key that started the command, or Ctrl-C before the windows returned.
     @Test func c7_inputBeforeTheStepDoesNotCount() throws {
         mac.lastInput = .zero
@@ -380,6 +408,19 @@ import Testing
         let apart = shown.tellingApart(shown.sharedKeys)
         #expect(Set(apart.map(\.key)).count == 4 && apart[3].key == "key 4")
         #expect(apart.map(\.key.sharedKey) == ["same", "same", "same", nil])
+    }
+
+    /// Both mirror the main display, so they are at the same place too.
+    @Test(arguments: [5, 6] as [UInt32])
+    func c8_noticesThatOneOfTwoMirrorsLeaves(_ leaving: UInt32) throws {
+        for id: UInt32 in [5, 6] {
+            var mirror = display(id, "Projector", rect(0, 0, 3360, 1890), mirror: true)
+            mirror.key = "same"
+            mac.displays.append(mirror)
+        }
+        mac.at(.seconds(10)) { [mac] in mac.displays.removeAll { $0.id == leaving } }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Projector: not connected"))
     }
 
     @Test func c10_anotherOrderOfLookalikesIsNoChange() throws {
@@ -592,7 +633,8 @@ import Testing
 
     @Test func c8_neverSetsAPhysicalPositionWithoutPutBack() throws {
         mac.onRemove = { [mac] in mac.move(4, to: .zero) }
-        #expect(try run().status == 1)
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("run the test again with --put-back"))
         #expect(mac.origins == [place])
     }
 
@@ -796,6 +838,22 @@ import Testing
         mac.onRemove = { [mac] in #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600)) }
         #expect(try runApps("Notes", "Safari").status == 2)
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600))
+    }
+
+    /// The same, and macOS does not say where the window is meanwhile.
+    @Test(arguments: [true, false])
+    func c10_theDisplayStaysWhileThePlaceOfAWindowIsUnknown(_ hasNoList: Bool) throws {
+        addAppWindows()
+        mac.withoutPlaceNorOwner = hasNoList
+        mac.at(.seconds(10)) { [mac] in
+            mac.stopWasRequested = true
+            mac.ignoresMoves = [1]
+            mac.withoutPlace = [1]
+            mac.after(.seconds(5)) { (mac.ignoresMoves, mac.withoutPlace) = ([], []) }
+        }
+        mac.onRemove = { [mac] in #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600)) }
+        #expect(try runApps("Notes", "Safari").status == 2)
+        #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
     }
 
     /// Half of the window was on a display that has left.

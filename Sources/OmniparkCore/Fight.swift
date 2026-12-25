@@ -12,7 +12,8 @@ struct Fight: Equatable, Sendable {
         var wasTooShort = false
         /// The window did not move in time, and Test Fighter counted nothing. It was refused, or it came later.
         var wasMissed = false
-        /// Not certain, because the move before was missed and can have arrived now.
+        /// Not certain, because an earlier move was missed and can have arrived now. That holds for every move
+        /// after a missed one, because each late one can push the next.
         var mayBeEarlier = false
 
         var isOver: Bool { returned != nil || wasTooShort || wasMissed }
@@ -56,7 +57,7 @@ struct Fight: Equatable, Sendable {
     mutating func begin(from frame: CGRect, count: Int, at now: Duration) {
         origin = frame
         countBefore = max(count, countAtStart + returns)
-        moves.append(Move(asked: now, mayBeEarlier: moves.last?.wasMissed == true))
+        moves.append(Move(asked: now, mayBeEarlier: missed > 0))
     }
 
     /// Call with each new look at the window. True once it is clear what happened to the move.

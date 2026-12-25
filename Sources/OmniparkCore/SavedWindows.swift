@@ -27,7 +27,8 @@ struct SavedWindows: Codable, Equatable, Sendable {
         var frame: CGRect
     }
 
-    static let currentVersion = 1
+    /// Higher after every change of the format, and of what a key looks like.
+    static let currentVersion = 2
 
     var version = SavedWindows.currentVersion
     var command: Command
@@ -53,7 +54,7 @@ struct SavedWindows: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    /// Nil if the file is damaged.
+    /// Nil if the file is damaged or has another version.
     init?(_ data: Data) {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
