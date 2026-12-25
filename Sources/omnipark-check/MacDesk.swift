@@ -71,6 +71,19 @@ final class MacDesk: Desk {
             && isOrderedIn(window.number) != false
     }
 
+    func reportedWindows(of pid: Int32) -> Set<Int>? {
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, Float(settings.time(.rescueRequest).inSeconds))
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) {
+        case .success: return Set((value as? [AXUIElement] ?? []).compactMap(accessibilityWindowNumber))
+        case .noValue, .attributeUnsupported: return []
+        default:
+            // Many background helpers never answer.
+            return NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular ? nil : []
+        }
+    }
+
     // MARK: Test windows
 
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? {
@@ -190,6 +203,17 @@ func isOrderedIn(_ window: Int) -> Bool? {
     let result = unsafeBitCast(function, to: IsOrderedIn.self)(
         unsafeBitCast(connection, to: Connection.self)(), CGWindowID(window), &isOpen)
     return result == .success ? isOpen : nil
+}
+
+/// The number of a window in the window list. Private, because there is no public equivalent. Nil if macOS does
+/// not say.
+private func accessibilityWindowNumber(_ element: AXUIElement) -> Int? {
+    typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    let everywhere = UnsafeMutableRawPointer(bitPattern: -2)  // RTLD_DEFAULT
+    guard let function = dlsym(everywhere, "_AXUIElementGetWindow") else { return nil }
+    var number: CGWindowID = 0
+    let result = unsafeBitCast(function, to: GetWindow.self)(element, &number)
+    return result == .success && number != 0 ? Int(number) : nil
 }
 
 /// Needs no permission. Reads no titles.

@@ -88,6 +88,10 @@ import Testing
         (.rescuesAMinimizedWindow, [6]),
         (.rescuesAHiddenWindow, [6]),
         (.rescuesSkippedWindowsThatAreOutside, [6]),
+        (.countsNothingWhenItRescues, [6]),
+        (.dryRunCountsNothingWithALostWindow, [6]),
+        (.closesAWindowThatIsNotInView, [2]),
+        (.dryRunClosesAWindowThatIsNotInView, [3]),
         (.printsATitle, [7]),
         (.printsTheTitleOfTheFrozenApplication, [7]),
         (.printsATitleAsAnApplication, [7]),
@@ -212,6 +216,7 @@ import Testing
             .dryRunMovesAnother, .dryRunHidesTheOwnersWindow, .dryRunShowsTheOwnersWindow, .dryRunMovesTheLostWindow,
             .dryRunListsNothing, .dryRunCountsWrongly, .dryRunSaysZeroWithALostWindow, .dryRunUnminimizes,
             .dryRunOpensTheOwnersWindowAgain, .dryRunListsAnotherNumberWithoutASpace,
+            .dryRunClosesAWindowThatIsNotInView, .dryRunCountsNothingWithALostWindow,
         ]
         for fault in faults {
             let desk = FakeDesk()
@@ -221,6 +226,47 @@ import Testing
             #expect(desk.runs.count { $0.isEmpty } <= 1, "\(fault)")
             #expect(desk.runs.last == ["--dry-run"], "\(fault)")
         }
+    }
+
+    /// macOS removes a closed window from its list, or keeps it. The application does not report it either way.
+    @Test func c3_noticesThatAMinimizedWindowWasClosed() {
+        for staysListed in [false, true] {
+            let desk = FakeDesk()
+            desk.notOpen = [2]
+            desk.beforeRun = { desk, _ in
+                guard desk.runs.count == 3 else { return }
+                if staysListed { desk.notReported = [2] } else { desk.list?.removeAll { $0.number == 2 } }
+            }
+            let report = check(desk)
+            #expect(numbers("FAILED", in: report) == [3], "\(report.lines)")
+            #expect(report.lines[2].contains("a window of Mail that was not in view is gone"))
+            #expect(desk.runs == [["--dry-run"], ["--dry-run"], [], ["--dry-run"]])
+        }
+    }
+
+    @Test func c3_tabsAndHelperWindowsMayDisappear() {
+        let desk = FakeDesk()
+        desk.notOpen = [2]
+        desk.notReported = [2]
+        desk.beforeRun = { desk, _ in if desk.runs.count == 3 { desk.list?.removeAll { $0.number == 2 } } }
+        #expect(check(desk).status == 0)
+    }
+
+    /// Then nobody could tell whether one of its windows was closed.
+    @Test func c8_stopsIfAnApplicationDoesNotSayWhichWindowsItHas() {
+        let desk = FakeDesk()
+        desk.notOpen = [2]
+        desk.silent = [2]
+        let report = check(desk)
+        #expect(report.lines.first?.contains("Mail did not say which windows it has") == true, "\(report.lines)")
+        #expect(report.status == 2 && desk.everOpened == 0 && desk.runs.isEmpty)
+
+        // If it stops answering during a run, that is no proof that a window was closed.
+        let later = FakeDesk()
+        later.notOpen = [2]
+        later.beforeRun = { desk, _ in if desk.runs.count == 3 { desk.silent = [2] } }
+        let laterReport = check(later)
+        #expect(numbers("FAILED", in: laterReport).isEmpty && laterReport.status == 2, "\(laterReport.lines)")
     }
 
     /// Whatever failed: here the time and a title. Also if the same fault was already seen in a rescue.
@@ -405,12 +451,17 @@ import Testing
         }
     }
 
-    @Test func macOSKeepsWindowsOnTheDisplays() {
-        let desk = FakeDesk()
-        desk.macOSPullsBackWindowsThatAreOutside = true
-        let report = check(desk)
-        #expect(report.status == 0, "\(report.lines)")
-        #expect(report.lines.contains { $0.contains("that was not tried") })
+    /// Back in reach, or with a strip of 20 points in view.
+    @Test(arguments: [4000.0, 4480]) func whatMacOSDoesNotLeaveOutsideIsNotTried(x: Double) {
+        for fault in [nil, Fault.rescuesSkippedWindowsThatAreOutside] {
+            let desk = FakeDesk()
+            desk.macOSPullsBackTo = x
+            desk.fault = fault
+            let report = check(desk)
+            #expect(numbers("not run", in: report) == [1, 6], "\(report.lines)")
+            #expect(numbers("passed", in: report) == [2, 3, 4, 5, 7])
+            #expect(report.status == 2)
+        }
     }
 
     @Test func aFrozenApplicationThatRecoversProvesNothing() {

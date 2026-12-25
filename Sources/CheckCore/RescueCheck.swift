@@ -24,6 +24,8 @@ import TestAppCore
     /// Test windows that must be left alone, and in which state they are. Some would be moved if they were not
     /// hidden, and there is another number of each kind, so that mixed up counts are noticed.
     private var skipped: [Int: TestWindow] = [:]
+    /// The answer before any of them was open.
+    private var atStart: Run?
     private var runs = 0
     private let displays: Set<String>
 
@@ -59,7 +61,7 @@ import TestAppCore
 
     private mutating func checkEverything(withFullscreen: Bool) throws(CannotCheck) {
         let main = try confirmReady()
-        let atStart = try lookOnly([])
+        atStart = try lookOnly([])
 
         desk.say(
             "Test windows will open for about half a minute. Please do not move, open or close windows. "
@@ -68,17 +70,21 @@ import TestAppCore
         let place = CGRect(origin: main.usable.origin, size: Self.freshSize).offsetBy(dx: 60, dy: 60)
         _ = try open(.normal, at: place)
         skipped[try open(.minimized, at: place)] = .minimized
-        for place in [try placePastTheEdge(showing: -200), try placePastTheEdge(showing: 20)] {
-            for kind in [TestWindow.minimized, .hidden] { skipped[try open(kind, at: place)] = kind }
+        var arePlaced = true
+        for visible in [-200.0, 20] {
+            for kind in [TestWindow.minimized, .hidden] {
+                let number = try open(kind, at: try placePastTheEdge(showing: visible))
+                skipped[number] = kind
+                let window = lostWindow(number, in: try windows())
+                if window.map({ isWhollyOutside($0) }) != (visible < 0) { arePlaced = false }
+            }
         }
-        let before = try windows()
-        if skipped.keys.count(where: { lostWindow($0, in: before) != nil }) < 4 {
-            results.notes.append(
-                "macOS did not leave every minimized and hidden window past the edge, so not all of that was tried.")
+        if !arePlaced {
+            results.couldNotRun(
+                .skipped, "macOS did not leave every minimized and hidden window past the edge or wholly outside")
         }
         let nothingLost = try rescue([])
         results.expect(nothingLost.real, status: 0, "with nothing lost")
-        checkCounts(from: atStart, to: nothingLost.real)
 
         try checkRescue()
         try checkFrozen(at: place.offsetBy(dx: 60, dy: 60))
@@ -159,6 +165,7 @@ import TestAppCore
         // Only names of test applications are left, and a count is a number, so no title can be printed here.
         let listed = look.windowsPerApplication.map { "\($0.name): \($0.count.map(String.init) ?? "no number")" }
         let expected = lost.isEmpty ? [] : ["\(TestAppKind.windows.name): \(lost.count)"]
+        checkCounts(in: look)
         results.judge(
             .dryRun, listed == expected, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
@@ -218,19 +225,20 @@ import TestAppCore
         guard let atEdge = lostWindow(edge, in: before) else {
             throw CannotCheck(reason: "macOS did not leave the test window past the edge of the display.")
         }
-        let isOutside = lostWindow(outside, in: before)
-        if isOutside == nil {
-            results.notes.append("macOS did not leave a window wholly outside every display, so that was not tried.")
-        }
+        // Even if a strip of it is in view, it is lost and will be moved.
+        let further = lostWindow(outside, in: before)
+        let isOutside = further.map { isWhollyOutside($0) } == true
+        if !isOutside { results.couldNotRun(.rescue, "macOS did not leave a window wholly outside every display") }
 
-        let pass = try rescue([edge] + (isOutside == nil ? [] : [outside]))
+        let pass = try rescue([edge] + (further == nil ? [] : [outside]))
         results.expect(pass.dryRun, status: 1, "with a lost window and --dry-run")
         results.expect(pass.real, status: 0, "after the rescue")
         judgeReturn(of: atEdge, in: pass.after, as: .rescue, "past the edge")
-        if let isOutside {
-            let listed = isOutside.isOnScreen ? "listed" : "not listed"
+        if let further {
+            let listed = further.isOnScreen ? "listed" : "not listed"
             judgeReturn(
-                of: isOutside, in: pass.after, as: .rescue, "wholly outside, \(listed) by macOS as on screen")
+                of: further, in: pass.after, as: .rescue,
+                isOutside ? "wholly outside, \(listed) by macOS as on screen" : "also past the edge")
         }
         try close([edge, outside])
     }
@@ -262,7 +270,7 @@ import TestAppCore
     private mutating func checkFullscreen() throws(CannotCheck) {
         try close(try windows().filter(\.isTest).map(\.number))
         skipped = [:]
-        let atStart = try lookOnly([])
+        atStart = try lookOnly([])
         let pointer = desk.pointer
         // The rescue goes to the main display, and the terminal is usually where the pointer is.
         let screen = desk.screens.filter { !$0.isParking }.min {
@@ -272,7 +280,7 @@ import TestAppCore
         guard let screen else { throw CannotCheck(reason: "No visible display was found.") }
         let place = CGRect(origin: screen.usable.origin, size: Self.freshSize).offsetBy(dx: 60, dy: 60)
         skipped[try open(.fullscreen, at: place)] = .fullscreen
-        checkCounts(from: atStart, to: try rescue([]).real)
+        _ = try rescue([])
         desk.closeAll()
         // The display goes back to its ordinary Space.
         desk.wait(settings.time(.checkFullscreenCloses))
@@ -284,6 +292,7 @@ import TestAppCore
     private mutating func rescue(_ lost: [Int]) throws(CannotCheck) -> Pass {
         let dryRun = try lookOnly(lost)
         let real = try run([], mayMove: lost)
+        checkCounts(in: real)
         return Pass(dryRun: dryRun, real: real, after: try windows())
     }
 
@@ -292,6 +301,7 @@ import TestAppCore
         let before = try windows()
         try confirmSameDisplays()
         try confirmNoneIsLost(before)
+        let outOfView = try ordinaryWindowsOutOfView(in: before)
         // The same for every run. No case may take longer.
         let run = desk.gatherWindows(arguments, limit: settings.time(.checkRescueTime))
         // A window can still be on its way.
@@ -304,7 +314,8 @@ import TestAppCore
         results.judge(.titles, isPrivate, nil, "a title was printed by run \(runs)")
         results.replace(.titles, "no title in the output of \(runs) runs")
         let mayGoOn = judgeMoves(
-            Comparison(before: before, after: after), isDryRun: arguments == ["--dry-run"], mayMove: mayMove)
+            Comparison(before: before, after: after), gone: outOfView.filter { !isThere($0, in: after) },
+            isDryRun: arguments == ["--dry-run"], mayMove: mayMove)
         judgeSkipped(before: before, after: after)
 
         guard run.ended else {
@@ -324,10 +335,39 @@ import TestAppCore
         return run
     }
 
+    /// Windows of the owner that are minimized, in a hidden application or on another Space. macOS also lists
+    /// tabs, helper windows and closed windows there, which can disappear by themselves.
+    private func ordinaryWindowsOutOfView(in windows: [Window]) throws(CannotCheck) -> [Window] {
+        var reported: [Int32: Set<Int>] = [:]
+        var ordinary: [Window] = []
+        for window in windows where !window.isTest && !window.isOnScreen && window.looksReal {
+            if !desk.isOpen(window) {
+                guard let answer = reported[window.pid] ?? desk.reportedWindows(of: window.pid) else {
+                    throw CannotCheck(
+                        reason: "\(window.application) did not say which windows it has. "
+                            + "Wait for it or quit it, then run this again.")
+                }
+                reported[window.pid] = answer
+                guard answer.contains(window.number) else { continue }
+            }
+            ordinary.append(window)
+        }
+        return ordinary
+    }
+
+    /// macOS can still list a window that was closed. Without an answer, a listed window counts as there.
+    private func isThere(_ window: Window, in windows: [Window]) -> Bool {
+        guard let now = windows.first(where: { $0.number == window.number && $0.pid == window.pid }) else { return false }
+        return now.isOnScreen || desk.isOpen(now)
+            || desk.reportedWindows(of: now.pid)?.contains(now.number) != false
+    }
+
     private func isTooSlow(_ run: Run) -> Bool { run.seconds > settings.time(.checkRescueTime).inSeconds }
 
     /// False if the command changed a window of the owner, or anything during a dry run. It must not run again.
-    private mutating func judgeMoves(_ comparison: Comparison, isDryRun: Bool, mayMove: [Int]) -> Bool {
+    private mutating func judgeMoves(
+        _ comparison: Comparison, gone: [Window], isDryRun: Bool, mayMove: [Int]
+    ) -> Bool {
         let criterion = isDryRun ? Criterion.dryRun : .nothingElse
         // After a rescue, the skipped ones are judged on their own.
         let ignored = isDryRun ? [] : Set(mayMove).union(skipped.keys)
@@ -335,6 +375,7 @@ import TestAppCore
         changes += (comparison.closed + comparison.leftView).map {
             ($0, "a window of \($0.application) is no longer in view")
         }
+        changes += gone.map { ($0, "a window of \($0.application) that was not in view is gone") }
         changes += (comparison.opened + comparison.cameIntoView).map {
             ($0, "a window of \($0.application) came into view")
         }
@@ -354,12 +395,12 @@ import TestAppCore
         }
     }
 
-    private mutating func checkCounts(from start: Run, to run: Run) {
+    private mutating func checkCounts(in run: Run) {
         for (kind, windows) in Dictionary(grouping: skipped.values, by: \.self)
             .sorted(by: { $0.key.rawValue > $1.key.rawValue })
         {
             let word = kind == .hidden ? "in hidden applications" : kind.rawValue
-            guard let old = start.count(before: word), let new = run.count(before: word) else {
+            guard let old = atStart?.count(before: word), let new = run.count(before: word) else {
                 results.failed(.skipped, "\(kind.rawValue) windows were not counted")
                 continue
             }
@@ -411,6 +452,8 @@ import TestAppCore
         let screens = desk.screens
         return windows.first { $0.number == number && screens.areOutOfReach($0.frame) }
     }
+
+    private func isWhollyOutside(_ window: Window) -> Bool { desk.screens.areWhollyBeside(window.frame) }
 
     /// Past the right edge of the display furthest to the right, where no other display can show it.
     private func placePastTheEdge(showing visible: CGFloat) throws(CannotCheck) -> CGRect {

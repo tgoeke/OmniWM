@@ -152,8 +152,11 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: path))
 
         try Data("damaged".utf8).write(to: URL(filePath: path))
+        // Another version may still be able to read it.
         #expect(compareSaved(with: windows) == .failure(.unreadable))
-        #expect(!FileManager.default.fileExists(atPath: path))
+        #expect(FileManager.default.fileExists(atPath: path))
+        try saved.save(windows)
+        #expect(try compareSaved(with: windows).get().status == 0)
     }
 
     @MainActor @Test func savedPositionsAreKeptIfNothingWasCompared() throws {

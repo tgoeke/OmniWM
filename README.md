@@ -65,7 +65,7 @@ The times in the rest of this document are the defaults.
 
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
-| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. parktest uses it too |
+| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. The other tools use it too |
 | `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
 | `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
 | `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
@@ -286,7 +286,9 @@ It opens nothing and gives exit status `2` if:
 
 If an application stops answering or the displays change later, the check ends early. The exit status is `2`, or `1` if a check had already failed. If the first `--dry-run` reports a problem without naming one, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
 
-No rescue runs after a `--dry-run` that could not run or did anything wrong: a wrong answer about the test windows, a changed window, a printed title or too much time. The check also ends as soon as one of your own windows was moved, resized, closed, hidden, shown or opened during a run.
+No rescue runs after a `--dry-run` that could not run or did anything wrong: a wrong answer about the test windows, a changed window, a printed title or too much time. The check also ends as soon as one of your own windows was moved, resized, closed, hidden, shown or opened during a run. That includes a window that was minimized, in a hidden application or on another Space and is gone afterwards, if it is at least 100 by 50 points. Tabs, helper windows and closed windows that macOS still lists do not count, so before each run the check asks the applications which windows they have. If one with a Dock icon does not answer, the check ends with exit status `2`.
+
+The counts of skipped windows are checked in every run while such test windows are open. If macOS does not leave a test window where a case needs it, for example wholly outside the displays, that criterion is reported as not run and the exit status is not `0`.
 
 Ctrl-C closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
 
@@ -300,7 +302,7 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 
 `compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels and small windows are included. Menu bars and transparent windows are not. A low window as wide as the display and at its top left corner counts as a menu bar while it is hidden. Windows smaller than 100 by 50 points that were opened, closed, hidden or shown are not listed, because small helper windows come and go all the time.
 
-`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list or the result cannot be written, the file is kept and you can run `compare` again. An empty lock file stays beside it. Both only read positions, and need no permission.
+`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list or the result cannot be written, the file is kept and you can run `compare` again. A file that cannot be read, perhaps from another version, is kept until the next `save`. An empty lock file stays beside it. Both only read positions, and need no permission.
 
 | Exit Status | `rescue` | `compare` |
 | --- | --- | --- |
@@ -353,7 +355,7 @@ defaults delete io.github.tgoeke.omnipark.test-reopener "NSWindow Frame Omnipark
 
 `make live-check` opens small test windows for about a minute and checks the four applications. Ask the owner first, and do not move windows while it runs.
 
-Do not close or hide windows either: the check reports a window that is no longer in view, and a minimized or hidden one that no longer exists. A second live check does not start while one is running. The position that Test Reopener remembers is put back at the end, and after Ctrl-C. Only if the check crashes or is killed with `kill -9` is it lost. The test applications close themselves in every case.
+Do not start a test application yourself meanwhile: a position that Test Reopener saves during the check is lost. Do not close or hide windows either: the check reports a window that is no longer in view, and a minimized or hidden one that no longer exists. A second live check does not start while one is running. The position that Test Reopener remembers is put back at the end, and after Ctrl-C. Only if the check crashes or is killed with `kill -9` is it lost. The test applications close themselves in every case.
 
 `make live-check LIVE_FLAGS=--fullscreen` also covers one display with a fullscreen window.
 

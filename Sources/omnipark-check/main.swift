@@ -83,6 +83,6 @@ default:
     } catch .noWindowList {
         cannotRun("macOS gave no window list. The saved positions are kept, so run this again")
     } catch {
-        cannotRun("the saved positions could not be read")
+        cannotRun("the saved positions could not be read, and are kept until the next omnipark-check save")
     }
 }
