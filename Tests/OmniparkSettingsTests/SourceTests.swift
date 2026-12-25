@@ -102,7 +102,7 @@ import Testing
         "say(#\"\"\"\n  a \"b\" \\#(wait(3))\n  \"\"\"#)", ##"say(#"a\"#); sleep(3)"##, ##"say(#""""#); sleep(3)"##,
         #"let message = "result \(/* 2) join worker */ group.wait(timeout: .now() + 2))""#,
         // Objective-C.
-        "[NSThread sleepForTimeInterval:0.5];", "[NSThread sleepForTimeInterval:\n  0.5];", "[self performSelector:@selector(go) withObject:nil afterDelay: 2];",
+        "[NSThread sleepForTimeInterval:0.5];", "[NSThread sleepForTimeInterval: .5];", "[NSThread sleepForTimeInterval:\n  0.5];", "[self performSelector:@selector(go) withObject:nil afterDelay: 2];",
         "[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];",
         // A list with a type.
         "let backoff: [TimeInterval] = [0.25, 0.5]\nfor delay in backoff { Thread.sleep(forTimeInterval: delay) }",

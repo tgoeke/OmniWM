@@ -41,11 +41,14 @@ public struct AppWindow: Equatable, Sendable {
     public var id: Int
     public var kind: Kind
     public var frame: CGRect
+    /// Its number in the CoreGraphics list. Nil if it is not known.
+    public var number: Int?
 
-    public init(id: Int, kind: Kind, frame: CGRect) {
+    public init(id: Int, kind: Kind, frame: CGRect, number: Int? = nil) {
         self.id = id
         self.kind = kind
         self.frame = frame
+        self.number = number
     }
 }
 
@@ -96,6 +99,9 @@ public protocol MacReader: Sendable {
     func isRunning(_ application: Application) -> Bool
     /// Front to back.
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
+    /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
+    /// this can take as long as any other request.
+    func number(of window: Int) -> Int?
     /// Nil if macOS gives no list.
     func listedWindows() -> [ListedWindow]?
     /// Can include a window that is wholly outside every display. Nil if macOS does not say.

@@ -32,6 +32,8 @@ final class FakeMac: Mac {
         /// Refuses a position until the window fits on the main display.
         case refusesUntilItFits
         case refusesToShrink
+        /// Has its first size again 20 milliseconds after each change of size, as Test Fighter does.
+        case growsBackLater
         /// Rounds a new size down to whole characters of 9 by 19 points, as a terminal does.
         case roundsItsSize
         case staysSmall
@@ -72,6 +74,7 @@ final class FakeMac: Mac {
         var looks = 0
         var wasMoved = false
         var movedAt: ContinuousClock.Instant?
+        var resizedAt: ContinuousClock.Instant?
         var isClosed = false
     }
 
@@ -93,6 +96,8 @@ final class FakeMac: Mac {
     let terminalName: String?
     let displays: [Display]
     let applications: [Application]
+    let givesNumbers: Bool
+    let numberTakes: Double
     let givesList: Bool
     let givesOffScreenList: Bool
     let ended: Set<Int32>
@@ -105,7 +110,8 @@ final class FakeMac: Mac {
     init(
         displays: [Display] = desk, applications: [Application] = [notes, safari],
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
-        givesList: Bool = true, givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
+        givesNumbers: Bool = true, numberTakes: Double = 0, givesList: Bool = true,
+        givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
         offScreenListTakes: Double = 0
     ) {
         self.displays = displays
@@ -113,6 +119,8 @@ final class FakeMac: Mac {
         self.behaviors = behaviors
         self.isTrusted = isTrusted
         self.terminalName = terminalName
+        self.givesNumbers = givesNumbers
+        self.numberTakes = numberTakes
         self.givesList = givesList
         self.givesOffScreenList = givesOffScreenList
         self.ended = ended
@@ -146,10 +154,12 @@ final class FakeMac: Mac {
     /// Runs once, as soon as a window was asked to move.
     func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
-    func hide(_ application: Application) {
+    func hide(_ application: Application) { set(application, hidden: true) }
+    func show(_ application: Application) { set(application, hidden: false) }
+    private func set(_ application: Application, hidden: Bool) {
         state.withLock { state in
             for index in state.applications.indices where state.applications[index].pid == application.pid {
-                state.applications[index].isHidden = true
+                state.applications[index].isHidden = hidden
             }
         }
     }
@@ -179,6 +189,11 @@ final class FakeMac: Mac {
             state.windows.filter { $0.pid == application.pid && $0.isReported }
                 .map { AppWindow(id: $0.id, kind: $0.kind, frame: $0.frame) }
         }
+    }
+
+    func number(of window: Int) -> Int? {
+        if numberTakes > 0 { Thread.sleep(forTimeInterval: numberTakes) }
+        return givesNumbers ? window + 1000 : nil
     }
 
     func listedWindows() -> [ListedWindow]? {
@@ -255,6 +270,10 @@ final class FakeMac: Mac {
                 if let movedAt = state.windows[window].movedAt, .now - movedAt >= .milliseconds(20) {
                     state.windows[window].frame = state.windows[window].original
                 }
+            case .growsBackLater:
+                if let resizedAt = state.windows[window].resizedAt, .now - resizedAt >= .milliseconds(20) {
+                    state.windows[window].frame.size = state.windows[window].original.size
+                }
             case .isTakenElsewhereLater where looks == 2:
                 state.windows[window].frame = elsewhere
             case .shrinksLater where looks == 2:
@@ -304,6 +323,7 @@ final class FakeMac: Mac {
             state.requests.append(.size(window, size))
             let behavior = behavior(of: state.windows[window])
             if behavior == .ignoresMoves || behavior == .refusesToShrink { return }
+            state.windows[window].resizedAt = .now
             state.windows[window].frame.size = switch behavior {
             case .roundsItsSize:
                 CGSize(width: (size.width / 9).rounded(.down) * 9, height: (size.height / 19).rounded(.down) * 19)

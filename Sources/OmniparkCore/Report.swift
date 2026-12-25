@@ -94,6 +94,9 @@ public struct Report: Equatable, Sendable {
                 "\(name) has \(count) \(count == 1 ? "dialog or panel" : "dialogs or panels") out of reach. "
                     + "This command does not move dialogs or panels.")
         }
+        for (name, count) in counts(findings.leftBehind.lostMeanwhile) {
+            lines.append("\(name) has \(windows(count)) that went out of reach during this run. Run this again.")
+        }
         if !findings.hasWindowList {
             lines.append(
                 "macOS gave no complete window list, so some windows that applications do not report could not be checked.")

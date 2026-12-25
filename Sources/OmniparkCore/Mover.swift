@@ -67,6 +67,7 @@ final class Mover: Sendable {
         guard !moved.isEmpty else { return }
         // Some applications put their windows back a moment later. So only what is seen after that counts.
         Thread.sleep(forTimeInterval: settle.inSeconds)
+        var corrected: [Move] = []
         for move in moved {
             guard let frame = try readBack(move) else {
                 note(.closed, for: move)
@@ -76,10 +77,16 @@ final class Mover: Sendable {
             // is corrected.
             if !frame.hasSize(of: move.target), frame.hasOrigin(of: move.target) {
                 try correct(move, sizeToo: true)
-                note(try readBack(move).map { .at($0, asked: move.target) } ?? .closed, for: move)
+                corrected.append(move)
             } else {
                 note(.at(frame, asked: move.target), for: move)
             }
+        }
+        guard !corrected.isEmpty else { return }
+        // The application can undo this too. It is not corrected again.
+        Thread.sleep(forTimeInterval: settle.inSeconds)
+        for move in corrected {
+            note(try readBack(move).map { .at($0, asked: move.target) } ?? .closed, for: move)
         }
     }
 

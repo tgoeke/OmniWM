@@ -107,7 +107,7 @@ enum FixedWaits {
     private static let waiting =
         #"\b(\w*([sS]leep|[wW]ait|[tT]imer|[tT]imeout|[aA]fter|[dD]elay|dispatch_after)\w*|\w*RunInMode|poll|alarm|select|nextEvent|schedule|run(?=\(until))"#
     /// Zero is no wait. "$0", "x1" and the "1" of "pair.1" are no numbers.
-    private static let number = #"(?<![\w$])(?<![^.]\.)(?!0+(\.0+)?(?!\w|\.\d))\d"#
+    private static let number = #"(?<![\w$])(?<![\w)\]}?!>]\.)(?!0+(\.0+)?(?!\w|\.\d))\d"#
     /// What a name must have in it if its number has nothing to do with time.
     private static let otherNumbers =
         #"([bB]ytes|[sS]ize|[wW]idth|[hH]eight|[oO]ffset|[pP]iece|[rR]ounding|[aA]lpha|[pP]osition|[vV]ersion|[vV]endor|[pP]roduct|[sS]erial|[sS]tatus|freezeRange)"#
