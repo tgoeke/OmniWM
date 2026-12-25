@@ -83,6 +83,16 @@ extension ParkingMac {
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
         }
+        if let now = frame(of: window), !hasSlept(since: mark), let smaller = target.size.smallerStep(from: now.size), mayCorrect() {
+            // At the edge between two displays, macOS can accept the size and change nothing.
+            // It takes a smaller size, and then the right one.
+            try setSize(smaller, of: window)
+            _ = wait(for: window, limits: limits) { $0.size != now.size }
+            guard !hasSlept(since: mark) else { return }
+            try setSize(target.size, of: window)
+            try setPosition(target.origin, of: window)
+            _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
+        }
     }
 
     func wait(for window: Int, limits: ParkingLimits, until isDone: (CGRect) -> Bool) -> Bool {
@@ -93,6 +103,18 @@ extension ParkingMac {
             guard awake < end else { return false }
             wait(limits.pause)
         }
+    }
+}
+
+extension CGSize {
+    /// A size on the way from a larger one to this one, smaller by a clear step where the other is larger.
+    /// Nil if the other is not larger.
+    func smallerStep(from other: CGSize) -> CGSize? {
+        let sizeStep = 30.0
+        let (isWider, isHigher) = (other.width > width + 1, other.height > height + 1)
+        guard isWider || isHigher else { return nil }
+        return CGSize(
+            width: isWider ? max(1, width - sizeStep) : width, height: isHigher ? max(1, height - sizeStep) : height)
     }
 }
 

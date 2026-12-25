@@ -78,6 +78,9 @@ final class FakeParkingMac: ParkingMac {
     var frozenUntil: [Int32: Duration] = [:]
     /// Only requests to move these get no answer.
     var stuckWindows: Set<Int> = []
+    /// macOS accepts this size for the window and changes nothing, until the window has had another one.
+    var ignoredSizes: [Int: CGSize] = [:]
+    var onResize: (Int) -> Void = { _ in }
     private var events: [(time: Duration, run: () -> Void)] = []
     private var unread: [DisplayReading] = []
     private var sharedKeys: Set<String> = []
@@ -361,7 +364,10 @@ final class FakeParkingMac: ParkingMac {
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
         actions.append(.size(window, size))
         try checkAnswer(windowsByNumber[window]?.pid)
+        if ignoredSizes[window] == size { return }
+        ignoredSizes[window] = nil
         windowsByNumber[window]?.frame.size = size
+        onResize(window)
     }
 
     func hasTestApp(_ kind: TestAppKind) -> Bool { !missingTestApps.contains(kind) }

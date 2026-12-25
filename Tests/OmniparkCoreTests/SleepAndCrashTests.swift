@@ -635,6 +635,34 @@ import Testing
         #expect(restore(crashed).lines[0].hasPrefix("No positions are saved"))
     }
 
+    /// Seen in UAT at the edge between two displays: 984 points high instead of 930, for two applications.
+    @Test(arguments: [CGSize(width: 0, height: 54), CGSize(width: 54, height: 0), CGSize(width: 54, height: 54)])
+    func c6_returnsAWindowWhoseSizeMacOSIgnoresAtFirst(_ excess: CGSize) throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame.size.width += excess.width
+        crashed.windowsByNumber[3]?.frame.size.height += excess.height
+        crashed.ignoredSizes[3] = safariPlace.size
+        let report = restore(crashed)
+        #expect(places(crashed) == [notesPlace, safariPlace])
+        #expect(report.status == 0 && crashed.saved == nil)
+    }
+
+    /// The application freezes when the window has the smaller size.
+    @Test func c6_keepsAWindowThatDidNotGetItsSizeBack() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame.size.height += 54
+        crashed.ignoredSizes[3] = safariPlace.size
+        let pid = try #require(crashed.windowsByNumber[3]?.pid)
+        crashed.onResize = { [crashed] _ in crashed.frozenUntil[pid] = .seconds(100_000) }
+        #expect(restore(crashed).status == 1)
+        #expect(crashed.frame(of: 3)?.size == CGSize(width: 900, height: 670))
+        #expect(try saved(crashed).windows.map(\.number) == [3])
+        crashed.onResize = { _ in }
+        crashed.frozenUntil = [:]
+        #expect(restore(crashed).status == 0)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+    }
+
     @Test func c6_leavesAWindowAloneThatIsBackAlready() throws {
         let crashed = try crash()
         crashed.windowsByNumber[1]?.frame = notesPlace
