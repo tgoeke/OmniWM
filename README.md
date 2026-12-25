@@ -289,6 +289,19 @@ The output also gives the name under which macOS listed the parking display. If 
 
 `OmniparkCore` holds the order of the steps and the report, `OmniparkMac` reads and changes the Mac, and `CVirtualDisplay` is the only code that touches the private display classes. `SavedFolder` in `OmniparkMac` is the only code there that writes a file. While windows are hidden, `parktest` looks at the displays and windows about 20 times a second. On the desk setup, that used about 2% of one processor core, measured without a parking display. For a long `--hold`, a larger `parking.pauseBetweenLooks` reduces it. The tests use a fake Mac with its own clocks, which stands in for the test applications, sleep and crashes too.
 
+### Known Rare Cases
+
+These were found in reviews and simulated, and have not been seen with real windows. No window is lost in any of them. The results of a run are only in the terminal, so keep them if something looked wrong.
+
+| # | What happens | How to recognize it |
+| --- | --- | --- |
+| 1 | Several windows of one application are stuck, and its healthy ones are not returned in time | The application is named under "Still saved", at least one of its windows has "The application did not answer", and the exit status is `1`. `parktest restore` returns the rest |
+| 2 | An application moves its own window at about the time of a click or key press, so the window is left there | "It was back, and was then moved during a click or a key press", although you did not move it. Exit status `1` |
+| 3 | You drag a window less than a second before the Mac sleeps, a display changes or you minimize the window, and it is moved back | **Not in the results**, which say "yes". You notice that the window is not where you dragged it |
+| 4 | A display is unplugged, or the Space changes, between two requests for one window, and the second is still sent | For a display: question 3 names it as "not listed by macOS" or changed, with exit status `1`. **A change of Space is not in the results** |
+| 5 | A window came back too small and does not take its size at the first request | "On the way back, its size was …" or, from `restore`, "It did not go back, and is at …" with the smaller size. Exit status `1` |
+| 6 | With very many windows, the watch for late moves reads each one several times a second | **Not in the results.** The step "Watching for windows that macOS moves late" takes clearly longer than `parking.windowsMoveLate`, 6 seconds by default |
+
 ## Check Command
 
 `omnipark-check` measures what `gather-windows` and other commands really do to the windows. Build everything first, so that it checks the current code. It uses the `gather-windows` that was built beside it, not an installed one.

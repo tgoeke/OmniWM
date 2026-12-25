@@ -122,21 +122,19 @@ public struct ParkingRestore {
 
         let visible = mac.usableDisplays(displays.physical)
         silent = SilentApplications(request: limits.request)
-        var mayWait = true
-        for index in windows.indices {
+        func look(at index: Int) {
             // Only a window that its application reports can be back. Any other one may be closed but kept.
-            let before = windows[index].state
             windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
-            if windows[index].state.isGone, !before.isGone {
-                // The saved place of a closed window is deleted, so one look is not enough.
-                if mayWait { mac.wait(limits.lastLookPause) }
-                mayWait = false
-                windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
-            }
-            guard case .open(let frame) = windows[index].state else { continue }
+            guard case .open(let frame) = windows[index].state else { return }
             windows[index].isBack =
                 windows[index].target.map(frame.isWithinOnePoint) == true && visible.haveInView(frame)
         }
+        let open = windows.indices.filter { !windows[$0].state.isGone }
+        for index in windows.indices { look(at: index) }
+        // The saved place of a closed window is deleted, so one look is not enough.
+        let closed = open.filter { windows[$0].state.isGone }
+        if !closed.isEmpty { mac.wait(limits.lastLookPause) }
+        for index in closed { look(at: index) }
         return report(windows, saved, displays)
     }
 

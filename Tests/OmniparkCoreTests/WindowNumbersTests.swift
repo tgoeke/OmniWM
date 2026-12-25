@@ -65,6 +65,23 @@ import Testing
         #expect(try find(119, silent: Set(0..<19), quick: true) == 19)
     }
 
+    /// The windows refuse at once, but the application takes long to say that it answers.
+    @Test mutating func slowAnswersOfTheApplicationEndTheSearch() {
+        var now = Duration.zero
+        var count = 0
+        #expect(throws: NoAnswer.self) {
+            try numbers.find(
+                1, among: Array(0..<30), ask: { (_) throws(NoAnswer) in throw NoAnswer() }, now: { now },
+                slow: .seconds(5),
+                answers: {
+                    now += .seconds(4)
+                    count += 1
+                    return true
+                })
+        }
+        #expect(count == 2)
+    }
+
     @Test mutating func findsAWindowThatAnswersAgain() throws {
         for _ in 0..<3 { #expect(throws: NoAnswer.self) { try find(100, silent: [0]) } }
         #expect(try find(100) == 0)

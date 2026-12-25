@@ -276,6 +276,34 @@ import Testing
         #expect(wasClosed && second.saved != nil, "\(report.text)")
     }
 
+    /// One window is closed for good. The other seems closed a moment later, while the first is looked at again.
+    @Test func c4_restoreLooksTwiceAtEachWindowThatSeemsClosed() throws {
+        mac.add(9, notes, rect(200, 200, 800, 600))
+        var crashed: FakeParkingMac?
+        mac.at(.seconds(60)) { [mac] in crashed = mac.afterCrash() }
+        _ = try run("{}", .apps(nil, putBack: false, hold: 10))
+        let first = try #require(crashed)
+        let second = first.afterCrash()
+        let numbers = try #require(first.saved.flatMap(SavedWindows.init)).windows.map(\.number)
+        try #require(numbers.count >= 2)
+        let (one, other) = (numbers[0], numbers[1])
+        for mac in [first, second] { mac.ignoresMoves = Set(numbers) }
+        let start = first.now
+        var times: [Duration] = []
+        first.onAsk = { times.append(first.now - start) }
+        _ = ParkingRestore(on: first, settings: try file("{}")).run()
+
+        let last = try #require(times.last)
+        second.after(last - .milliseconds(50)) { second.windowsByNumber[one] = nil }
+        second.after(last + .milliseconds(100)) {
+            guard let window = second.windowsByNumber.removeValue(forKey: other) else { return }
+            second.after(.milliseconds(400)) { second.windowsByNumber[other] = window }
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        let left = try #require(second.saved.flatMap(SavedWindows.init), "\(report.text)").windows.map(\.number)
+        #expect(left.contains(other) && !left.contains(one), "\(report.text)")
+    }
+
     /// The owner drags a window that is back, at any time in the seconds that `restore` takes. Then a display
     /// changes for a moment, or not.
     @Test(arguments: [1500, 1700, 1900, 2100, 2500, 4000], [true, false])

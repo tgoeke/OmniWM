@@ -31,8 +31,10 @@ public struct WindowNumbers: Sendable {
             } catch {
                 refusals[window, default: 0] += 1
                 isAnySilent = true
+                // Asking whether the application answers can be slow too.
+                guard answers() else { break }
                 if now() - start >= slow / 2 { slowRefusals += 1 }
-                if slowRefusals == Self.mostRefusals || !answers() { break }
+                if slowRefusals == Self.mostRefusals { break }
             }
         }
         // It could be one that did not answer.
