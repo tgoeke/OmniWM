@@ -68,7 +68,10 @@ final class Child: Sendable {
         if !hasEnded { kill(pid, endsItself ? SIGINT : SIGKILL) }
     }
 
-    func waitForStop() { waitForEnd(settings.time(endsItself ? .checkParktestStops : .checkProgramEnds)) }
+    /// As long as it takes for one that ends itself, because it may still have windows to return.
+    func waitForStop() {
+        if endsItself { running.wait() } else { waitForEnd(settings.time(.checkProgramEnds)) }
+    }
 }
 
 /// Every program that was started, so that none stays behind.
@@ -78,6 +81,7 @@ final class Children: Sendable {
     private struct State {
         var isStopped = false
         var children: [Child] = []
+        var signals = 0
     }
 
     private let settings: Settings
@@ -86,6 +90,10 @@ final class Children: Sendable {
     init(_ settings: Settings) { self.settings = settings }
 
     var areStopped: Bool { state.withLock(\.isStopped) }
+    /// How often somebody pressed Ctrl-C or asked in a similar way.
+    var signalCount: Int { state.withLock(\.signals) }
+
+    func noteSignal() { state.withLock { $0.signals += 1 } }
 
     func start(_ program: URL, _ arguments: [String], endsItself: Bool = false) throws -> Child {
         try state.withLock { state in
@@ -109,9 +117,6 @@ final class Children: Sendable {
             for child in group { child.waitForStop() }
         }
     }
-
-    /// `stopAll` does not ask it or wait for it again.
-    func leaveAlone(_ child: Child) { state.withLock { $0.children.removeAll { $0 === child } } }
 }
 
 /// Stops the children on Ctrl-C and similar requests. If this command crashes or is killed,
@@ -121,13 +126,18 @@ func stopOnSignals(
     _ children: Children, signals: [Int32] = [SIGINT, SIGTERM, SIGHUP], then end: @escaping @Sendable () -> Void
 ) -> [any DispatchSourceSignal] {
     let queue = DispatchQueue(label: "signals", qos: .userInitiated)
+    // Another one, because stopping can take long, and each signal must be noticed at once.
+    let stopping = DispatchQueue(label: "stopping", qos: .userInitiated)
     return signals.map { number in
         // Replaces the default action. Unlike SIG_IGN, it is not passed on to the children.
         signal(number) { _ in }
         let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
         source.setEventHandler {
-            children.stopAll(forGood: true)
-            end()
+            children.noteSignal()
+            stopping.async {
+                children.stopAll(forGood: true)
+                end()
+            }
         }
         source.resume()
         return source

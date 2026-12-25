@@ -29,6 +29,7 @@ struct Results<Criterion: Judged> {
     }
 
     private var results: [Criterion: Result] = [:]
+    private var finished: Set<Criterion> = []
     var notes: [String] = []
 
     /// Counts a fault again each time it shows.
@@ -36,6 +37,11 @@ struct Results<Criterion: Judged> {
     var hasFailure: Bool { failureCount > 0 }
 
     func hasFailed(_ criterion: Criterion) -> Bool { results[criterion]?.failures.isEmpty == false }
+
+    /// All of its cases were reached, so an early end of the check does not change its result any more.
+    mutating func finish(_ criterion: Criterion) { finished.insert(criterion) }
+
+    func isFinished(_ criterion: Criterion) -> Bool { finished.contains(criterion) }
 
     mutating func failed(_ criterion: Criterion, _ text: String) {
         failureCount += 1
@@ -68,14 +74,11 @@ struct Results<Criterion: Judged> {
         if !isRight { failed(criterion, wrong) } else if let right { measured(criterion, right) }
     }
 
-    /// `last` was judged after everything had ended, so an early end does not change it. `open` is judged later.
-    func report(
-        stoppedBecause reason: String?, last: Criterion? = nil, without open: Criterion? = nil
-    ) -> CheckReport {
+    func report(stoppedBecause reason: String?, without open: Set<Criterion> = []) -> CheckReport {
         var lines: [String] = []
         var failed = 0
         var notRun = 0
-        for criterion in Criterion.allCases where criterion != open {
+        for criterion in Criterion.allCases where !open.contains(criterion) {
             let result = results[criterion] ?? Result()
             let word: String
             var details = result.failures
@@ -85,12 +88,12 @@ struct Results<Criterion: Judged> {
             } else if !result.missing.isEmpty || result.measurements.isEmpty {
                 notRun += 1
                 word = "not run"
-                details = result.missing
-            } else if reason != nil, criterion != last {
+                details = result.missing + result.measurements
+            } else if reason != nil, !finished.contains(criterion) {
                 // Some of its cases may not have been reached.
                 notRun += 1
                 word = "not run"
-                details = ["passed only until the check ended early"]
+                details = ["passed only until the check ended early"] + result.measurements
             } else {
                 word = "passed "
                 details = result.measurements

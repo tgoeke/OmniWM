@@ -7,14 +7,14 @@ import TestAppCore
 /// Ways in which the tools or macOS go wrong.
 enum CrowdFault: CaseIterable, Sendable {
     // gather-windows
-    case losesAWindow, saysZeroWithWindowsLeft, namesTooFew, neverFinishesTheRescue, resizes
+    case dryRunMovesTheOwnersWindow, losesAWindow, saysZeroWithWindowsLeft, namesTooFew, neverFinishesTheRescue, resizes
     case movesTheOwnersWindow, rescuePrintsATitle, rescueNeverEnds, saysOneWithEveryWindowBack
     // parktest
-    case leavesATestWindowOut, hidesOneLess, leavesAPieceInView, showsAWindowForAMoment, hidesTooShortly
+    case leavesATestWindowOut, hidesOneLess, overlooksAWindow, leavesAPieceInView, showsAWindowForAMoment, hidesTooShortly
     case doesNotReturnATestWindow, returnsTwoPointsOff, returnsAnotherSize, doesNotReturnTheOwnersWindow
-    case parktestPrintsATitle, parktestCrashes, parktestNeverEnds, parktestIsSlow
+    case parktestPrintsATitle, parktestCrashes, parktestEndsLate, parktestIsSlow
     // The end
-    case leavesTheParkingDisplay, leavesADisplayMoved, movesTheTerminal, leavesATestApplication
+    case leavesTheParkingDisplay, leavesADisplayMoved, leavesAnotherRefreshRate, swapsTwoDisplays, movesTheTerminal, movesAWindowElsewhere, leavesATestApplication
 }
 
 /// Many invented windows, with stand-ins for `gather-windows` and `parktest` that work or have one fault.
@@ -40,6 +40,21 @@ enum CrowdFault: CaseIterable, Sendable {
             number: 3, pid: 3, application: "Mail", isTest: false, isOnScreen: false,
             frame: CGRect(x: 900, y: 100, width: 800, height: 600)),
     ]
+    /// Open, but on another Space.
+    var elsewhere: Set<Int> = []
+    var terminalPid: Int32? = 2
+    var printableNames: Set<String> = ["Notes", "Terminal", "Mail", "Slack", "Main", "Right", TestAppKind.windows.name]
+    var identities = ["main", "right"]
+    var refreshRates: [Double?] = [60, 60]
+    /// Dialogs and helpers, which `parktest` leaves alone.
+    var notOrdinary: Set<Int> = []
+    /// Applications that do not say which windows they have.
+    var silent: Set<Int32> = []
+    var parktestIsRunning = false
+    /// Whether the check gets a look at this time after `parktest` has started.
+    var canLook: (Duration) -> Bool = { _ in true }
+    /// How many further times `parktest` is slow to end after it was asked to stop.
+    var lateTimes = 1
     /// How many windows one run of `gather-windows` can move in its time.
     var movesPerRun = 1000
     /// How many windows do not open.
@@ -52,12 +67,14 @@ enum CrowdFault: CaseIterable, Sendable {
     var warning: String?
     /// What to do right before a step, such as pressing Ctrl-C. "wait" comes with each wait.
     var before: (FakeCrowd, _ step: String) -> Void = { _, _ in }
+    /// Printed by both tools.
+    var extraLine: String?
     var macOSPullsBack = false
     var doesNotMove = false
 
     private(set) var now = Duration.zero
     private(set) var wasStopped = false
-    private(set) var parkingDisplay: CGRect?
+    var parkingDisplay: CGRect?
     private(set) var steps: [String] = []
     private(set) var said: [String] = []
     private(set) var counts: [Int] = []
@@ -71,11 +88,22 @@ enum CrowdFault: CaseIterable, Sendable {
 
     var displayFrames: [CGRect] { physicalDisplays + [parkingDisplay].compactMap(\.self) }
     var physicalDisplays: [CGRect] { screens.map(\.frame) }
+    var displayStates: [DisplayState] {
+        zip(screens, zip(identities, refreshRates)).map { screen, more in
+            DisplayState(
+                identity: more.0, frame: screen.frame,
+                mode: more.1.map { DisplayState.Mode(pixels: screen.frame.size, refreshRate: $0) }, isMirror: false)
+        }
+    }
     var testApplicationIsRunning: Bool { alreadyRuns || tests.count > 0 || fault == .leavesATestApplication && opened > 0 }
     var tests: [Window] { (list ?? []).filter(\.isTest) }
 
     func windows() -> [Window]? { list }
-    func isOpen(_ window: Window) -> Bool { false }
+    func isOpen(_ window: Window) -> Bool { elsewhere.contains(window.number) }
+    func ordinaryWindows(of pid: Int32) -> [Int: CGRect]? {
+        silent.contains(pid) ? nil
+            : Dictionary(uniqueKeysWithValues: (list ?? []).filter { $0.pid == pid && !notOrdinary.contains($0.number) }.map { ($0.number, $0.frame) })
+    }
     func reportedWindows(of pid: Int32) -> Set<Int>? { [] }
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? { nil }
     func isStillFrozen(_ window: Int) -> Bool { false }
@@ -145,10 +173,22 @@ enum CrowdFault: CaseIterable, Sendable {
         let allLost = tests.filter { $0.frame.minX > 4400 }
         let lost = allLost.filter { !silentAtFirst.contains($0.pid) }.map(\.number)
         let silent = allLost.count - lost.count
+        let skipped = [
+            "Skipped: 0 minimized, 0 fullscreen, 0 in hidden applications.",
+            "Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.",
+        ]
+        let own = (list ?? []).filter { !$0.isTest && $0.isOnScreen && $0.frame.minX > 4400 }
         if arguments == ["--dry-run"] {
-            guard let refusal else { return Run(output: "No window is out of reach.\nSkipped: 0 minimized", status: 0, seconds: 0.5) }
-            return Run(output: refusal, status: 1, seconds: 0.5)
+            if let refusal { return Run(output: refusal, status: 1, seconds: 0.5) }
+            if fault == .dryRunMovesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
+            let all = Dictionary(grouping: allLost + own, by: \.application).map { "  \($0.key): \($0.value.count)" }
+            guard !all.isEmpty else {
+                return Run(output: (["No window is out of reach."] + skipped).joined(separator: "\n"), status: 0, seconds: 0.5)
+            }
+            let first = "Would move \(allLost.count + own.count) windows to the main display:"
+            return Run(output: ([first] + all + skipped).joined(separator: "\n"), status: 1, seconds: 0.5)
         }
+        for window in own { change(window.number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
         let most = fault == .neverFinishesTheRescue ? 1 : fault == .saysZeroWithWindowsLeft || fault == .namesTooFew ? 120 : movesPerRun
         var moved = lost.prefix(most)
@@ -171,12 +211,14 @@ enum CrowdFault: CaseIterable, Sendable {
             lines += ["Could not finish with \(named) windows in time. They may have moved, or may still move:", "  \(name): \(named)"]
         }
         if let warning { lines.append(warning) }
+        lines += skipped
         if fault == .rescuePrintsATitle { lines.append(title) }
+        if let extraLine { lines.append(extraLine) }
         let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)
         return Run(output: lines.joined(separator: "\n"), status: isOne ? 1 : 0, seconds: left > 0 ? 8 : 3.21)
     }
 
-    func parktest(_ arguments: [String], limit: Duration, look: () -> Void) -> ParktestRun {
+    func parktest(_ arguments: [String], limit: Duration, look: () -> Void, stillRuns: () -> Void) -> ParktestRun {
         start("parktest \(arguments.joined(separator: " "))")
         parktestLimit = limit
         places = tests.map(\.frame)
@@ -185,12 +227,12 @@ enum CrowdFault: CaseIterable, Sendable {
         if let refusal { return ParktestRun(run: Run(output: refusal, status: 2, seconds: 1)) }
         /// Ctrl-C closes the test windows only after `parktest` has returned them.
         func pause(_ duration: Duration) {
-            look()
+            if canLook(now - began) { look() }
             now += duration
             before(self, "parktest")
         }
-        func run(_ lines: [String], _ status: Int32, ended: Bool = true) -> Run {
-            Run(output: lines.joined(separator: "\n"), status: status, seconds: (now - began).inSeconds, ended: ended)
+        func run(_ lines: [String], _ status: Int32) -> Run {
+            Run(output: lines.joined(separator: "\n"), status: status, seconds: (now - began).inSeconds)
         }
 
         // macOS moves a display meanwhile, and parktest puts it back.
@@ -199,10 +241,11 @@ enum CrowdFault: CaseIterable, Sendable {
         parkingDisplay = Self.parking
         pause(.seconds(1))
         screens = main
-        let old = (list ?? []).filter { $0.isOnScreen && $0.application != "Terminal" }
+        var old = (list ?? []).filter { $0.isOnScreen && $0.application != "Terminal" && !notOrdinary.contains($0.number) }
+        if fault == .overlooksAWindow { old.removeAll { $0.number == 1 } }
         var lines = ["Adding the parking display. The screens may blink.", "Hiding \(old.count) windows for 20 seconds. Press Ctrl-C to stop."]
         var chosen = old
-        if fault == .leavesATestWindowOut { chosen = chosen.filter { $0.number != 100 }; lines[1] = "Hiding \(chosen.count) windows for" }
+        if fault == .leavesATestWindowOut { chosen = chosen.filter { $0.number != 100 }; lines[1] = "Hiding \(chosen.count) windows for 20 seconds. Press Ctrl-C to stop." }
         if fault == .hidesOneLess { chosen = chosen.filter { $0.number != 1 } }
         for (index, window) in chosen.enumerated() {
             let offset = CGFloat(index % 20 * 30)
@@ -233,20 +276,49 @@ enum CrowdFault: CaseIterable, Sendable {
         if fault == .leavesADisplayMoved {
             screens[1] = Screen(frame: main[1].frame.offsetBy(dx: 1920, dy: 0), usable: main[1].usable, isMain: false)
         }
+        if fault == .leavesAnotherRefreshRate { refreshRates[1] = 50 }
+        if fault == .swapsTwoDisplays { identities.reverse() }
+        if fault == .movesAWindowElsewhere { change(3) { $0.frame.origin.x += 40 } }
         pause(.seconds(1))
-        if fault == .parktestNeverEnds {
-            return ParktestRun(run: run(lines, -1, ended: false), wasAskedToStop: true, isStillRunning: true)
+        if fault == .parktestEndsLate {
+            for _ in 0..<lateTimes {
+                pause(settings.time(.checkParktestStops))
+                stillRuns()
+            }
         }
         if fault != .leavesTheParkingDisplay { parkingDisplay = nil }
         if fault == .parktestPrintsATitle { lines.append("  \(title): it is at (1, 2)") }
         lines += [
-            "1. Did the windows stay where they were put?", "  Notes from Main: yes, within 1 point of its place",
+            "1. Did the windows stay where they were put?",
+            "  Notes from Main: yes, within 1 point of its place, no part on a physical display, measured for 20.0 seconds",
             "3. Did the physical displays stay where they were?", "  Main: yes",
-            "  Right: no, moved by 1920 across and 0 down, then it was put back",
-        ]
+            "  Right: no, moved by 1920 across and 0 down while the parking display was added, for 1.0 seconds, then it was put back",
+        ] + [extraLine].compactMap(\.self)
         if isStopping { pressCtrlC() }
-        return ParktestRun(run: run(lines, isStopping ? 2 : 1), wasAskedToStop: fault == .parktestIsSlow)
+        return ParktestRun(run: run(lines, isStopping ? 2 : 1), wasAskedToStop: fault == .parktestIsSlow || fault == .parktestEndsLate, stoppedLate: fault == .parktestEndsLate)
     }
+
+    /// What somebody does by hand in the crash test. `restore` returns all but some.
+    func hideForACrash() {
+        parkingDisplay = Self.parking
+        (parktestIsRunning, parktestHasSavedPositions) = (true, true)
+        crashPlaces = tests.map { ($0.number, $0.frame) }
+        for (number, _) in crashPlaces { change(number) { $0.frame.origin = Self.parking.origin } }
+    }
+
+    func crash() {
+        parkingDisplay = nil
+        parktestIsRunning = false
+        for (number, _) in crashPlaces { change(number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
+    }
+
+    func restore(allBut count: Int = 0) {
+        parktestHasSavedPositions = false
+        for (index, (number, frame)) in crashPlaces.enumerated() {
+            change(number) { $0.frame = index < count ? frame.offsetBy(dx: 2, dy: 0) : frame }
+        }
+    }
+    private var crashPlaces: [(Int, CGRect)] = []
 
     /// Ctrl-C while `parktest` runs.
     var isStopping = false

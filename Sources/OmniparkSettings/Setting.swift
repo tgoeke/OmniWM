@@ -182,7 +182,7 @@ public enum Setting: String, CaseIterable, Sendable {
         case .checkParktestTime:
             Definition(600, 30...3000, "In many, how long parktest may take besides parking.timeHidden. Then it is asked to stop")
         case .checkParktestStops:
-            Definition(300, 1...1800, "In many, for parktest to return the windows and end after it was asked to stop, also with Ctrl-C")
+            Definition(300, 1...1800, "In many, for parktest to end after it was asked to stop, also with Ctrl-C. Then, and each time this has passed again, many says what is pending and goes on waiting")
         case .checkMemoryAnswer:
             Definition(2, 0.5...30, "In many, for macOS to say how much memory its window system uses")
 
