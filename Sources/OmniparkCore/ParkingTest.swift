@@ -12,6 +12,7 @@ struct ParkingLimits: Sendable {
     let arriving: Duration
     let returning: Duration
     let movingLate: Duration
+    let selfMoves: Int
     let ownWindows: Duration
     let pause: Duration
     let returnPause: Duration
@@ -42,6 +43,7 @@ struct ParkingLimits: Sendable {
         arriving = settings.time(.parkingWindowArrives)
         returning = settings.time(.parkingWindowsReturn)
         movingLate = settings.time(.parkingWindowsMoveLate)
+        selfMoves = settings.count(.parkingSelfMoves)
         ownWindows = settings.time(.parkingOwnWindowsAppear)
         pause = settings.time(.parkingPauseBetweenLooks)
         returnPause = settings.time(.parkingPauseBetweenReturns)
@@ -115,6 +117,9 @@ struct TestedWindow: Sendable {
     var inPlaceAt: Duration?
     /// The owner moved it once it was back. It is then left there, but stays saved.
     var wasTaken = false
+    var selfMoves = SelfMoves()
+    /// Nothing asks it to return any more.
+    var isLeftAlone: Bool { wasTaken || selfMoves.isGivenUp }
     /// A wrong size that it had on the way back.
     var sizeOnReturn: CGSize?
     /// Set for a window that moved while the parking display was added or removed, although it was not hidden.
@@ -123,6 +128,8 @@ struct TestedWindow: Sendable {
     var displacedTo: CGRect?
     var final: CGRect?
     var hasReturned = false
+    /// It kept moving itself and can stay where it is, so its place is not saved any more.
+    var canStay = false
     /// Only for a window that did not return, or that macOS moved because of the parking display.
     var end: WindowState?
 }
@@ -509,7 +516,10 @@ public final class ParkingTest {
         noteSleep(for: sleep.time - knownSleep.time, isSteady: isSteady)
         knownSleep = sleep
         if !isSteady || last.physical.arrangement != expected { acceptChange(last) }
-        for index in windows.indices { windows[index].inPlaceAt = nil }
+        for index in windows.indices {
+            windows[index].inPlaceAt = nil
+            windows[index].selfMoves.forget()
+        }
         return isSteady
     }
 
@@ -730,7 +740,7 @@ public final class ParkingTest {
     /// request to hide it later. The displays can keep changing meanwhile, and the places with them.
     /// `mayReturn` is asked again before each window. One that the owner took is left alone.
     private func returnWindows(_ moved: [Int], while mayReturn: (Int) -> Bool = { _ in true }) {
-        func mayMove(_ index: Int) -> Bool { !windows[index].wasTaken && mayReturn(index) }
+        func mayMove(_ index: Int) -> Bool { !windows[index].isLeftAlone && mayReturn(index) }
         guard !moved.isEmpty else { return }
         var end = mac.awake + limits.returning
         var isDone = false
@@ -840,7 +850,7 @@ public final class ParkingTest {
         }
         var silent = SilentApplications(request: limits.request)
         let displaced = chosen.filter { index in
-            guard isElsewhere(index), belongsThere(index), !windows[index].wasTaken,
+            guard isElsewhere(index), belongsThere(index), !windows[index].isLeftAlone,
                 windows[index].parkedAt != nil || windows[index].displacedTo == nil || !wasUsedWhileAdding
             else { return false }
             // While macOS changes to another Space, a window seems to be somewhere else. Its application then
@@ -894,18 +904,29 @@ public final class ParkingTest {
         return true
     }
 
+    /// Also counts how often a window left by itself after it was back.
+    ///
     /// If a window was back, and then came a click or a key press, the owner may have moved it. One on the parking
     /// display was not moved by the owner: a slow application carried out the request to hide it late.
     private func lookWhetherTaken(_ index: Int) {
-        guard windows[index].parkedAt != nil, windows[index].wasAskedBack, isCurrent, !hasSlept,
+        guard windows[index].wasAskedBack, !windows[index].selfMoves.isGivenUp, isCurrent, !hasSlept,
             last.physical.arrangement == expected
         else { return }
         let time = mac.awake
         guard let frame = mac.frame(of: windows[index].window.number) else { return }
-        if frame.isWithinOnePoint(of: windows[index].target) {
+        let isBack = frame.isWithinOnePoint(of: windows[index].target)
+        if isBack {
             windows[index].inPlaceAt = time
-        } else if let inPlaceAt = windows[index].inPlaceAt, wasUsed(since: inPlaceAt), parking?.frame.contains(frame.origin) != true {
+        } else if parking?.frame.contains(frame.origin) == true {
+            windows[index].selfMoves.forget()
+        } else if windows[index].parkedAt != nil, let inPlaceAt = windows[index].inPlaceAt, wasUsed(since: inPlaceAt) {
             windows[index].wasTaken = true
+        }
+        guard !windows[index].wasTaken else { return }
+        // macOS can move windows whenever the displays change.
+        if let backAt = windows[index].selfMoves.backAt, lastDifference > backAt { windows[index].selfMoves.forget() }
+        if windows[index].selfMoves.see(frame, at: time, target: windows[index].target, most: limits.selfMoves) {
+            mac.note(.gaveUp(windows[index].window.number, times: windows[index].selfMoves.count))
         }
     }
 
@@ -937,7 +958,10 @@ public final class ParkingTest {
                 let place = original.following(home.frame, to: display.frame)
                 if display.state == home.state || visible.haveInView(place), isAllShown(place, of: index, on: physical) { target = place }
             }
-            if target != windows[index].target { windows[index].inPlaceAt = nil }
+            if target != windows[index].target {
+                windows[index].inPlaceAt = nil
+                windows[index].selfMoves.forget()
+            }
             windows[index].target = target
             mac.note(.wanted(windows[index].window.number, target))
         }
@@ -965,6 +989,7 @@ public final class ParkingTest {
         }
         /// Whether the application answered.
         func ask(_ index: Int) -> Bool {
+            windows[index].selfMoves.forget()
             do {
                 try mac.put(windows[index].window.number, at: windows[index].target, limits: limits) { mayMove(index) } noticing: { size in
                     if !size.isWithinOnePoint(of: windows[index].window.frame.size) { windows[index].sizeOnReturn = size }
@@ -1000,23 +1025,25 @@ public final class ParkingTest {
             let end = state(of: windows[index], skipping: &silent)
             // Read together with the state, because the owner can have moved the window since an earlier look.
             windows[index].final = end.frame ?? mac.frame(of: windows[index].window.number)
-            windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
-            guard wasCreated, !windows[index].hasReturned else { continue }
-            keepIfNeeded(index, end, on: physical)
+            judge(index, end, on: physical)
         }
         // Slow applications can make this take long, and then the first windows can have moved again.
         let listed = isOwn ? [] : mac.listedWindows() ?? []
-        for index in windows.indices where wasCreated && windows[index].hasReturned && !isOwn {
+        for index in windows.indices where wasCreated && (windows[index].hasReturned || windows[index].canStay) && !isOwn {
             let window = windows[index].window
             windows[index].final = listed.first { $0.number == window.number && $0.pid == window.pid }?.frame
-            windows[index].hasReturned = isCurrent && isInPlace(windows[index], on: physical)
-            if !windows[index].hasReturned {
-                keepIfNeeded(index, windows[index].final.map(WindowState.open) ?? .noPlace, on: physical)
-            }
+            judge(index, windows[index].final.map(WindowState.open) ?? .noPlace, on: physical)
         }
         for window in windows where window.parkedAt != nil {
-            mac.note(.ended(window.window.number, window.hasReturned ? .back : window.end?.asEnd ?? .notBack))
+            mac.note(.ended(window.window.number, window.hasReturned ? .back : window.canStay ? .left : window.end?.asEnd ?? .notBack))
         }
+    }
+
+    private func judge(_ index: Int, _ end: WindowState, on physical: [ConnectedDisplay]) {
+        windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
+        windows[index].canStay = !windows[index].hasReturned && windows[index].selfMoves.isGivenUp && isCurrent && end.isOpen
+            && windows[index].final.map { mac.canStay($0, on: physical) } == true
+        if wasCreated, !windows[index].hasReturned, !windows[index].canStay { keepIfNeeded(index, end, on: physical) }
     }
 
     /// Sets the end of a window that has not returned, unless its place is no longer needed.

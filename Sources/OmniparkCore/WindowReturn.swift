@@ -32,6 +32,31 @@ enum WindowState {
     }
 }
 
+/// How often a window was seen back, and then somewhere else without a request in between.
+struct SelfMoves: Equatable {
+    private(set) var count = 0
+    /// It has left too often, so it is not asked to return any more.
+    private(set) var isGivenUp = false
+    /// When it was last seen back, since the last request and the last change of the displays.
+    private(set) var backAt: Duration?
+
+    mutating func forget() { backAt = nil }
+
+    /// Says whether it is given up now. Another size in the same place is no move.
+    mutating func see(_ frame: CGRect, at time: Duration, target: CGRect, most: Int) -> Bool {
+        if frame.isWithinOnePoint(of: target) {
+            backAt = time
+            return false
+        }
+        defer { backAt = nil }
+        guard backAt != nil, !isGivenUp, !CGRect(origin: frame.origin, size: target.size).isWithinOnePoint(of: target)
+        else { return false }
+        count += 1
+        isGivenUp = count >= most
+        return isGivenUp
+    }
+}
+
 /// The applications that kept a look at several windows waiting.
 struct SilentApplications {
     private static let mostRefusals = 3
@@ -102,6 +127,15 @@ extension ParkingMac {
             silent.note(window.pid, after: time, answers: answers(window.pid))
         }
         return state
+    }
+
+    /// Whether a window that was given up can stay there: wholly on these displays, also across an edge between
+    /// two, and with a usable piece that neither the menu bar nor the Dock covers.
+    func canStay(_ window: CGRect, on displays: [ConnectedDisplay]) -> Bool {
+        let whole = displays.map {
+            Display(vendor: $0.vendor, product: $0.product, isMain: $0.isMain, frame: $0.frame, usable: $0.frame)
+        }
+        return whole.showAll(of: window) && usableDisplays(displays).haveInView(window)
     }
 
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,

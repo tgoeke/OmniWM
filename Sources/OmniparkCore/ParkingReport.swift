@@ -117,6 +117,10 @@ public struct ParkingReport: Equatable, Sendable {
             let names = Set(lost.map(\.window.application)).sorted().joined(separator: ", ")
             lines.append("Not every window returned to its place: \(names). Look for it, or run \(results.gatherWindows)")
         }
+        let staying = results.windows.filter(\.canStay)
+        lines += staying.compactMap { window in
+            window.final.map { .leftInView(window.window.application, times: window.selfMoves.count, at: $0) }
+        }
         if let note = results.savedNote { lines.append(note) }
         let leftovers = results.appTrial?.leftovers ?? []
         lines += leftovers
@@ -166,7 +170,7 @@ public struct ParkingReport: Equatable, Sendable {
         lines += results.changedSettings
         self.lines = lines
         isRefusal = false
-        let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && results.savedNote == nil && isFinal && hasRightName
+        let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && staying.isEmpty && results.savedNote == nil && isFinal && hasRightName
             && leftovers.isEmpty
             && results.windows.allSatisfy { ($0.hiddenSince == nil || $0.didStay) && $0.sizeOnReturn == nil }
         let isMeasured = results.appTrial?.isMeasured ?? true
@@ -182,6 +186,11 @@ extension String {
     static let omniWMIsRunning = "OmniWM is running, and it would move the windows. Quit OmniWM first."
 
     static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
+
+    /// `omnipark-check` reads this line, so it always says "times".
+    static func leftInView(_ application: String, times: Int, at frame: CGRect) -> String {
+        "\(application) moved its window back by itself \(times) times, so it was left there. It is in view \(frame.text)."
+    }
 
     static let notShown = "it is minimized, or its application is hidden"
     static let notReported = "The application does not report it, so it is on another Space, or closed but kept"
@@ -264,6 +273,7 @@ extension TestedWindow {
         let original = "At the start: \(window.frame.text), scale \(home.state.scale.text)x"
         guard hasReturned, let final else {
             let place = final.map { "it is \($0.text)" }
+            let hasLeft = selfMoves.isGivenUp && final != nil
             switch end {
             case .notShown: return "no, \(String.notShown). \(original)"
             case .notReported: return "no, \(place ?? "it is out of reach"). \(String.notReported). \(original)"
@@ -274,6 +284,8 @@ extension TestedWindow {
                     ? "its application did not answer the request to return it, so it can still move"
                     : "macOS did not confirm that a display shows it there"
                 return "not certain, \(place ?? ""), but \(doubt). \(original)"
+            case .open where hasLeft, nil where hasLeft:
+                return "no, \(place ?? ""). It moved away by itself \(selfMoves.count.times("time")) after it was back. \(original)"
             case .open where wasTaken:
                 return "no, \(place ?? ""). It was back, and was then moved during a click or a key press. \(original)"
             case .open, .gone, nil: return "no, \(place ?? "it was closed"). \(original)"

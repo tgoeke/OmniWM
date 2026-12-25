@@ -49,6 +49,8 @@ struct KnownCases: Sendable {
         var isUnreadable = false
         var isSilent: Bool { isStuck || isUnreadable }
         var end: WindowEnd?
+        /// It was left alone because it kept moving itself, whatever was clicked.
+        var isGivenUp = false
 
         mutating func forgetPlace() { (settled, input, trouble, moved) = (nil, nil, nil, nil) }
 
@@ -126,6 +128,7 @@ struct KnownCases: Sendable {
             if time - start > longestLook { (longestLook, looked) = (time - start, windows) }
             lookStart = nil
         case .watchEnded: lookStart = nil
+        case .gaveUp(let window, _): change(window) { $0.isGivenUp = true }
         case .ended(let window, let end): change(window) { $0.end = end }
         }
         return []
@@ -150,7 +153,7 @@ struct KnownCases: Sendable {
                     + "time to ask for \(numbers(healthy)), which may not be stuck. Run parktest restore",
                 for: stuck[0].window)
         }
-        for history in left where history.window.pid != ownPid {
+        for history in left where history.window.pid != ownPid && !history.isGivenUp {
             guard let settled = history.settled, let moved = history.moved, let input = history.input,
                 input <= moved.time + .clockTolerance
             else { continue }
