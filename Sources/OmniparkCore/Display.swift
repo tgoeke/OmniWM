@@ -8,7 +8,9 @@ public enum ParkingDisplay {
     public static let serial: UInt32 = 0x4F57
     /// For people. Tools compare the numbers.
     public static let name = "OmniWM Parking"
-    public static let size = CGSize(width: 1920, height: 1080)
+    /// macOS shortens a window that is higher than the usable area of its display, so this is higher than any
+    /// display of the owner. A window that is wider keeps its width.
+    public static let size = CGSize(width: 1920, height: 3900)
 }
 
 /// Every rectangle is in points, measured down from the top left corner of the main display.

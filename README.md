@@ -171,13 +171,14 @@ The output has application names and counts only, never window titles.
 
 ## Parking Test
 
-`parktest` tries a parking display: a small display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, or longer with `--hold`, returns them and measures what happened. It is a trial, not a tool for daily use.
+`parktest` tries a parking display: a display that exists only in software, where a hidden window leaves nothing in view. It hides windows there for 20 seconds, or longer with `--hold`, returns them and measures what happened. It is a trial, not a tool for daily use.
 
 ```sh
 xcrun swift build -c release
 .build/release/parktest plan
 .build/release/parktest own
 .build/release/parktest apps --apps "Notes,Finder"
+.build/release/parktest apps --all
 make apps
 .build/release/parktest fights-back
 .build/release/parktest reopens
@@ -190,6 +191,7 @@ make apps
 | `plan` | Lists the physical displays and says where the parking display would go. It creates and changes nothing |
 | `own` | Hides one test window of its own from each display. Needs no permission |
 | `apps --apps "NAME,NAME"` | Hides the front window of each named application. Needs Accessibility |
+| `apps --all` | Hides every ordinary window in view, except those of the terminal application that runs the command. Needs Accessibility |
 | `fights-back` | Hides a test window that moves itself back, up to 10 times in 10 seconds. Needs Accessibility |
 | `reopens` | Quits a test application while its window is hidden, and opens it again. Needs Accessibility |
 | `restore` | Returns the windows that a killed `apps` left hidden. Needs Accessibility |
@@ -202,6 +204,9 @@ Save your work and quit OmniWM first. Do not touch the displays or the windows d
 - **Physical displays:** every display except the parking display, including an iPad.
 - **Two displays that macOS cannot tell apart:** if both have the same macOS identifier, `parktest` knows them only by their place. If one of them moves, it counts as disconnected, and as another display that was connected. `parktest` then never puts it back, and a window from it goes to the main display. If the second one is connected later, the first is still recognized as long as it stays in its place.
 - **Names:** use the name that macOS shows in the menu bar, or the bundle ID. Capital letters do not matter. Visual Studio Code is called `Code`, and Brave is called `Brave Browser`. If a name is not open or fits more than one application, or an application has no ordinary window in view, `parktest` lists every problem and starts nothing.
+- **`--all`:** minimized and fullscreen windows, dialogs, windows of hidden applications and windows on other Spaces stay where they are. The output counts, by application, the windows in view that it cannot hide. If an application with a window in view does not answer, `parktest` names it and starts nothing.
+- **The size:** the parking display is 1920 x 3900 points. macOS shortens a window that is higher than the display it is on, so the parking display is higher than any display it was tried with. A window keeps its width even if it is wider.
+- **When the parking display goes:** macOS can move a window that lies across two physical displays wholly onto one of them. `parktest` returns such a window again, which you can see for a moment. It does not if a display changed, and it stops as soon as you click or press a key. A hidden window then stays saved for `parktest restore`. macOS can also move a window that `parktest` did not choose, such as one of the terminal. Keep the terminal on one display, because such a window is neither returned nor reported.
 - **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
 - **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. If a window does not go back, or macOS does not say where it is, `parktest` keeps trying for up to 10 seconds before it removes the display. Ctrl-Z is ignored.
 - **If macOS lists no displays:** no window is hidden and nothing is measured meanwhile. After five seconds, the test stops. If macOS lists none at the end either, no window counts as returned, and the places of the windows of `apps` stay saved.

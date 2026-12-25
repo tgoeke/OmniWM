@@ -4,8 +4,8 @@ public enum ParkingCommand: Equatable, Sendable {
     case plan
     /// `hold` is in minutes.
     case own(putBack: Bool, hold: Int? = nil)
-    /// Names or bundle IDs.
-    case apps([String], putBack: Bool, hold: Int? = nil)
+    /// Names or bundle IDs. Nil means every window but those of the terminal.
+    case apps([String]?, putBack: Bool, hold: Int? = nil)
     case fightsBack(putBack: Bool)
     case reopens(putBack: Bool)
     case restore
@@ -15,6 +15,7 @@ public enum ParkingCommand: Equatable, Sendable {
         Usage: parktest plan
                parktest own [--hold MINUTES] [--put-back]
                parktest apps --apps "NAME,NAME" [--hold MINUTES] [--put-back]
+               parktest apps --all [--hold MINUTES] [--put-back]
                parktest fights-back [--put-back]
                parktest reopens [--put-back]
                parktest restore
@@ -27,6 +28,7 @@ public enum ParkingCommand: Equatable, Sendable {
           restore     return the windows that a killed parktest apps left hidden
           settings    list every wait and timeout, and the file that changes them
           --apps      names or bundle IDs, separated by commas
+          --all       every ordinary window in view, except those of this terminal application
           --hold      keep the windows hidden for 1 to 60 minutes, or until Ctrl-C
           --put-back  return a physical display that macOS moves because of the parking display
         The times are the defaults.
@@ -43,6 +45,7 @@ public enum ParkingCommand: Equatable, Sendable {
         }
         var putBack = false
         var names: [String]?
+        var isAll = false
         var hold: Int?
         var rest = arguments.dropFirst()
         while let option = rest.popFirst() {
@@ -53,7 +56,8 @@ public enum ParkingCommand: Equatable, Sendable {
                     throw Bad(description: "--hold must be followed by a whole number from 1 to 60")
                 }
                 hold = minutes
-            case "--apps" where command == "apps" && names == nil:
+            case "--all" where command == "apps" && names == nil && !isAll: isAll = true
+            case "--apps" where command == "apps" && names == nil && !isAll:
                 names = (rest.popFirst() ?? "").split(separator: ",", omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
             default: throw Bad(description: "unknown option \(option)")
@@ -67,8 +71,8 @@ public enum ParkingCommand: Equatable, Sendable {
         case "settings": self = .settings
         case "reopens": self = .reopens(putBack: putBack)
         default:
-            guard let names, !names.contains("") else {
-                throw Bad(description: "--apps must be followed by names, such as \"Notes,Finder\"")
+            guard isAll || names?.contains("") == false else {
+                throw Bad(description: "apps needs --all, or --apps followed by names, such as \"Notes,Finder\"")
             }
             self = .apps(names, putBack: putBack, hold: hold)
         }

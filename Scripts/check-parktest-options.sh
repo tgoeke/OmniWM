@@ -31,7 +31,9 @@ refuses "--hold must be followed" apps --apps Notes --hold 61
 refuses "unknown option --hold" reopens --hold 10
 refuses "unknown option --put-back" restore --put-back
 refuses "unknown option --hold" settings --hold 10
-refuses "--apps must be followed" apps
-refuses "--apps must be followed" apps --put-back --apps ""
+refuses "apps needs --all" apps
+refuses "apps needs --all" apps --put-back --apps ""
+refuses "unknown option --all" apps --apps Notes --all
+refuses "unknown option --all" own --all
 
 echo "Bad arguments are refused by parktest"

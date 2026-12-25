@@ -13,6 +13,7 @@ public final class RunningMac: Mac {
 
     public let isTrusted = AXIsProcessTrusted()
     public let terminalName: String?
+    public let terminalPid: Int32?
     public let displays: [Display]
     public let applications: [Application]
     /// For an application to answer one request.
@@ -26,7 +27,9 @@ public final class RunningMac: Mac {
         self.request = request
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
-        terminalName = Self.findTerminalName()
+        let terminal = Self.findTerminal()
+        terminalName = terminal?.localizedName
+        terminalPid = terminal?.processIdentifier
         arrangement = Self.readArrangement()
         displays = Self.readDisplays()
         applications = NSWorkspace.shared.runningApplications
@@ -228,11 +231,11 @@ public final class RunningMac: Mac {
     }
 
     /// The nearest application with a Dock icon among the programs that started this one.
-    private static func findTerminalName() -> String? {
+    private static func findTerminal() -> NSRunningApplication? {
         var pid = getppid()
         while pid > 1 {
             if let application = NSRunningApplication(processIdentifier: pid), application.activationPolicy == .regular {
-                return application.localizedName
+                return application
             }
             var query = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
             var process = kinfo_proc()

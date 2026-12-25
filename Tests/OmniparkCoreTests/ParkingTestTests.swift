@@ -20,6 +20,9 @@ import Testing
             #expect(mac.actions[removal...].allSatisfy {
                 switch $0 {
                 case .remove, .origins, .closeWindows: true
+                // macOS can move a window when the display goes, and it is then returned again.
+                case .position(_, let point): point.x < parkingCorner.x
+                case .size: true
                 default: false
                 }
             })
@@ -52,7 +55,7 @@ import Testing
             "  TYPE-C: at (0, -1890), 3360 x 1890 points, scale 2x, 60 Hz",
             "  U32J59x: at (-2160, -1890), 2160 x 3840 points, scale 1x, 60 Hz",
             "  LG Ultra HD: at (3360, -1079), 1692 x 3008 points, scale 2x, 60 Hz",
-            "The parking display would go at (5052, 1929), 1920 x 1080 points. It would touch only the bottom "
+            "The parking display would go at (5052, 1929), 1920 x 3900 points. It would touch only the bottom "
                 + "right corner of LG Ultra HD.",
             "Nothing was created or changed.",
         ])
@@ -698,6 +701,135 @@ import Testing
         #expect(!report.text.contains("yes, (3500, 200)"), "\(report.text)")
     }
 
+    // MARK: 15
+
+    private func addTerminal() {
+        let warp = app(77, "Warp")
+        mac.applications.append(warp)
+        mac.add(4, warp, rect(100, 100, 900, 700))
+    }
+
+    @Test func c15_hidesEveryWindowButThoseOfTheTerminal() throws {
+        addAppWindows()
+        addTerminal()
+        mac.add(5, notes, rect(200, 200, 300, 200), kind: .minimized)
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.status == 0, "\(report.text)")
+        #expect(mac.movedWindows == [1, 2, 3])
+        #expect(report.text.contains("Notes from U32J59x: yes") && report.text.contains("Notes from PA32QCV: yes"))
+        #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.frame(of: 2) == rect(300, 300, 700, 500))
+        #expect(mac.frame(of: 3) == rect(3500, 200, 900, 700))
+    }
+
+    @Test func c15_refusesIfAnythingIsUncertain() throws {
+        addAppWindows()
+        addTerminal()
+        mac.terminalPid = nil
+        #expect(try run(.apps(nil, putBack: false)).lines[0].contains("could not be left out"))
+        mac.terminalPid = 77
+        mac.frozenUntil[safari.pid] = .seconds(100)
+        #expect(try run(.apps(nil, putBack: false)).lines[0] == "Safari did not answer.")
+        mac.frozenUntil = [:]
+        mac.windowsByNumber = mac.windowsByNumber.filter { $0.key == 4 }
+        #expect(try run(.apps(nil, putBack: false)).lines[0] == "No ordinary window is in view.")
+        #expect(mac.actions.isEmpty)
+    }
+
+    /// As high as the highest display of the desk.
+    @Test func c15_theDisplayIsHigherThanEveryOther() {
+        #expect(deskDisplays.allSatisfy { $0.frame.height <= ParkingDisplay.size.height - 30 })
+    }
+
+    @Test func c3_correctsAChangedSizeAtOnce() throws {
+        addAppWindows()
+        mac.onMove = { [mac] number in
+            guard mac.windowsByNumber[number]?.frame.minX ?? 0 >= parkingCorner.x else { return }
+            mac.windowsByNumber[number]?.frame.size.height = 400
+        }
+        let report = try runApps("Safari")
+        #expect(report.status == 0 && mac.frame(of: 3) == rect(3500, 200, 900, 700), "\(report.text)")
+        let back = try #require(mac.actions.firstIndex(of: .position(3, CGPoint(x: 3500, y: 200))))
+        let sized = try #require(mac.actions.firstIndex(of: .size(3, CGSize(width: 900, height: 700))))
+        #expect(mac.actionTimes[sized] - mac.actionTimes[back] < .milliseconds(50))
+    }
+
+    /// A window across two displays, as seen in the demo.
+    private func moveOnRemoval() {
+        mac.add(8, safari, rect(-1872, -483, 2160, 1410))
+        mac.onRemove = { [mac] in mac.windowsByNumber[8]?.frame.origin.x = -2160 }
+    }
+
+    @Test func c3_returnsAWindowThatMacOSMovesWithTheDisplay() throws {
+        moveOnRemoval()
+        let report = try runApps("Safari")
+        #expect(report.status == 0 && mac.saved == nil, "\(report.text)")
+        #expect(mac.frame(of: 8) == rect(-1872, -483, 2160, 1410))
+        #expect(mac.messages.contains { $0.contains("Returning them again: Safari") })
+    }
+
+    /// The owner takes hold of the window while it is returned again.
+    @Test func c3_stopsReturningAWindowThatTheOwnerTakes() throws {
+        moveOnRemoval()
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin.x = -2160
+            mac.onMove = { [mac] _ in
+                mac.lastInput = mac.awake
+                mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 50, y: 60)
+            }
+        }
+        let report = try runApps("Safari")
+        #expect(mac.frame(of: 8)?.origin == CGPoint(x: 50, y: 60))
+        #expect(report.status == 1 && mac.saved != nil, "\(report.text)")
+    }
+
+    /// The test stops before this window is hidden, and macOS moves it all the same.
+    @Test(arguments: [true, false])
+    func c15_returnsAWindowThatWasNotHiddenYet(_ canReturn: Bool) throws {
+        mac.add(1, notes, rect(300, 300, 700, 500))
+        moveOnRemoval()
+        mac.onMove = { [mac] _ in mac.stopWasRequested = true }
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin.x = -2160
+            if !canReturn { mac.ignoresMoves = [8] }
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.frame(of: 8)?.minX == (canReturn ? -1872 : -2160), "\(report.text)")
+        #expect((mac.saved == nil) == canReturn, "\(report.text)")
+    }
+
+    /// Its place would now be another one, but `parktest` never moved it.
+    @Test func c15_leavesAWindowThatWasNotHiddenIfItsDisplayIsGone() throws {
+        mac.add(1, notes, rect(300, 300, 700, 500))
+        mac.add(8, safari, rect(-1872, -483, 2160, 1410))
+        mac.onMove = { [mac] number in if number == 1 { mac.displays.removeAll { $0.id == 3 } } }
+        _ = try run(.apps(nil, putBack: false))
+        #expect(!mac.movedWindows.contains(8))
+        #expect(mac.frame(of: 8) == rect(-1872, -483, 2160, 1410))
+    }
+
+    @Test func c15_saysWhichWindowsAreLeftOut() throws {
+        addAppWindows()
+        addTerminal()
+        mac.add(5, notes, rect(200, 200, 300, 200), kind: .other)
+        mac.add(6, safari, rect(200, 200, 300, 200))
+        mac.windowsByNumber[6]?.isReported = false
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.status == 0 && mac.movedWindows == [1, 2, 3], "\(report.text)")
+        #expect(mac.messages.contains { $0.hasSuffix("identified: Notes (1), Safari (1).") }, "\(mac.messages)")
+    }
+
+    @Test(arguments: [true, false])
+    func c3_leavesAWindowThatTheOwnerMayHaveMoved(_ isInput: Bool) throws {
+        moveOnRemoval()
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin.x = -2160
+            if isInput { mac.lastInput = mac.awake } else { mac.move(4, to: CGPoint(x: 3360, y: -500)) }
+        }
+        let report = try runApps("Safari")
+        #expect(report.status == 1 && mac.saved != nil, "\(report.text)")
+        #expect(mac.frame(of: 8)?.minX == -2160)
+    }
+
     @Test func c10_stopsBetweenTwoWindows() throws {
         addAppWindows()
         mac.onMove = { [mac] _ in mac.stopWasRequested = true }
@@ -925,8 +1057,13 @@ import Testing
     /// The last measurement is taken after the display is gone.
     @Test func c12_noticesAWindowThatMovesWhenTheDisplayGoes() throws {
         addAppWindows()
-        mac.onRemove = { [mac] in mac.windowsByNumber[1]?.frame.origin.x += 40 }
-        #expect(try runApps("Notes").lines[0].contains("Notes"))
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[1]?.frame.origin.x += 40
+            mac.ignoresMoves = [1]
+        }
+        let report = try runApps("Notes")
+        #expect(report.status == 1 && mac.saved != nil)
+        #expect(report.lines[0].contains("Notes"))
     }
 
     @Test func c12_aDifferenceOfOnePointIsAllowed() throws {
@@ -1052,6 +1189,8 @@ import Testing
         #expect(try ParkingCommand(["own", "--put-back"]) == .own(putBack: true))
         #expect(try ParkingCommand(["apps", "--apps", "Notes, Google Chrome"])
             == .apps(["Notes", "Google Chrome"], putBack: false))
+        #expect(try ParkingCommand(["apps", "--all"]) == .apps(nil, putBack: false))
+        #expect(try ParkingCommand(["apps", "--put-back", "--all", "--hold", "2"]) == .apps(nil, putBack: true, hold: 2))
         #expect(try ParkingCommand(["fights-back"]) == .fightsBack(putBack: false))
         #expect(try ParkingCommand(["fights-back", "--put-back"]) == .fightsBack(putBack: true))
         #expect(try ParkingCommand(["restore"]) == .restore)
@@ -1067,7 +1206,8 @@ import Testing
         ["plan", "--hold", "10"], ["own", "--hold"], ["own", "--hold", "0"], ["own", "--hold", "61"], ["own", "--hold", "1.5"],
         ["own", "--hold", "ten"], ["own", "--hold", "-1"], ["own", "--hold", "5", "--hold", "5"], ["fights-back", "--hold", "10"],
         ["apps", "--apps"], ["apps", "--apps", ""], ["apps", "--apps", "Notes,,Finder"], ["apps", "Notes"],
-        ["apps", "--apps", "Notes", "--apps", "Finder"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
+        ["apps", "--apps", "Notes", "--apps", "Finder"], ["apps", "--apps", "Notes", "--all"], ["apps", "--all", "--all"],
+        ["apps", "--all", "--apps", "Notes"], ["own", "--all"], ["fights-back", "--apps", "Notes"], ["reopens", "--hold", "10"],
     ])
     func refusesABadOption(_ arguments: [String]) {
         #expect(throws: ParkingCommand.Bad.self) { try ParkingCommand(arguments) }

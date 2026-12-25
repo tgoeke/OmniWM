@@ -75,9 +75,9 @@ extension ParkingMac {
     ) throws(NoAnswer) {
         let mark = sleepMark
         try setPosition(target.origin, of: window)
-        if !wait(for: window, limits: limits, until: { $0.isWithinOnePoint(of: target) }), frame(of: window) != nil,
-            !hasSlept(since: mark), mayCorrect()
-        {
+        // A window in its place with another size is corrected at once, so that nobody sees it change later.
+        _ = wait(for: window, limits: limits) { CGRect(origin: $0.origin, size: target.size).isWithinOnePoint(of: target) }
+        if let now = frame(of: window), !now.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
             // The size can change on the way to a display with another scale.
             try setSize(target.size, of: window)
             try setPosition(target.origin, of: window)

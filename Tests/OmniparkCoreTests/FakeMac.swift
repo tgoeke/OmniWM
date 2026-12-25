@@ -353,7 +353,7 @@ let right = Display(
     vendor: 2, product: 2, isMain: false, frame: rect(3360, -1079, 1692, 3008), usable: rect(3360, -1049, 1692, 2978))
 let parking = Display(
     vendor: ParkingDisplay.vendor, product: ParkingDisplay.product, isMain: false,
-    frame: rect(5052, 1929, 1920, 1080), usable: rect(5052, 1959, 1920, 1050))
+    frame: rect(5052, 1929, 1920, 3900), usable: rect(5052, 1959, 1920, 3870))
 let desk = [center, right]
 
 /// Almost entirely past the right edge of the desk.

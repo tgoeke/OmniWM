@@ -991,7 +991,7 @@ import Testing
         #expect(try saved(crashed).windows.map(\.number) == [3])
     }
 
-    /// The first request has moved it, and its size is not corrected yet.
+    /// The first request has moved it, but not to its place, and that is not corrected yet.
     @Test(arguments: [true, false])
     func c10_doesNotCorrectAWindowThatWasHiddenMeanwhile(_ isMinimized: Bool) throws {
         let crashed = try crash()
@@ -999,6 +999,7 @@ import Testing
         crashed.windowsByNumber[1]?.frame = rect(10, 40, 500, 400)
         crashed.onMove = { [crashed] number in
             guard number == 1 else { return }
+            crashed.windowsByNumber[1]?.frame.origin.x += 40
             crashed.after(.milliseconds(300)) {
                 if isMinimized { crashed.windowsByNumber[1]?.kind = .minimized } else { crashed.applications[0].isHidden = true }
             }

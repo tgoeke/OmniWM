@@ -19,6 +19,8 @@ public protocol ParkingMac: AnyObject {
     var canNumberWindows: Bool { get }
     var isTrusted: Bool { get }
     var terminalName: String? { get }
+    /// The process that owns the windows of the terminal.
+    var terminalPid: Int32? { get }
 
     // The saved positions
     /// Written completely before it replaces the earlier one. False if that is not certain.
