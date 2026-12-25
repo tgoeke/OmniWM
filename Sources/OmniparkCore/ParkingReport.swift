@@ -169,7 +169,8 @@ public struct ParkingReport: Equatable, Sendable {
         let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && results.savedNote == nil && isFinal && hasRightName
             && leftovers.isEmpty
             && results.windows.allSatisfy { $0.hiddenSince == nil || $0.didStay }
-        status = !areAllYes ? 1 : results.stop == nil ? 0 : 2
+        let isMeasured = results.appTrial?.isMeasured ?? true
+        status = !areAllYes ? 1 : results.stop == nil && isMeasured ? 0 : 2
     }
 }
 
@@ -263,13 +264,19 @@ extension TestedWindow {
             case .noAnswer: return "no, \(place ?? "it is not known where it is"). The application did not answer. \(original)"
             case .noPlace: return "no, \(String.noPlaceGiven). \(original)"
             case .open where final?.isWithinOnePoint(of: target) == true:
-                return "not certain, \(place ?? ""), but macOS did not confirm that a display shows it there. \(original)"
+                let doubt = parkedAt != nil && !wasAskedBack
+                    ? "its application did not answer the request to return it, so it can still move"
+                    : "macOS did not confirm that a display shows it there"
+                return "not certain, \(place ?? ""), but \(doubt). \(original)"
             case .open, .gone, nil: return "no, \(place ?? "it was closed"). \(original)"
             }
         }
-        return final.isWithinOnePoint(of: window.frame)
-            ? "yes, \(final.text). \(original)"
-            : "its display changed, so it is now \(final.text). Its original place is not saved any more. \(original)"
+        if final.isWithinOnePoint(of: window.frame) {
+            return final.isWithinOnePoint(of: target)
+                ? "yes, \(final.text). \(original)"
+                : "yes, \(final.text), but its display changed, so this can be another place on that display. \(original)"
+        }
+        return "its display changed, so it is now \(final.text). Its original place is not saved any more. \(original)"
     }
 }
 

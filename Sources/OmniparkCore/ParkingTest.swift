@@ -729,7 +729,6 @@ public final class ParkingTest {
     private func chooseTargets(for moved: [Int], on physical: [ConnectedDisplay]) {
         let visible = mac.usableDisplays(physical)
         guard let main = visible.target else { return }
-        let now = physical.map(\.frame)
         var placement = Placement(area: main.usable)
         for index in moved {
             let original = windows[index].window.frame
@@ -738,15 +737,16 @@ public final class ParkingTest {
             var target = placement.place(original.size)
             if let display = physical.first(where: { $0.key == home.key }) {
                 let place = original.following(home.frame, to: display.frame)
-                if display.state == home.state || visible.reach(place), isAllShown(place, of: index, on: now) { target = place }
+                if display.state == home.state || visible.reach(place), isAllShown(place, of: index, on: physical) { target = place }
             }
             windows[index].target = target
         }
     }
 
     /// Whether these displays show as much of the window as at the start.
-    private func isAllShown(_ place: CGRect, of index: Int, on now: [CGRect]) -> Bool {
-        place.isShown(on: now, asMuchAs: windows[index].window.frame, on: watch.start.map(\.frame))
+    private func isAllShown(_ place: CGRect, of index: Int, on now: [ConnectedDisplay]) -> Bool {
+        mac.isShown(
+            place, on: now, asMuchAs: windows[index].window.frame, on: watch.start.map { ($0.key, $0.frame) })
     }
 
     private func giveBack(_ index: Int) {
@@ -762,35 +762,41 @@ public final class ParkingTest {
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: Array(windows.indices), on: physical)
         for index in windows.indices {
-            if let final = mac.frame(of: windows[index].window.number) {
-                windows[index].final = final
-                let home = physical.filter { $0.key == windows[index].home.key }
-                windows[index].hasReturned = isCurrent
-                    && (final.isWithinOnePoint(of: windows[index].target) && mac.usableDisplays(physical).reach(final)
-                    || final.isWithinOnePoint(of: windows[index].window.frame) && mac.usableDisplays(home).reach(final)
-                        && isAllShown(final, of: index, on: physical.map(\.frame)))
-            }
-            guard wasCreated, !windows[index].hasReturned else { continue }
+            windows[index].final = mac.frame(of: windows[index].window.number)
             let end = state(of: windows[index])
+            windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
+            guard wasCreated, !windows[index].hasReturned else { continue }
             if windows[index].parkedAt != nil || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
                 windows[index].end = end
             }
         }
     }
 
-    /// Whether the place of a window that was never hidden is still needed. It is not if the window is in view and
-    /// no display of it changed because of `parktest`, or its display is gone.
+    /// The original place counts even if the display moved after the return, as long as that display still shows
+    /// the whole window. A request to hide that was not followed by an answered one to return can still be carried out.
+    private func isInPlace(_ window: TestedWindow, on physical: [ConnectedDisplay]) -> Bool {
+        guard let final = window.final, window.parkedAt == nil || window.wasAskedBack else { return false }
+        let home = physical.filter { $0.key == window.home.key }
+        return final.isWithinOnePoint(of: window.target) && mac.usableDisplays(physical).reach(final)
+            || final.isWithinOnePoint(of: window.window.frame) && mac.usableDisplays(home).showAll(of: final)
+    }
+
+    /// Whether the place of a window that was never hidden is still needed. If a display changed because of
+    /// `parktest`, it is, unless the window is wholly in view and its own display is gone or did not show it.
     private func mayBeMisplaced(_ window: TestedWindow, on physical: [ConnectedDisplay]) -> Bool {
-        guard isCurrent, let final = window.final, mac.usableDisplays(physical).reach(final) else { return true }
-        return physical.contains { $0.key == window.home.key } && watch.shifts.contains {
-            ($0.step != nil || $0.laterStep != nil) && $0.original.frame.covers(window.window.frame)
-        }
+        let visible = mac.usableDisplays(physical)
+        guard isCurrent, let final = window.final, visible.reach(final) else { return true }
+        let shifts = watch.shifts.filter { $0.step != nil || $0.laterStep != nil }
+        if !shifts.isEmpty, !visible.showAll(of: final) { return true }
+        return physical.contains { $0.key == window.home.key }
+            && shifts.contains { $0.original.frame.covers(window.window.frame) }
     }
 
     private func state(of window: TestedWindow) -> WindowState {
         if !isOwn, let saved = saved?.windows.first(where: { $0.number == window.window.number }) {
             return mac.state(of: saved)
         }
-        return window.final.map(WindowState.open) ?? .gone
+        // Only parktest itself closes its windows, and it does that last.
+        return mac.frame(of: window.window.number).map(WindowState.open) ?? .noPlace
     }
 }
