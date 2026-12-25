@@ -724,7 +724,7 @@ public final class ParkingTest {
         }
     }
 
-    /// When the parking display goes, macOS moves a window that lies across two displays onto one of them.
+    /// When the parking display goes, macOS moves a window that is not wholly on one display onto one.
     /// A change of the displays, a click or a key press means that the owner may have moved it instead.
     private func returnAgain(_ backBefore: [Int], on arrangement: Arrangement) {
         guard isCurrent, !wasUsed, expected == arrangement, last.physical.arrangement == arrangement else { return }
