@@ -26,6 +26,9 @@ public struct Window: Codable, Equatable, Sendable {
         self.frame = frame
     }
 
+    /// Tells it from every other window, without its title.
+    var label: String { "\(application), window \(number) of process \(pid)" }
+
     /// Leaves out invisible helpers.
     var canBeSeen: Bool { alpha >= 0.1 && !frame.isEmpty }
 

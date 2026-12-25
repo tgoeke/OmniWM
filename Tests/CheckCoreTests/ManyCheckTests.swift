@@ -33,7 +33,7 @@ import Testing
         #expect(report.lines[4].contains("before 800 MB, with the windows open 900 MB, while they were hidden 1000 MB"))
         #expect(report.lines.contains { $0.contains("moved by 1920 across") })
         #expect(!report.lines.contains { $0.contains("Notes from Main") })
-        #expect(desk.steps == ["gather --dry-run", "open", "move", "move", "gather ", "move", "parktest apps --all --put-back", "close"])
+        #expect(desk.steps == ["gather --dry-run", "open", "move", "move", "gather --dry-run", "gather ", "move", "parktest apps --all --put-back", "close"])
         #expect(desk.tests.isEmpty)
     }
 
@@ -76,6 +76,23 @@ import Testing
                 let frame = CGRect(origin: ManyCheck.place(index, on: display), size: CGSize(width: 300, height: 200))
                 #expect(display.contains(frame), "\(index) on \(display)")
             }
+        }
+    }
+
+    @Test func c1_aDisplayOfAnySizeHasPlaces() {
+        for length in [1e20, .infinity] {
+            #expect(ManyCheck.place(5, on: CGRect(x: 0, y: 0, width: length, height: length)).x == (length == 1e20 ? 180 : 30))
+        }
+    }
+
+    /// A faulty application can put its window anywhere.
+    @Test func c2_aWindowCanBeFartherAwayThanAWholeNumberReaches() throws {
+        #expect(CGRect(x: 1e20, y: 2.5, width: 300, height: 200).text == "1e+20,2.5 300 x 200")
+        for place in [1e20, -.infinity] {
+            let desk = FakeCrowd()
+            desk.before = { desk, step in if step == "gather " { desk.change(1) { $0.frame.origin.x = place } } }
+            let report = try check(desk)
+            #expect(report.status == 1 && report.lines[1].contains("Notes, window 1 of process 1: 100,100"), "\(report.lines)")
         }
     }
 
@@ -123,7 +140,7 @@ import Testing
         let desk = FakeCrowd()
         desk.fault = .movesTheOwnersWindow
         desk.movesPerRun = 90
-        #expect(try check(desk).lines.contains { $0.contains("Notes: 100,100 800 x 600 to 103,100 800 x 600") })
+        #expect(try check(desk).lines.contains { $0.contains("Notes, window 1 of process 1: 100,100 800 x 600 to 103,100 800 x 600") })
         #expect(desk.steps.count { $0 == "gather " } == 1)
         #expect(!desk.steps.contains { $0.hasPrefix("parktest") })
     }
@@ -149,8 +166,8 @@ import Testing
 
     @Test(arguments: [
         ("Omnipark Test Windows did not answer, so its windows could not be checked.", "a test application that did not answer"),
-        ("macOS gave no complete window list, so some windows", "an incomplete window list from macOS"),
-        ("The displays changed during this run, or macOS did not answer. Run this again", "because of displays that changed"),
+        ("macOS gave no complete window list, so some windows that applications do not report could not be checked.", "an incomplete window list from macOS"),
+        ("The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.", "because of displays that changed"),
         ("Notes did not answer, so its windows could not be checked.", "a problem with Notes"),
     ])
     func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
@@ -180,7 +197,7 @@ import Testing
     @Test func c8_anOutputWithATitleIsNotShown() throws {
         let desk = FakeCrowd()
         desk.fault = .rescuePrintsATitle
-        desk.warning = "macOS gave no complete window list"
+        desk.warning = "macOS gave no complete window list, so some windows that applications do not report could not be checked."
         #expect(try !check(desk).lines.contains { $0.hasPrefix("gather-windows said") || $0.contains(marker) })
     }
 
@@ -204,22 +221,72 @@ import Testing
         #expect(Run(output: "\(name) did not answer, so its", status: 1, seconds: 8).unfinishedTestWindows == 0)
     }
 
+    /// It opens after the check has begun, and is too small for the checks of the window list.
+    @Test func c2_looksAgainBeforeEachRescue() throws {
+        for run in 1...2 {
+            let desk = FakeCrowd()
+            desk.movesPerRun = 90
+            var dryRuns = 0
+            desk.before = { desk, step in
+                if step == "gather --dry-run" { dryRuns += 1 }
+                guard step == "gather --dry-run", dryRuns == run + 1 else { return }
+                desk.list?.append(
+                    Window(
+                        number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: true,
+                        frame: CGRect(x: 4480, y: 300, width: 90, height: 40)))
+            }
+            let report = try check(desk)
+            #expect(desk.steps.count { $0 == "gather " } == run - 1)
+            #expect(report.lines.contains { $0.contains("out of reach: Notes.") } && report.status == 2, "\(report.lines)")
+            #expect(desk.list?.last?.frame.minX == 4480)
+        }
+    }
+
+    @Test func c2_noticesThatASmallWindowOfTheOwnerMoved() throws {
+        let desk = FakeCrowd()
+        desk.fault = .movesTheOwnersWindow
+        desk.change(1) { $0.frame.size = CGSize(width: 90, height: 40) }
+        let report = try check(desk)
+        #expect(numbers("FAILED", in: report) == [2, 5])
+        #expect(report.lines[1].contains("Notes, window 1 of process 1: 100,100 90 x 40 to 103,100 90 x 40"), "\(report.lines)")
+        #expect(!desk.steps.contains { $0.hasPrefix("parktest") })
+    }
+
+    // MARK: 8
+
+    /// It could be the title of a window of the owner, which the check cannot know.
+    @Test func c8_anUnknownLineIsNeverRepeated() throws {
+        let desk = FakeCrowd()
+        desk.extraLine = "Private budget draft"
+        desk.warning = "Notes did not answer, so its windows could not be checked."
+        let report = try check(desk)
+        #expect(!(report.lines + desk.said).contains { $0.contains("budget") }, "\(report.lines)")
+        #expect(numbers("not run", in: report) == [8] && report.status == 2)
+        let line = try #require(report.lines.first { $0.contains(" 8. ") })
+        // The dry run at the start and the one before the rescue come first.
+        #expect(line.contains("run 3 printed 1 line") && line.contains("run 4 printed 1 line"), "\(line)")
+        #expect(report.lines.contains { $0.contains("  Notes did not answer, so its") })
+        #expect(report.lines.contains { $0.contains("moved by 1920") })
+    }
+
     // MARK: Faults
 
     nonisolated static let faults: [(CrowdFault, Set<Int>)] = [
-        (.losesAWindow, [2]), (.saysZeroWithWindowsLeft, [2]), (.namesTooFew, [2]),
+        (.dryRunMovesTheOwnersWindow, [2, 5]), (.losesAWindow, [2]), (.saysZeroWithWindowsLeft, [2]), (.namesTooFew, [2]),
         (.neverFinishesTheRescue, [2]), (.resizes, [2]), (.movesTheOwnersWindow, [2, 5]), (.rescueNeverEnds, [2]),
         (.saysOneWithEveryWindowBack, [2]), (.rescuePrintsATitle, [8]),
-        (.leavesATestWindowOut, [3]), (.hidesOneLess, [3]), (.leavesAPieceInView, [3]), (.showsAWindowForAMoment, [3]),
+        (.leavesATestWindowOut, [3]), (.hidesOneLess, [3]), (.overlooksAWindow, [3]), (.leavesAPieceInView, [3]), (.showsAWindowForAMoment, [3]),
         (.hidesTooShortly, [3]), (.doesNotReturnATestWindow, [3]), (.returnsTwoPointsOff, [3]), (.returnsAnotherSize, [3]),
-        (.doesNotReturnTheOwnersWindow, [3, 5]), (.parktestCrashes, [3, 5]), (.parktestNeverEnds, [3, 5]),
+        (.doesNotReturnTheOwnersWindow, [3, 5]), (.parktestCrashes, [3, 5]), (.parktestEndsLate, [3]),
         (.parktestIsSlow, [3]), (.parktestPrintsATitle, [8]),
-        (.leavesTheParkingDisplay, [5]), (.leavesADisplayMoved, [5]), (.movesTheTerminal, [5]), (.leavesATestApplication, [5]),
+        (.leavesTheParkingDisplay, [5]), (.leavesADisplayMoved, [5]), (.leavesAnotherRefreshRate, [5]), (.swapsTwoDisplays, [5]),
+        (.movesAWindowElsewhere, [5]), (.movesTheTerminal, [5]), (.leavesATestApplication, [5]),
     ]
 
     @Test(arguments: faults) func theRightCheckFails(fault: CrowdFault, expected: Set<Int>) throws {
         let desk = FakeCrowd()
         desk.fault = fault
+        desk.elsewhere = [3]
         let report = try check(desk)
         #expect(numbers("FAILED", in: report) == expected, "\(report.lines)")
         #expect(report.status == 1)
@@ -237,7 +304,7 @@ import Testing
         let desk = FakeCrowd()
         desk.fault = .returnsTwoPointsOff
         let report = try check(desk)
-        #expect(report.lines.contains { $0.contains("  Omnipark Test Windows: 30,60 300 x 200 to 30,62 300 x 200") }, "\(report.lines)")
+        #expect(report.lines.contains { $0.contains("  Omnipark Test Windows, window 100 of process 100: 30,60 300 x 200 to 30,62 300 x 200") }, "\(report.lines)")
         #expect(report.lines.contains { $0.contains("1 window did not return") })
     }
 
@@ -249,8 +316,11 @@ import Testing
         let report = try check(desk)
         #expect(report.status == 2)
         #expect(report.lines.contains("  Slack did not answer."), "\(report.lines)")
-        #expect(numbers("passed", in: report) == [5])
-        #expect(numbers("not run", in: report) == [1, 2, 3, 6, 8])
+        // What was completed before keeps its result and its times.
+        #expect(numbers("passed", in: report) == [1, 2, 5])
+        #expect(numbers("not run", in: report) == [3, 6, 8])
+        #expect(report.lines[1].contains("200 of 200 back, run 1 took 3.3 s"), "\(report.lines)")
+        #expect(report.lines[4].contains("before 800 MB, with the windows open 900 MB"), "\(report.lines)")
     }
 
     @Test func c3_parktestGetsTheTimeThatTheWindowsStayHiddenOnTop() throws {
@@ -261,6 +331,66 @@ import Testing
         #expect(report.lines.suffix(3) == [
             "Changed settings:", "  parking.timeHidden: 30 s, default 20 s", "  check.parktestTime: 100 s, default 600 s",
         ])
+    }
+
+    /// Even though `parktest` announces fewer windows.
+    @Test(arguments: [CrowdFault.overlooksAWindow, .hidesOneLess]) func c3_namesAWindowThatStayedInView(fault: CrowdFault) throws {
+        let desk = FakeCrowd()
+        desk.fault = fault
+        let report = try check(desk)
+        #expect(report.lines[2].contains("only 200 of 201 windows were hidden at the same time"), "\(report.lines)")
+        #expect(report.lines.contains("  Notes, window 1 of process 1: 100,100 800 x 600"))
+    }
+
+    /// The check had too few looks to know how long the windows were hidden.
+    @Test func c3_isNotRunIfTheTimeIsNotCertain() throws {
+        let desk = FakeCrowd()
+        desk.canLook = { Int($0.inSeconds) % 4 == 0 }
+        let report = try check(desk)
+        #expect(numbers("not run", in: report) == [3] && report.status == 2, "\(report.lines)")
+        #expect(report.lines[2].contains("too far apart") && report.lines[2].contains("201 windows, 200"), "\(report.lines)")
+    }
+
+    /// `parktest` can end between two looks.
+    @Test func c3_looksOnceMoreAfterParktestHasEnded() throws {
+        let desk = FakeCrowd()
+        desk.canLook = { $0 < .seconds(45) }
+        let report = try check(desk)
+        #expect(report.status == 0 && !report.lines[2].contains("not measured"), "\(report.lines)")
+    }
+
+    @Test func c3_dialogsAndTheTerminalStay() throws {
+        let desk = FakeCrowd()
+        desk.notOrdinary = [1]
+        let report = try check(desk)
+        #expect(report.status == 0 && report.lines[2].contains("200 windows, 200 of them test windows"), "\(report.lines)")
+    }
+
+    @Test func c3_hidesNothingIfItCannotKnowWhatToExpect() throws {
+        for (reason, prepare) in [
+            ("Notes did not say which windows it has", { $0.silent = [1] }), ("application that runs this command", { $0.terminalPid = nil }),
+        ] as [(String, (FakeCrowd) -> Void)] {
+            let desk = FakeCrowd()
+            prepare(desk)
+            let report = try check(desk)
+            #expect(report.status == 2 && report.lines.contains { $0.contains(reason) }, "\(report.lines)")
+            #expect(!desk.steps.contains { $0.hasPrefix("parktest") })
+        }
+    }
+
+    @Test func c3_namesEachOfTwoWindowsOfOneApplication() throws {
+        let desk = FakeCrowd()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: true,
+                frame: CGRect(x: 200, y: 200, width: 500, height: 400)))
+        desk.before = { desk, step in
+            if step == "parktest", desk.now > .seconds(30) { desk.list?.removeAll { $0.number == 1 || $0.number == 9 } }
+        }
+        let lines = try check(desk).lines
+        #expect(lines.contains { $0.contains("2 windows did not return") }, "\(lines)")
+        #expect(lines.contains("  Notes, window 1 of process 1: 100,100 800 x 600, and no longer in view"))
+        #expect(lines.contains("  Notes, window 9 of process 1: 200,200 500 x 400, and no longer in view"))
     }
 
     /// `parktest` hides small ordinary windows too, and counts them.
@@ -288,37 +418,110 @@ import Testing
 
     @Test func c3_isNotEndedByForce() throws {
         let desk = FakeCrowd()
-        desk.fault = .parktestNeverEnds
-        #expect(try check(desk).lines.contains { $0.contains("still running, and was not ended by force") })
+        desk.fault = .parktestEndsLate
+        desk.lateTimes = 3
+        var openWhenSaid: [Int] = []
+        desk.before = { desk, step in
+            if step == "parktest", desk.said.last?.hasPrefix("parktest still runs") == true { openWhenSaid.append(desk.tests.count) }
+        }
+        let report = try check(desk)
+        let said = desk.said.filter { $0.hasPrefix("parktest still runs") }
+        #expect(said.count == 3 && said[0].contains("0 windows are still hidden, and the parking display is still there"), "\(said)")
+        #expect(openWhenSaid == [200, 200])
+        #expect(desk.steps.last == "close" && desk.tests.isEmpty)
+        #expect(report.lines[2].contains("took longer than 5 minutes to end after it was asked to stop"), "\(report.lines)")
     }
 
     // MARK: 4
 
-    @Test func c4_keepsTheWindowsOpenUntilCtrlC() throws {
-        let desk = FakeCrowd()
+    /// Runs the check with `--keep-open`, and `step` with the count of each wait after that.
+    private func keepOpen(_ desk: FakeCrowd, _ step: @escaping (Int) -> Void) throws -> CheckReport {
         var waits = 0
-        desk.before = { desk, step in
-            guard step == "wait", desk.said.last?.contains("stay open for the crash test") == true else { return }
+        desk.before = { desk, now in
+            guard now == "wait", desk.said.last?.contains("stay open for the crash test") == true, !desk.wasStopped else { return }
             waits += 1
-            // The crash test: macOS moves the windows, and then parktest restore returns all but one.
-            if waits == 10 { desk.change(100) { $0.frame.origin.x += 900 } }
+            step(waits)
             if waits == 1000 { desk.pressCtrlC() }
         }
-        let report = try check(desk, ["--keep-open"])
-        #expect(waits >= 1000)
-        #expect(report.status == 0, "\(report.lines)")
-        #expect(report.lines.contains("Before they closed, 199 of 200 test windows were in their places."))
-        let said = try #require(desk.said.last)
-        #expect(said.contains("passed  3.") && said.contains("Ctrl-C") && !said.contains(" 5. "))
+        return try check(desk, ["--keep-open"])
     }
 
-    @Test func c4_endsIfTheTestApplicationsCloseThemselves() throws {
+    @Test(arguments: [0, 1]) func c4_judgesTheCrashTestUntilCtrlC(missing: Int) throws {
         let desk = FakeCrowd()
-        desk.before = { desk, step in
-            if step == "wait", desk.said.last?.contains("stay open for the crash test") == true { desk.closeAll() }
+        let report = try keepOpen(desk) { wait in
+            if wait == 10 { desk.hideForACrash() }
+            if wait == 100 { desk.crash() }
+            if wait == 200 { desk.restore(allBut: missing) }
         }
-        let report = try check(desk, ["--keep-open"])
-        #expect(report.status == 0 && report.lines.contains("The test windows were closed before Ctrl-C."), "\(report.lines)")
+        #expect(numbers("FAILED", in: report) == (missing == 0 ? [] : [4]), "\(report.lines)")
+        #expect(report.status == (missing == 0 ? 0 : 1))
+        #expect(report.lines[3].contains("\(200 - missing) of 200 test windows were in their places before Ctrl-C"), "\(report.lines)")
+        #expect(report.lines.contains("  Omnipark Test Windows, window 100 of process 100: 32,60 300 x 200, and not at 30,60 300 x 200") == (missing == 1))
+        let said = try #require(desk.said.last)
+        #expect(said.contains("passed  3.") && said.contains("Ctrl-C") && !said.contains(" 4. ") && !said.contains(" 5. "))
+    }
+
+    @Test func c4_failsIfNotEveryWindowWasHiddenOrRestored() throws {
+        let half = FakeCrowd()
+        #expect(numbers("FAILED", in: try keepOpen(half) { wait in
+            if wait == 10 {
+                half.hideForACrash()
+                half.change(100) { $0.frame.origin = CGPoint(x: 0, y: 30) }
+            }
+            if wait == 100 { half.crash() }
+            if wait == 200 { half.restore() }
+        }) == [4])
+        let saved = FakeCrowd()
+        #expect(numbers("FAILED", in: try keepOpen(saved) { wait in
+            if wait == 10 { saved.hideForACrash() }
+            if wait == 100 { saved.crash() }
+            if wait == 200 {
+                saved.restore()
+                saved.parktestHasSavedPositions = true
+            }
+        }) == [4])
+    }
+
+    /// Without a crash, or if `parktest` ended by itself, the test did not take place.
+    @Test(arguments: [false, true]) func c4_isNotRunWithoutACrash(endsNormally: Bool) throws {
+        let desk = FakeCrowd()
+        let report = try keepOpen(desk) { wait in
+            guard endsNormally else { return }
+            if wait == 10 { desk.hideForACrash() }
+            if wait == 100 {
+                desk.restore()
+                desk.parkingDisplay = nil
+            }
+            if wait == 110 { desk.parktestIsRunning = false }
+        }
+        #expect(numbers("not run", in: report) == [4] && report.status == 2, "\(report.lines)")
+        #expect(numbers("passed", in: report) == [1, 2, 3, 5, 6, 8])
+    }
+
+    @Test(arguments: [50, 200]) func c4_isNotRunIfTheTestApplicationsCloseThemselves(closed: Int) throws {
+        let desk = FakeCrowd()
+        let report = try keepOpen(desk) { wait in
+            if wait == 10 { desk.hideForACrash() }
+            if wait == 100 { desk.crash() }
+            if wait == 200 { desk.restore() }
+            if wait == 300 { desk.list?.removeAll { $0.isTest && $0.number < 100 + closed } }
+        }
+        #expect(numbers("not run", in: report) == [4] && report.status == 2, "\(report.lines)")
+        #expect(report.lines[3].contains("\(closed) test windows were closed before Ctrl-C"), "\(report.lines)")
+    }
+
+    /// One look without an answer from macOS is no result.
+    @Test func c4_aMissingWindowListIsNoLook() throws {
+        let desk = FakeCrowd()
+        var kept: [Window]?
+        let report = try keepOpen(desk) { wait in
+            if wait == 10 { desk.hideForACrash() }
+            if wait == 100 { desk.crash() }
+            if wait == 200 { desk.restore() }
+            if wait == 999 { (kept, desk.list) = (desk.list, nil) }
+            if wait == 1000 { desk.list = kept }
+        }
+        #expect(report.status == 0, "\(report.lines)")
     }
 
     // MARK: 5
@@ -337,7 +540,8 @@ import Testing
         #expect(desk.tests.isEmpty)
         #expect(report.status == 2, "\(report.lines)")
         #expect(report.lines.contains("The check was stopped early."), "\(report.lines)")
-        #expect(numbers("passed", in: report) == [5])
+        guard desk.steps.contains("open") else { return #expect(report.lines.contains("No test window was opened and nothing was moved.")) }
+        #expect(numbers("passed", in: report).contains(5) && numbers("not run", in: report).isSuperset(of: [3, 6, 8]))
         #expect(!desk.steps.contains { $0.hasPrefix("parktest") } || step == "wait")
     }
 
@@ -351,8 +555,33 @@ import Testing
         }
         let report = try check(desk)
         #expect(report.status == 2, "\(report.lines)")
-        #expect(numbers("passed", in: report) == [5])
+        // The memory too, if every window was hidden by then.
+        #expect(numbers("passed", in: report).subtracting([6]) == [1, 2, 5])
         #expect(desk.list?.first?.frame.origin == CGPoint(x: 100, y: 100))
+    }
+
+    @Test func c5_aMissingResolutionAtTheEndIsNotAChange() throws {
+        let desk = FakeCrowd()
+        desk.before = { desk, step in if step == "parktest", desk.now > .seconds(30) { desk.refreshRates[1] = nil } }
+        let report = try check(desk)
+        #expect(numbers("not run", in: report) == [5] && numbers("FAILED", in: report) == [], "\(report.lines)")
+    }
+
+    /// Macs can give two equal displays the same identifier.
+    @Test func c5_comparesTheDisplaysOneByOne() {
+        func display(_ identity: String, _ x: CGFloat, _ rate: Double = 60) -> DisplayState {
+            DisplayState(
+                identity: identity, frame: CGRect(x: x, y: 0, width: 100, height: 50),
+                mode: DisplayState.Mode(pixels: CGSize(width: 200, height: 100), refreshRate: rate), isMirror: false)
+        }
+        let start = [display("a", 0), display("a", 100), display("b", 200)]
+        #expect([start[2], start[1], start[0]].changes(since: start) == [])
+        #expect([start[0], start[1], display("b", 200, 50)].changes(since: start) == [
+            "a physical display went from 200,0 100 x 50, 200 x 100 pixels, 60 Hz to 200,0 100 x 50, 200 x 100 pixels, 50 Hz"
+        ])
+        #expect([start[0], start[2]].changes(since: start).first?.hasSuffix("to not connected") == true)
+        #expect((start + [display("c", 300)]).changes(since: start).count == 1)
+        #expect([display("b", 0), display("a", 100), display("a", 200)].changes(since: start).count == 2)
     }
 
     @Test func c5_nothingMoreRunsOnceTheDisplaysChanged() throws {
@@ -375,6 +604,7 @@ import Testing
             ("Run parktest restore first", Settings(), { $0.parktestHasSavedPositions = true }),
             ("out of reach: Mail.", Settings(), { $0.refusal = "Would move 1 window to the main display:\n  Mail: 1" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "Mail did not answer, so" }),
+            ("did not give the resolution", Settings(), { $0.refreshRates[1] = nil }),
             ("close themselves after 4200 s", long, { _ in }),
         ]
         for (reason, settings, prepare) in reasons {

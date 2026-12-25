@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CheckCore
+import ColorSync
 import OmniparkSettings
 import TestAppCore
 
@@ -93,8 +94,7 @@ final class MacDesk: Desk {
     // MARK: Test windows
 
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? {
-        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
-        var arguments = ["--frame", numbers.joined(separator: ",")]
+        var arguments = ["--frame", frameOption(frame)]
         if kind == .frozen {
             arguments += ["--freeze", "\(settings.count(.checkTimeFrozen))"]
         } else {
@@ -166,6 +166,7 @@ extension MacDesk: CrowdedDesk {
     var wasStopped: Bool { children.areStopped }
     var now: Duration { ContinuousClock.now - began }
     var physicalDisplays: [CGRect] { readDisplays(parking: false) }
+    var displayStates: [DisplayState] { readDisplayStates() }
     var parkingDisplay: CGRect? { readDisplays(parking: true).first }
 
     /// The same path as in `parktest`. A test compares the two.
@@ -174,6 +175,66 @@ extension MacDesk: CrowdedDesk {
     var parktestHasSavedPositions: Bool {
         var about = stat()
         return lstat(Self.savedPositions, &about) == 0
+    }
+
+    var parktestIsRunning: Bool { isProgramRunning("parktest") }
+
+    var terminalPid: Int32? {
+        var pid = getppid()
+        while pid > 1 {
+            if NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular { return pid }
+            guard let parent = parent(of: pid) else { return nil }
+            pid = parent
+        }
+        return nil
+    }
+
+    /// The same folder as in `parktest`. A test compares the two.
+    nonisolated static let logFolder = URL.libraryDirectory.path + "/Logs/omnipark"
+
+    var printableNames: Set<String> {
+        let applications = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
+            .map { $0.localizedName ?? "Process \($0.processIdentifier)" }
+        let displays = NSScreen.screens.map(\.localizedName) + readDisplayIDs(evenMirrored: true).map { "Display \($0)" }
+        return Set(applications + displays + [gatherWindows.path, Self.savedPositions, Self.logFolder])
+    }
+
+    func ordinaryWindows(of pid: Int32) -> [Int: CGRect]? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [NSDictionary] else { return nil }
+        let numbers = Set(list.filter { $0[kCGWindowOwnerPID] as? pid_t == pid && $0[kCGWindowLayer] as? Int == 0 }
+            .compactMap { $0[kCGWindowNumber] as? Int })
+        // parktest does not ask it either then.
+        guard !numbers.isEmpty else { return [:] }
+
+        // As patient as parktest.
+        let request = Float(settings.time(.parkingRequest).inSeconds)
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, request)
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) {
+        case .success: break
+        case .noValue, .attributeUnsupported: return [:]
+        default: return nil
+        }
+        var places: [Int: CGRect] = [:]
+        for window in value as? [AXUIElement] ?? [] {
+            AXUIElementSetMessagingTimeout(window, request)
+            var values: CFArray?
+            let names = [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXPositionAttribute, kAXSizeAttribute]
+            switch AXUIElementCopyMultipleAttributeValues(window, names as CFArray, [], &values) {
+            case .success: break
+            case .cannotComplete: return nil
+            default: continue
+            }
+            guard let values = values as? [AnyObject], values.count == names.count,
+                values[0] as? String == kAXStandardWindowSubrole, values[1] as? Bool != true, values[2] as? Bool != true,
+                let frame = accessibilityFrame(values[3], values[4]), let number = accessibilityWindowNumber(window),
+                numbers.contains(number)
+            else { continue }
+            places[number] = frame
+        }
+        return places
     }
 
     /// macOS gives the memory of a process of another account only to `ps`, which needs no permission.
@@ -186,9 +247,8 @@ extension MacDesk: CrowdedDesk {
     func openMany(_ counts: [Int], at frames: [CGRect], title: String) -> [[Int]] {
         let program = Self.program(.windows, in: applications)
         crowd = zip(counts, frames).compactMap { count, frame in
-            let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
-            return try? children.start(
-                program, ["--count", "\(count)", "--frame", numbers.joined(separator: ","), "--title", title])
+            try? children.start(
+                program, ["--count", "\(count)", "--frame", frameOption(frame), "--title", title])
         }
         wait(settings.time(.checkManyWindowsOpen)) {
             children.areStopped || zip(crowd, counts).allSatisfy { child, count in
@@ -225,12 +285,21 @@ extension MacDesk: CrowdedDesk {
         }
     }
 
-    func parktest(_ arguments: [String], limit: Duration, look: () -> Void) -> ParktestRun {
-        ParktestRun(parktest, arguments, limit: limit, settings: settings, children: children) {
+    func parktest(_ arguments: [String], limit: Duration, look: () -> Void, stillRuns: () -> Void) -> ParktestRun {
+        ParktestRun(
+            parktest, arguments, limit: limit, settings: settings, children: children, stillRuns: stillRuns
+        ) {
             look()
             wait(settings.time(.checkPauseBetweenWindowLists))
         }
     }
+}
+
+/// In whole points. The test application refuses a number that is not one.
+func frameOption(_ frame: CGRect) -> String {
+    [frame.minX, frame.minY, frame.width, frame.height].map { number in
+        Int(exactly: number.rounded()).map(String.init) ?? "\(number)"
+    }.joined(separator: ",")
 }
 
 /// The numbers in the lines that are complete.
@@ -249,12 +318,13 @@ func windowServerMemory(in output: String) -> Int? {
 }
 
 extension ParktestRun {
-    /// Never ends it by force: after `limit`, or after Ctrl-C, it gets time to return the windows. `pause` is
-    /// called again and again meanwhile.
+    /// Never ends it by force, and never ends before it: after `limit`, or after Ctrl-C, it gets all the time that
+    /// it needs to return the windows. `pause` is called again and again meanwhile. `stillRuns` is called for every
+    /// further Ctrl-C, and each time that `check.parktestStops` has passed.
     @MainActor
     init(
         _ program: URL, _ arguments: [String], limit: Duration, settings: Settings, children: Children,
-        pause: () -> Void
+        stillRuns: () -> Void, pause: () -> Void
     ) {
         let start = ContinuousClock.now
         guard let child = try? children.start(program, arguments, endsItself: true) else {
@@ -262,29 +332,34 @@ extension ParktestRun {
             return
         }
         var wasAskedToStop = false
-        var stopping: ContinuousClock.Instant?
+        var stoppedLate = false
+        /// Since it was asked to stop, or since the last `stillRuns` after that.
+        var waiting: ContinuousClock.Instant?
+        var signals = 0
         while !child.hasEnded {
-            if let stopping {
-                if ContinuousClock.now - stopping >= settings.time(.checkParktestStops) { break }
+            if let since = waiting {
+                let isLate = ContinuousClock.now - since >= settings.time(.checkParktestStops)
+                if isLate || children.signalCount > signals {
+                    signals = children.signalCount
+                    stillRuns()
+                }
+                if isLate { (stoppedLate, waiting) = (true, .now) }
             } else if children.areStopped {
                 // The signal handler asks it.
-                stopping = .now
+                (signals, waiting) = (children.signalCount, .now)
             } else if ContinuousClock.now - start >= limit {
                 child.stop()
                 wasAskedToStop = true
-                stopping = .now
+                (signals, waiting) = (children.signalCount, .now)
             }
             pause()
         }
         let seconds = (ContinuousClock.now - start).inSeconds
-        let hasEnded = child.hasEnded
-        if !hasEnded { children.leaveAlone(child) }
-        let output = hasEnded ? child.finalOutput() : (text: child.output, isComplete: false)
+        let output = child.finalOutput()
         self.init(
             run: Run(
-                output: output.text, status: hasEnded ? child.status : -1, seconds: seconds, ended: hasEnded,
-                outputIsComplete: output.isComplete),
-            wasAskedToStop: wasAskedToStop, isStillRunning: !hasEnded)
+                output: output.text, status: child.status, seconds: seconds, outputIsComplete: output.isComplete),
+            wasAskedToStop: wasAskedToStop, stoppedLate: stoppedLate)
     }
 }
 
@@ -325,11 +400,58 @@ private func readDisplays(parking: Bool) -> [CGRect] {
         .map(CGDisplayBounds)
 }
 
-private func readDisplayIDs() -> [CGDirectDisplayID] {
+private func readDisplayIDs(evenMirrored: Bool = false) -> [CGDirectDisplayID] {
     var ids = [CGDirectDisplayID](repeating: 0, count: 32)
     var count: UInt32 = 0
-    guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
+    let read = evenMirrored ? CGGetOnlineDisplayList : CGGetActiveDisplayList
+    guard read(UInt32(ids.count), &ids, &count) == .success else { return [] }
     return Array(ids.prefix(Int(count)))
+}
+
+/// Of the physical displays.
+func readDisplayStates() -> [DisplayState] {
+    readDisplayIDs(evenMirrored: true)
+        .filter { !Screen.isParking(vendor: CGDisplayVendorNumber($0), product: CGDisplayModelNumber($0)) }
+        .map { id in
+            let uuid = CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String }
+            return DisplayState(
+                identity: uuid ?? "display \(id)", frame: CGDisplayBounds(id),
+                mode: CGDisplayCopyDisplayMode(id).map {
+                    DisplayState.Mode(
+                        pixels: CGSize(width: $0.pixelWidth, height: $0.pixelHeight), refreshRate: $0.refreshRate)
+                },
+                isMirror: CGDisplayMirrorsDisplay(id) != kCGNullDirectDisplay)
+        }
+}
+
+/// Nil if macOS does not say.
+func parent(of pid: pid_t) -> pid_t? {
+    var query = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    var process = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    guard sysctl(&query, UInt32(query.count), &process, &size, nil, 0) == 0, size > 0 else { return nil }
+    return process.kp_eproc.e_ppid
+}
+
+/// Whether any process of this account has this name, also one that this command did not start.
+func isProgramRunning(_ name: String) -> Bool {
+    // Room for some that start between the two calls.
+    let spareSize = 100
+    var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + spareSize)
+    let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+    return pids.prefix(max(0, Int(count))).contains { pid in
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        return String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self) == name
+    }
+}
+
+private func accessibilityFrame(_ position: AnyObject, _ size: AnyObject) -> CGRect? {
+    var frame = CGRect.zero
+    guard CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+        AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin), AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+    else { return nil }
+    return frame
 }
 
 /// Whether a window is open, even if no display shows any of it. macOS keeps listing closed windows, and those

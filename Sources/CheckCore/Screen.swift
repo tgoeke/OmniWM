@@ -37,8 +37,64 @@ public struct Screen: Equatable, Sendable {
     }
 }
 
+/// What must be the same for a physical display before and after a check.
+public struct DisplayState: Equatable, Sendable {
+    /// Stays the same when the display is connected again.
+    public var identity: String
+    public var frame: CGRect
+    /// Nil if macOS did not say which one is in use.
+    public var mode: Mode?
+    public var isMirror: Bool
+
+    public struct Mode: Equatable, Sendable {
+        var pixels: CGSize
+        var refreshRate: Double
+
+        public init(pixels: CGSize, refreshRate: Double) { (self.pixels, self.refreshRate) = (pixels, refreshRate) }
+    }
+
+    public init(identity: String, frame: CGRect, mode: Mode?, isMirror: Bool) {
+        (self.identity, self.frame, self.mode, self.isMirror) = (identity, frame, mode, isMirror)
+    }
+
+    /// A mode that macOS did not give is not a change.
+    fileprivate func isStill(_ old: DisplayState) -> Bool {
+        var completed = self
+        completed.mode = mode ?? old.mode
+        return completed == old
+    }
+
+    fileprivate var text: String {
+        let mode = mode.map { ", \($0.pixels.width.short) x \($0.pixels.height.short) pixels, \(CGFloat($0.refreshRate).short) Hz" }
+        return "\(frame.text)\(mode ?? "")\(isMirror ? ", mirrored" : "")"
+    }
+}
+
+extension [DisplayState] {
+    /// What is not as it was. Two displays can have the same identity, so each one is matched only once.
+    func changes(since start: [DisplayState]) -> [String] {
+        var others = self
+        func take(_ isMatch: (DisplayState) -> Bool) -> DisplayState? {
+            others.firstIndex(where: isMatch).map { others.remove(at: $0) }
+        }
+        let changed = start.filter { old in take { $0.isStill(old) } == nil }
+        return changed.map { old in
+            "a physical display went from \(old.text) to "
+                + (take { $0.identity == old.identity }?.text ?? "not connected")
+        } + others.map { "a physical display was connected, \($0.text)" }
+    }
+}
+
 extension [Screen] {
     func areOutOfReach(_ window: CGRect) -> Bool { !contains { $0.shows(window) } }
+
+    /// Also true for a small window that lies across two displays, with less than a usable piece on each.
+    func haveInView(_ window: CGRect) -> Bool {
+        let rounding = 1.0
+        let shown = filter { !$0.isParking }.map { $0.usable.intersection(window) }.filter { !$0.isNull }
+            .map { $0.width * $0.height }.reduce(0, +)
+        return !areOutOfReach(window) || shown >= window.width * window.height - rounding
+    }
 
     /// A window on another Space is still within a display.
     func areWhollyBeside(_ window: CGRect) -> Bool { !contains { !$0.isParking && $0.frame.intersects(window) } }
@@ -53,5 +109,6 @@ extension CGRect {
 }
 
 extension CGFloat {
-    fileprivate var short: String { self == rounded() ? "\(Int(self))" : "\(self)" }
+    /// A faulty application can give a place that no whole number can hold.
+    fileprivate var short: String { Int(exactly: self).map(String.init) ?? "\(self)" }
 }
