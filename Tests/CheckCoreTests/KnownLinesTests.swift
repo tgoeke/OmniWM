@@ -142,6 +142,8 @@ import Testing
             "  Notes from Main: at (1, 2), 3 x 4 points, on OmniWM Parking",
             "  Notes from Main: at (1, 2), 3 x 4 points, on no display",
             "Notes did not answer.", "No ordinary window is in view.", "macOS gave no window list.",
+            "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run parktest "
+                + "restore to try again.",
             "The place of each window that is not back is still saved. Run parktest restore to try again.",
             "The log of this run is not complete: /saved.json/20261225T101112.123Z-parktest-4242.log",
         ]) == [])

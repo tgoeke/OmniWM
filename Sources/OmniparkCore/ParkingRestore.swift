@@ -143,6 +143,13 @@ public struct ParkingRestore {
             // These seem closed for the first time.
             for index in back where windows[index].state.isGone { windows[index].state = .noPlace }
         }
+        // Slow applications can make this take long, and then the first windows can have moved again.
+        let listed = mac.listedWindows() ?? []
+        for index in windows.indices where windows[index].isBack {
+            let now = listed.first { $0.number == windows[index].saved.number && $0.pid == windows[index].saved.pid }?.frame
+            if let now, windows[index].target.map(now.isWithinOnePoint) == true { continue }
+            (windows[index].isBack, windows[index].state) = (false, now.map(WindowState.open) ?? .noPlace)
+        }
         for window in windows { mac.note(.ended(window.saved.number, window.isBack ? .back : window.state.asEnd)) }
         // Otherwise a window can be back where it belonged before, and its saved place would be deleted.
         guard isUnchanged(displays, like: saved), !mac.hasSlept(since: mark) else {

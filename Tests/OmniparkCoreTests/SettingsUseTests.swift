@@ -363,6 +363,85 @@ import Testing
         ])
     }
 
+    /// While the application of the last window is slow to answer, the first one moves, closes or gets another owner.
+    @Test(arguments: ["moves", "closes", "changes its owner", "gives no list", "stays"])
+    func c4_restoreChecksEveryWindowOnceMoreAfterSlowApplications(_ event: String) throws {
+        let (second, numbers, last) = try twoWindowsAtTheLastLook()
+        let saved = try #require(second.saved.flatMap(SavedWindows.init))
+        var asks = 0
+        second.onAsk = {
+            guard second.now >= last else { return }
+            asks += 1
+            guard asks == 2 else { return }
+            switch event {
+            case "moves": second.windowsByNumber[numbers[0]]?.frame.origin = CGPoint(x: 700, y: 700)
+            case "closes": second.windowsByNumber[numbers[0]] = nil
+            case "changes its owner": second.windowsByNumber[numbers[0]]?.pid = 77
+            case "gives no list": second.givesList = false
+            default: break
+            }
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        #expect(asks == 2)
+        let left = second.saved.flatMap(SavedWindows.init)?.windows.map(\.number)
+        switch event {
+        case "stays": #expect(left == nil && report.status == 0, "\(report.text)")
+        case "gives no list": #expect(left == saved.windows.map(\.number) && report.status == 1, "\(report.text)")
+        default: #expect(left == [numbers[0]] && report.status == 1, "\(report.text)")
+        }
+    }
+
+    /// The same at the end of a test: the first window moves, closes or gets another owner, or something happens to
+    /// the displays, while the application of the last window answers.
+    @Test(arguments: ["moves", "closes", "changes its owner", "display", "display for a moment", "sleep", "no displays", "nothing"])
+    func c4_aTestChecksEverythingOnceMoreAtItsEnd(_ event: String) throws {
+        func start() -> FakeParkingMac {
+            let mac = FakeParkingMac()
+            mac.add(1, notes, notesPlace)
+            mac.add(3, safari, rect(3500, 200, 900, 700))
+            // As on the desk: macOS shifts a display when the parking display comes, and again when it goes.
+            mac.onCreate = { mac.move(3, to: CGPoint(x: -4080, y: -1890)) }
+            mac.onRemove = { mac.after(.milliseconds(300)) { mac.move(3, to: CGPoint(x: -240, y: -1890)) } }
+            return mac
+        }
+        func run(_ mac: FakeParkingMac) throws -> ParkingReport {
+            try #require(ParkingTest(.apps(nil, putBack: true), on: mac, settings: Settings())).run()
+        }
+        let first = start()
+        var count = 0
+        first.onAsk = { count += 1 }
+        _ = try run(first)
+        #expect(first.saved == nil && first.displays.map(\.frame) == deskDisplays.map(\.frame))
+
+        let mac = start()
+        var asks = 0
+        mac.onAsk = {
+            asks += 1
+            guard asks == count else { return }
+            switch event {
+            case "moves": mac.windowsByNumber[1]?.frame.origin = CGPoint(x: 700, y: 700)
+            case "closes": mac.windowsByNumber[1] = nil
+            case "changes its owner": mac.windowsByNumber[1]?.pid = 77
+            case "display", "display for a moment":
+                mac.move(2, to: CGPoint(x: 100, y: -1890))
+                if event != "display" { mac.move(2, to: CGPoint(x: 0, y: -1890)) }
+            case "sleep": mac.sleep(for: .seconds(30))
+            case "no displays": mac.cannotListDisplays = true
+            default: break
+            }
+        }
+        let report = try run(mac)
+        #expect(asks == count)
+        let left = mac.saved.flatMap(SavedWindows.init)?.windows.map(\.number)
+        let note = "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
+            + "parktest restore to try again."
+        switch event {
+        case "nothing": #expect(left == nil && !report.lines.contains(note), "\(report.text)")
+        case "moves", "closes", "changes its owner": #expect(left == [1] && report.status == 1, "\(report.text)")
+        default: #expect(left?.sorted() == [1, 3] && report.lines.contains(note) && report.status != 0, "\(report.text)")
+        }
+    }
+
     /// Two windows after a crash, and the time from the start of `restore` to its last look at them.
     private func twoWindowsAtTheLastLook() throws -> (mac: FakeParkingMac, numbers: [Int], last: Duration) {
         mac.add(9, notes, rect(200, 200, 800, 600))

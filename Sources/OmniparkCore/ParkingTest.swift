@@ -268,10 +268,10 @@ public final class ParkingTest {
         waitAfterSleep()
         returnAfterRemoval(before)
         lookAgain()
-        let end = last.physical
-        checkReturns(on: end)
+        checkReturns(on: last.physical)
         mac.closeOwnWindows()
         let savedNote = deletePositions()
+        let end = last.physical
 
         return ParkingReport(
             ParkingResults(
@@ -345,6 +345,11 @@ public final class ParkingTest {
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
     private func deletePositions() -> String? {
+        // Otherwise a window can be back where it belonged before, and its original place would be deleted.
+        if savedCommand == .apps, wasCreated, haveDisplaysChanged() {
+            return "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
+                + "parktest restore to try again."
+        }
         let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
         guard savedCommand == .apps, !lost.isEmpty, var saved else {
             return mac.deleteSaved() ? nil : .savedNotDeleted(mac.savedPath)
@@ -410,6 +415,13 @@ public final class ParkingTest {
         isCurrent = readings.last?.displays != nil
         if isChanged { acceptChange(last) }
         return last
+    }
+
+    /// Since the last look at them. Also if they are back as they were, if the Mac slept, and if macOS lists none.
+    private func haveDisplaysChanged() -> Bool {
+        lastDifference = .zero
+        observe()
+        return lastDifference != .zero || hasSlept
     }
 
     /// Looks until macOS lists the displays, because an earlier list says nothing about where they are now.
@@ -993,11 +1005,14 @@ public final class ParkingTest {
             keepIfNeeded(index, end, on: physical)
         }
         // Slow applications can make this take long, and then the first windows can have moved again.
+        let listed = isOwn ? [] : mac.listedWindows() ?? []
         for index in windows.indices where wasCreated && windows[index].hasReturned && !isOwn {
-            guard let frame = mac.frame(of: windows[index].window.number) else { continue }
-            windows[index].final = frame
+            let window = windows[index].window
+            windows[index].final = listed.first { $0.number == window.number && $0.pid == window.pid }?.frame
             windows[index].hasReturned = isCurrent && isInPlace(windows[index], on: physical)
-            if !windows[index].hasReturned { keepIfNeeded(index, .open(frame), on: physical) }
+            if !windows[index].hasReturned {
+                keepIfNeeded(index, windows[index].final.map(WindowState.open) ?? .noPlace, on: physical)
+            }
         }
         for window in windows where window.parkedAt != nil {
             mac.note(.ended(window.window.number, window.hasReturned ? .back : window.end?.asEnd ?? .notBack))
