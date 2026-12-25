@@ -61,6 +61,22 @@ import Testing
         #expect(mac.frames.allSatisfy { mainArea.contains($0) })
     }
 
+    /// README.md states this limit. Both windows are in view, so nothing is lost.
+    @Test func c4_aRescuedWindowCanCoverAnotherOne() throws {
+        let full = FakeMac()
+        full.add(notes, rect(5051, 0, 3360, 1860))
+        full.add(safari, rect(5051, 0, 3360, 1860))
+        #expect(try gather(on: full).status == 0)
+        #expect(full.frames == [mainArea, mainArea])
+
+        let twice = FakeMac()
+        twice.add(notes, lost)
+        #expect(try gather(on: twice).status == 0)
+        twice.add(safari, lost)
+        #expect(try gather(on: twice).status == 0)
+        #expect(twice.frames == [rect(0, 30, 800, 600), rect(0, 30, 800, 600)])
+    }
+
     @Test func c5_fitsAWindowThatIsTooLarge() throws {
         for behavior in [FakeMac.Behavior.normal, .refusesUntilItFits] {
             let mac = FakeMac(behaviors: [1: behavior])
@@ -262,6 +278,14 @@ import Testing
         }
     }
 
+    /// One of its 60 points is behind the menu bar, so it is out of reach before and after.
+    @Test func c13_aWindowThatIsStillOutOfReachWasNotMoved() throws {
+        let mac = FakeMac(behaviors: [1: .ignoresMoves])
+        mac.add(notes, rect(500, 29, 800, 60))
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.lines.starts(with: ["Could not move 1 window:", "  Notes: 1"]))
+    }
+
     @Test func c13_waitsForAWindowThatMovesBackLater() throws {
         #expect(Limits(Settings()).settle >= Settings().time(.testAppsPauseBeforeFightingBack) * 2)
         let mac = FakeMac(behaviors: [1: .movesBackLater])
@@ -300,11 +324,24 @@ import Testing
         }
     }
 
+    /// The owner took the window to another place and gave it another size, right after the first request or
+    /// just before the last look.
+    @Test func c3_doesNotUndoWhatTheOwnerDid() throws {
+        let place = CGPoint(x: 0, y: 30)
+        for behavior in [FakeMac.Behavior.normal, .isTakenElsewhereLater] {
+            let mac = FakeMac(behaviors: [1: behavior])
+            mac.add(notes, lost)
+            if behavior == .normal { mac.afterFirstMove { $0.change(0) { $0.frame = elsewhere } } }
+            _ = try gather(on: mac)
+            #expect(mac.requests == [.position(0, place)] && mac.frames == [elsewhere])
+        }
+    }
+
     @Test func c9_leavesAWindowAloneThatWasHiddenMeanwhile() throws {
         let changes: [(@Sendable (FakeMac) -> Void, String)] = [
             ({ @Sendable in $0.hide(notes) }, "0 minimized, 0 fullscreen, 1 in hidden applications"),
             ({ @Sendable in $0.change(0) { $0.kind = .minimized } }, "1 minimized, 0 fullscreen, 0 in hidden applications"),
-            ({ @Sendable in $0.change(0) { $0.kind = .fullscreen } }, "0 minimized, 1 fullscreen, 0 in hidden applications"),
+            ({ @Sendable in $0.change(0) { ($0.kind, $0.frame) = (.fullscreen, right.frame) } }, "0 minimized, 1 fullscreen, 0 in hidden applications"),
         ]
         for (change, counts) in changes {
             let mac = FakeMac()
@@ -344,6 +381,26 @@ import Testing
         #expect(report.status == 1 && report.lines[0].hasPrefix("The displays changed during this run"))
         // omnipark-check looks for these words, or it would take the line for one about an application.
         #expect(report.lines[0].contains("macOS did not answer"))
+    }
+
+    @Test func c6_resizesNothingForADisplayThatIsGone() throws {
+        let mac = FakeMac(behaviors: [1: .refusesUntilItFits])
+        let large = rect(5051, 0, 4000, 1000)
+        mac.add(notes, large)
+        mac.afterFirstMove { $0.changeDisplays() }
+        let report = try gather(on: mac)
+        #expect(mac.requests == [.position(0, CGPoint(x: 0, y: 30))] && mac.frames == [large])
+        #expect(report.status == 1 && report.lines[0].hasPrefix("The displays changed during this run"))
+    }
+
+    @Test func c6_remembersThatTheDisplaysChanged() throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.add(safari, lost)
+        mac.beforeMoving { $0.changeDisplaysForAMoment() }
+        let report = try gather(on: mac)
+        #expect(mac.requests.isEmpty)
+        #expect(report.status == 1 && report.lines[0].hasPrefix("The displays changed during this run"))
     }
 
     /// Also with nothing to move, because the windows were compared with the old displays.
@@ -438,6 +495,22 @@ import Testing
             "Notes does not report 1 window out of reach, so this command cannot move it. "
                 + "Quit Notes and open it again."))
         #expect(mac.frames[isInFront ? 0 : 1] == lost)
+    }
+
+    /// Two windows at the same place, and only the first one is reported. It needs no rescue any more.
+    @Test func c15_aWindowThatIsBackDoesNotHideAnotherOne() throws {
+        let changes: [@Sendable (inout FakeMac.Window) -> Void] = [
+            { $0.frame = inView }, { $0.isClosed = true }, { $0.kind = .minimized },
+        ]
+        for change in changes {
+            let mac = FakeMac()
+            mac.add(notes, lost)
+            mac.add(notes, lost, reported: false)
+            mac.beforeMoving { $0.change(0, change) }
+            let report = try gather(on: mac)
+            #expect(report.status == 1 && mac.requests.isEmpty)
+            #expect(report.lines[0].hasPrefix("Notes does not report 1 window out of reach"), "\(report.text)")
+        }
     }
 
     /// macOS has such a window, but does not list it as on the screen.
@@ -542,6 +615,25 @@ import Testing
         #expect(report.status == 1 && report.text.contains("macOS gave no complete window list"))
         #expect(report.text.contains("Safari does not report 1 window out of reach"), "\(report.text)")
         #expect(!report.text.contains("Helper"), "\(report.text)")
+    }
+
+    @Test(arguments: [[], ["--dry-run"]]) func c15_askingAgainKeepsWhatWasFound(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAndGone)
+        mac.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .openThenRefused)
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1)
+        #expect(report.text.contains("Safari does not report 1 window out of reach"), "\(report.text)")
+    }
+
+    /// Part of the window is in view, so the public list has it.
+    @Test func c15_namesAWindowWithoutThePrivateList() throws {
+        for mac in [FakeMac(givesOffScreenList: false), FakeMac(offScreenListTakes: 3)] {
+            mac.add(notes, lost, reported: false)
+            let report = try gather(on: mac, limits: short)
+            #expect(report.status == 1 && report.text.contains("macOS gave no complete window list"))
+            #expect(report.text.contains("Notes does not report 1 window out of reach"), "\(report.text)")
+        }
     }
 
     @Test func c15_raisesNoAlarmForARefusalThatDoesNotMatter() throws {

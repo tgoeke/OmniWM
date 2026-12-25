@@ -25,6 +25,8 @@ final class FakeMac: Mac {
         case movesBackAndStopsAnswering
         /// Halves the size of the window at the second look, once.
         case shrinksLater
+        /// The owner moves and resizes it before the second look.
+        case isTakenElsewhereLater
         /// Halves the size of a window that is moved, as a change of scale can.
         case shrinksWhenMoved
         /// Refuses a position until the window fits on the main display.
@@ -46,6 +48,8 @@ final class FakeMac: Mac {
         case refused
         /// The same, but it is gone at the next look, because it was just closing.
         case refusedAndGone
+        /// Open at the first look. After that, macOS does not say.
+        case openThenRefused
     }
 
     enum Request: Equatable, Sendable {
@@ -80,7 +84,9 @@ final class FakeMac: Mac {
         var goesAwayAfterFirstList: Set<Int> = []
         var applications: [Application] = []
         var displaysChanged = false
+        var displaysChangeBack = false
         var beforeMoving: (@Sendable (FakeMac) -> Void)?
+        var afterFirstMove: (@Sendable (FakeMac) -> Void)?
     }
 
     let isTrusted: Bool
@@ -91,6 +97,7 @@ final class FakeMac: Mac {
     let givesOffScreenList: Bool
     let ended: Set<Int32>
     let listTakes: Double
+    let offScreenListTakes: Double
     private let behaviors: [Int32: Behavior]
     private let state = Mutex(State())
     private let ice = DispatchSemaphore(value: 0)
@@ -98,7 +105,8 @@ final class FakeMac: Mac {
     init(
         displays: [Display] = desk, applications: [Application] = [notes, safari],
         behaviors: [Int32: Behavior] = [:], isTrusted: Bool = true, terminalName: String? = "Warp",
-        givesList: Bool = true, givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0
+        givesList: Bool = true, givesOffScreenList: Bool = true, ended: Set<Int32> = [], listTakes: Double = 0,
+        offScreenListTakes: Double = 0
     ) {
         self.displays = displays
         self.applications = applications
@@ -109,6 +117,7 @@ final class FakeMac: Mac {
         self.givesOffScreenList = givesOffScreenList
         self.ended = ended
         self.listTakes = listTakes
+        self.offScreenListTakes = offScreenListTakes
         state.withLock { $0.applications = applications }
     }
 
@@ -123,8 +132,7 @@ final class FakeMac: Mac {
             $0.windows.append(
                 Window(
                     id: id, pid: application.pid, kind: kind, frame: frame, isReported: reported,
-                    isListed: listed && offScreen == nil && kind != .minimized && !application.isHidden,
-                    offScreen: offScreen,
+                    isListed: listed && offScreen == nil, offScreen: offScreen,
                     layer: layer, alpha: alpha, original: frame))
             if goesAway { $0.goesAwayAfterFirstList.insert(id) }
             return id
@@ -135,6 +143,8 @@ final class FakeMac: Mac {
 
     /// Runs once, after the applications were read and before the first move.
     func beforeMoving(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.beforeMoving = change } }
+    /// Runs once, as soon as a window was asked to move.
+    func afterFirstMove(_ change: @escaping @Sendable (FakeMac) -> Void) { state.withLock { $0.afterFirstMove = change } }
     func change(_ window: Int, _ change: (inout Window) -> Void) { state.withLock { change(&$0.windows[window]) } }
     func hide(_ application: Application) {
         state.withLock { state in
@@ -144,6 +154,13 @@ final class FakeMac: Mac {
         }
     }
     func changeDisplays() { state.withLock { $0.displaysChanged = true } }
+    /// They are back as they were after the first check.
+    func changeDisplaysForAMoment() {
+        state.withLock {
+            $0.displaysChanged = true
+            $0.displaysChangeBack = true
+        }
+    }
 
     var requests: [Request] { state.withLock { $0.requests } }
     var hiddenReads: Int { state.withLock { $0.hiddenReads } }
@@ -176,28 +193,39 @@ final class FakeMac: Mac {
         }
         return state.withLock { state in
             state.listReads += 1
+            let hidden = Set(state.applications.filter(\.isHidden).map(\.pid))
             return state.windows
-                .filter { $0.isListed && (state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id)) }
+                .filter { $0.isListed && !$0.isClosed && $0.kind != .minimized && !hidden.contains($0.pid) }
+                .filter { state.listReads == 1 || !state.goesAwayAfterFirstList.contains($0.id) }
                 .map { ListedWindow(number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame) }
         }
     }
 
     func offScreenWindows() -> [OffScreenWindow]? {
         guard givesOffScreenList else { return nil }
+        if offScreenListTakes > 0 { Thread.sleep(forTimeInterval: offScreenListTakes) }
         return state.withLock { state in
             state.offScreenReads += 1
             let isFirst = state.offScreenReads == 1
             return state.windows.filter { $0.offScreen != nil && (isFirst || $0.offScreen != .refusedAndGone) }.map {
-                OffScreenWindow(
-                    window: ListedWindow(
-                        number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame),
-                    isOpenHere: [.refused, .refusedAndGone].contains($0.offScreen)
-                        ? nil : $0.offScreen == .outsideEveryDisplay)
+                let isOpen: Bool? = switch $0.offScreen {
+                case .refused, .refusedAndGone: nil
+                case .openThenRefused: isFirst ? true : nil
+                default: $0.offScreen == .outsideEveryDisplay
+                }
+                let window = ListedWindow(
+                    number: $0.id + 1000, pid: $0.pid, layer: $0.layer, alpha: $0.alpha, frame: $0.frame)
+                return OffScreenWindow(window: window, isOpenHere: isOpen)
             }
         }
     }
 
-    func displaysHaveChanged() -> Bool { state.withLock { $0.displaysChanged } }
+    func displaysHaveChanged() -> Bool {
+        state.withLock {
+            defer { if $0.displaysChangeBack { $0.displaysChanged = false } }
+            return $0.displaysChanged
+        }
+    }
 
     func isHidden(_ application: Application) throws(NoAnswer) -> Bool {
         state.withLock { state in
@@ -227,6 +255,8 @@ final class FakeMac: Mac {
                 if let movedAt = state.windows[window].movedAt, .now - movedAt >= .milliseconds(20) {
                     state.windows[window].frame = state.windows[window].original
                 }
+            case .isTakenElsewhereLater where looks == 2:
+                state.windows[window].frame = elsewhere
             case .shrinksLater where looks == 2:
                 state.windows[window].frame.size.width /= 2
                 state.windows[window].frame.size.height /= 2
@@ -243,6 +273,13 @@ final class FakeMac: Mac {
             return self.behavior(of: state.windows[window])
         }
         if behavior == .stuckWhenMoved { ice.wait() }
+        defer {
+            let change = state.withLock { state in
+                defer { state.afterFirstMove = nil }
+                return state.afterFirstMove
+            }
+            change?(self)
+        }
         state.withLock { state in
             switch behavior {
             case .ignoresMoves: return
@@ -302,6 +339,8 @@ let desk = [center, right]
 /// Almost entirely past the right edge of the desk.
 let lost = rect(5051, 200, 800, 600)
 let inView = rect(3500, 100, 900, 700)
+/// Usable, on the main display.
+let elsewhere = rect(500, 300, 900, 700)
 
 func gather(_ arguments: [String] = [], on mac: FakeMac, limits: Limits? = nil) throws -> Report {
     var quick = Limits(Settings())

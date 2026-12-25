@@ -23,6 +23,7 @@ final class Mover: Sendable {
     private struct DisplaysChanged: Error {}
 
     private let mac: any Mac
+    private let changes: DisplayChanges
     private let displays: [Display]
     private let target: Display
     private let all: Bool
@@ -30,8 +31,12 @@ final class Mover: Sendable {
     private let settle: Duration
     private let landings = Mutex<[Int: Landing]>([:])
 
-    init(mac: any Mac, displays: [Display], target: Display, all: Bool, deadline: Instant, settle: Duration) {
+    init(
+        mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
+        settle: Duration
+    ) {
         self.mac = mac
+        self.changes = changes
         self.displays = displays
         self.target = target
         self.all = all
@@ -67,8 +72,9 @@ final class Mover: Sendable {
                 note(.closed, for: move)
                 continue
             }
-            // A window that was put back is left there. Only a changed size is corrected.
-            if !frame.hasSize(of: move.target), target.reaches(frame), !frame.isClose(to: move.window.frame) {
+            // A window that was put back, or that the owner took elsewhere, is left there. Only a changed size
+            // is corrected.
+            if !frame.hasSize(of: move.target), frame.hasOrigin(of: move.target) {
                 try correct(move, sizeToo: true)
                 note(try readBack(move).map { .at($0, asked: move.target) } ?? .closed, for: move)
             } else {
@@ -105,6 +111,9 @@ final class Mover: Sendable {
     private func move(_ move: Move) throws {
         try setPosition(move)
         guard let first = try readBack(move), !first.isClose(to: move.target) else { return }
+        // Usable at a third place: the owner took it there.
+        guard first.hasOrigin(of: move.target) || first.isClose(to: move.window.frame) || !displays.reach(first)
+        else { return }
         // The window can change size on its way to a display with another scale, and its
         // position can be refused until it is small enough.
         try correct(move, sizeToo: !first.hasSize(of: move.target))
@@ -112,15 +121,19 @@ final class Mover: Sendable {
 
     private func correct(_ move: Move, sizeToo: Bool) throws {
         if sizeToo {
-            try ask { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
+            try request { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
         }
         try setPosition(move)
     }
 
     private func setPosition(_ move: Move) throws {
-        // Without this, a window could be sent to where a display was before.
-        if mac.displaysHaveChanged() { throw DisplaysChanged() }
-        try ask { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: move.window.id) }
+        try request { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: move.window.id) }
+    }
+
+    /// Without the check, a window could be sent to where a display was before, or get a size for it.
+    private func request(_ change: () throws(NoAnswer) -> Void) throws {
+        if changes.wereSeen() { throw DisplaysChanged() }
+        try ask(change)
     }
 
     private func readBack(_ move: Move) throws -> CGRect? {
