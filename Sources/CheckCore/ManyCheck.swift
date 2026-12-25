@@ -110,7 +110,9 @@ enum ManyCriterion: Int, Judged {
         guard !desk.parktestHasSavedPositions else {
             throw CannotCheck(reason: "An earlier parktest left saved positions. Run parktest restore first.")
         }
-        start = ownWindows(in: try desk.allWindows())
+        let windows = try desk.allWindows()
+        try confirmTerminalStays(windows)
+        start = ownWindows(in: windows)
         displays = desk.displayStates
         guard displays.allSatisfy({ $0.mode != nil }) else {
             throw CannotCheck(reason: "macOS did not give the resolution of every display. Try again.")
@@ -166,7 +168,33 @@ enum ManyCriterion: Int, Judged {
         try confirmNotStopped()
         try desk.confirmNoOmniWM()
         try confirmSameDisplays()
-        try desk.confirmNoneIsLost(try desk.allWindows())
+        let windows = try desk.allWindows()
+        try desk.confirmNoneIsLost(windows)
+        try confirmTerminalStays(windows)
+    }
+
+    /// macOS moves a window that is not wholly on one display when the parking display comes or goes. `parktest`
+    /// leaves those of the terminal application alone, so it would not return them.
+    private func confirmTerminalStays(_ windows: [Window]) throws(CannotCheck) {
+        let terminal = try terminalPid()
+        let physical = desk.physicalDisplays
+        let crossing = windows.filter { window in
+            window.pid == terminal && window.isOnScreen && window.canBeSeen
+                && !physical.contains { $0.insetBy(dx: -1, dy: -1).contains(window.frame) }
+        }
+        guard crossing.isEmpty else {
+            throw CannotCheck(
+                reason: "Not wholly on one display: \(crossing.map { "\($0.label), \($0.frame.text)" }.joined(separator: "; ")). "
+                    + "macOS would move it, and parktest does not return windows of the terminal application. Move it "
+                    + "wholly onto one display, then run this again.")
+        }
+    }
+
+    private func terminalPid() throws(CannotCheck) -> Int32 {
+        guard let pid = desk.terminalPid else {
+            throw CannotCheck(reason: "The application that runs this command was not found, so its windows are not known.")
+        }
+        return pid
     }
 
     // MARK: 1. Opening
@@ -364,15 +392,20 @@ enum ManyCriterion: Int, Judged {
 
     /// Ends the check if a window of the owner changed, because it must not run again then.
     private func gather(_ arguments: [String]) throws(CannotCheck) -> (Run, [Window]) {
-        let before = ownWindows(in: try desk.allWindows())
+        let all = try desk.allWindows()
+        let before = ownWindows(in: all)
+        // Not open, but it can open at any moment, and then this run can move it.
+        let closed = all.filter { !$0.isTest && $0.canBeSeen && !$0.isMenuBar && !before.contains($0) }
         let run = desk.gatherWindows(arguments, limit: settings.time(.checkRescueTime))
         // A window can still be on its way.
         desk.wait(settings.time(.checkPauseAfterRescue))
         try confirmNotStopped()
         let after = try desk.allWindows()
         try confirmSameDisplays()
+        note(all + after)
         if judgeTitles(in: run), arguments.isEmpty { shownRun = run }
-        let changes = Self.changes(before, after)
+        let inView = Set(after.filter(\.isOnScreen).map(\.number))
+        let changes = Self.changes(before + closed.filter { inView.contains($0.number) }, after)
         for change in changes { results.failed(.rescue, change) }
         guard changes.isEmpty else {
             throw CannotCheck(
@@ -393,11 +426,11 @@ enum ManyCriterion: Int, Judged {
         return (run, after)
     }
 
-    /// The windows of the owner that must stay where they are: all that are in view, also small ones, and larger ones
-    /// that are open on another Space. macOS also lists closed windows, tabs and helpers, which can be anywhere.
+    /// The windows of the owner that must stay where they are: all that are in view, and those that are
+    /// open on another Space, small ones too. macOS also lists closed windows, tabs and helpers, which can be anywhere.
     private func ownWindows(in windows: [Window]) -> [Window] {
         windows.filter {
-            !$0.isTest && $0.canBeSeen && ($0.isOnScreen || $0.looksReal && !$0.isMenuBar && desk.isOpen($0))
+            !$0.isTest && $0.canBeSeen && ($0.isOnScreen || !$0.isMenuBar && desk.isOpen($0))
         }
     }
 
@@ -415,6 +448,9 @@ enum ManyCriterion: Int, Judged {
             return "\(old.label): \(old.frame.text) to \(new.frame.text)"
         }
     }
+
+    /// The names in the window list come from macOS too, also those of an application that soon ends.
+    private func note(_ windows: [Window]) { names.formUnion(windows.map(\.application)) }
 
     /// Whether the output may be shown, except for lines that are not known.
     private func judgeTitles(in run: Run) -> Bool {
@@ -448,11 +484,14 @@ enum ManyCriterion: Int, Judged {
         try spread()
         try confirmStillReady()
         // Of any size, because parktest also hides small ordinary windows.
-        let before = try desk.allWindows().filter { $0.isOnScreen && $0.alpha > 0 && !$0.frame.isEmpty }
+        let listed = try desk.allWindows()
+        note(listed)
+        let before = listed.filter { $0.isOnScreen && $0.alpha > 0 && !$0.frame.isEmpty }
         let wanted = try windowsToHide(before)
         var watch = HideWatch(before: before, wanted: wanted)
         func look() {
             guard let windows = desk.windows() else { return }
+            note(windows)
             watch.note(windows, physical: desk.physicalDisplays, parking: desk.parkingDisplay, at: desk.now)
         }
         look()
@@ -492,9 +531,7 @@ enum ManyCriterion: Int, Judged {
     /// Found without `parktest`, which could overlook a window: the ordinary windows in view, except those of the
     /// terminal application.
     private func windowsToHide(_ windows: [Window]) throws(CannotCheck) -> Set<Int> {
-        guard let terminal = desk.terminalPid else {
-            throw CannotCheck(reason: "The application that runs this command was not found, so its windows are not known.")
-        }
+        let terminal = try terminalPid()
         let screens = desk.screens
         let own = windows.filter { !$0.isTest && $0.pid != terminal && screens.haveInView($0.frame) }
         var wanted = tests
@@ -573,58 +610,60 @@ enum ManyCriterion: Int, Judged {
         var lines = results.report(stoppedBecause: nil, without: [.crash, .leave]).lines
         lines.append(
             "The test windows stay open for the crash test, for \(settings.time(.testAppsLongestRun).plainText) after they "
-                + "opened at most. Follow the steps in the README in another window of this terminal application. Press "
-                + "Ctrl-C here when parktest restore has ended.")
+                + "opened at most. Follow the steps in the README in another window of this terminal application. A line "
+                + "here says when to run parktest restore. Press Ctrl-C here when parktest restore has ended.")
         desk.say(lines.joined(separator: "\n"))
         // The last look comes before Ctrl-C closes the first test window.
         var last: [Window] = []
-        var mostHidden = 0
-        var hasCrashed = false
+        var isLastCurrent = false
+        /// The test windows before a parktest was started by hand.
+        var home: [Window] = []
+        var watch = CrashWatch()
         while !desk.wasStopped {
             let windows = desk.windows() ?? []
+            let (parking, physical) = (desk.parkingDisplay, desk.physicalDisplays)
+            // After the windows, so that a parktest that still runs was running when they were read.
+            let running = desk.parktestPids
             // Ctrl-C can close some of them during this look.
             if desk.wasStopped { break }
-            if !windows.isEmpty {
+            isLastCurrent = !windows.isEmpty
+            if isLastCurrent {
                 last = windows.filter { tests.contains($0.number) }
                 // They closed themselves, or somebody closed them.
                 if last.isEmpty { break }
-                let (parking, physical) = (desk.parkingDisplay, desk.physicalDisplays)
-                mostHidden = max(mostHidden, last.count { $0.isOnScreen && $0.frame.isHidden(on: parking, physical) })
-                // A parktest that ends by itself removes its saved positions first.
-                if mostHidden > 0, parking == nil, desk.parktestHasSavedPositions, !desk.parktestIsRunning {
-                    hasCrashed = true
+                let hidden = last.count { $0.isOnScreen && $0.frame.isHidden(on: parking, physical) }
+                if watch.note(hidden: hidden, running: running) {
+                    desk.say("The crash was seen: parktest was ended by force. Run parktest restore now.")
                 }
+                if running == [], !watch.hasCrashed, last.count(where: \.isOnScreen) == tests.count { home = last }
+            } else {
+                _ = watch.note(hidden: nil, running: running)
             }
             desk.wait(settings.time(.checkPauseBetweenWindowLists))
         }
-        judgeCrash(last, mostHidden: mostHidden, hasCrashed: hasCrashed)
+        judgeCrash(last, isCurrent: isLastCurrent, home: home, watch)
     }
 
-    private func judgeCrash(_ last: [Window], mostHidden: Int, hasCrashed: Bool) {
-        let away = last.filter { window in
-            let place = places[window.number].map { CGRect(origin: $0, size: Self.windowSize) }
-            return !window.isOnScreen || place.map(window.frame.isWithinOnePoint) != true
-        }
-        let text = "\(last.count - away.count) of \(tests.count) test windows were in their places before Ctrl-C"
+    private func judgeCrash(_ last: [Window], isCurrent: Bool, home: [Window], _ watch: CrashWatch) {
         results.finish(.crash)
+        guard isCurrent else {
+            return results.couldNotRun(.crash, "macOS gave no window list at the last look before Ctrl-C")
+        }
         guard last.count == tests.count else {
             return results.couldNotRun(.crash, "\(tests.count - last.count) test windows were closed before Ctrl-C")
         }
-        guard hasCrashed else {
-            return results.couldNotRun(.crash, "parktest was not seen to be ended by force while it hid test windows; \(text)")
+        guard watch.hasCrashed, !home.isEmpty else {
+            return results.couldNotRun(.crash, "parktest was not seen to be ended by force while it hid test windows")
         }
-        if mostHidden < tests.count {
-            results.failed(.crash, "only \(mostHidden) of \(tests.count) test windows were hidden before the crash")
+        if watch.mostHidden < tests.count {
+            results.failed(.crash, "only \(watch.mostHidden) of \(tests.count) test windows were hidden before the crash")
         }
         if desk.parktestHasSavedPositions {
             results.failed(.crash, "parktest still has saved positions, so parktest restore did not return every window")
         }
-        if !away.isEmpty {
-            results.notes += ["Not in their places before Ctrl-C:"] + away.map { window in
-                "  \(window.label): \(window.frame.text), and not at "
-                    + (places[window.number].map { CGRect(origin: $0, size: Self.windowSize).text } ?? "its place")
-            }
-        }
+        let away = Self.changes(home, last, evenGoneSmallOnes: true)
+        if !away.isEmpty { results.notes += ["Not in their places before Ctrl-C:"] + away.map { "  \($0)" } }
+        let text = "\(tests.count - away.count) of \(tests.count) test windows were in their places before Ctrl-C"
         results.judge(.crash, away.isEmpty, text, text)
     }
 

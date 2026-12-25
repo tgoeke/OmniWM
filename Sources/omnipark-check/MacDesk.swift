@@ -177,7 +177,7 @@ extension MacDesk: CrowdedDesk {
         return lstat(Self.savedPositions, &about) == 0
     }
 
-    var parktestIsRunning: Bool { isProgramRunning("parktest") }
+    var parktestPids: Set<Int32>? { processes(named: "parktest") }
 
     var terminalPid: Int32? {
         var pid = getppid()
@@ -433,17 +433,18 @@ func parent(of pid: pid_t) -> pid_t? {
     return process.kp_eproc.e_ppid
 }
 
-/// Whether any process of this account has this name, also one that this command did not start.
-func isProgramRunning(_ name: String) -> Bool {
+/// Every process with this name, also one that this command did not start. Nil if macOS gives no list.
+func processes(named name: String) -> Set<pid_t>? {
     // Room for some that start between the two calls.
     let spareSize = 100
     var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + spareSize)
     let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
-    return pids.prefix(max(0, Int(count))).contains { pid in
+    guard count > 0 else { return nil }
+    return Set(pids.prefix(Int(count)).filter { pid in
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
         return String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self) == name
-    }
+    })
 }
 
 private func accessibilityFrame(_ position: AnyObject, _ size: AnyObject) -> CGRect? {

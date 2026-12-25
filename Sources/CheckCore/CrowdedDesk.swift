@@ -21,8 +21,8 @@ public struct ParktestRun: Sendable {
     var wasStopped: Bool { get }
     /// `parktest` starts no test while it has saved positions.
     var parktestHasSavedPositions: Bool { get }
-    /// Any `parktest`, also one that somebody else started.
-    var parktestIsRunning: Bool { get }
+    /// Every running `parktest`, also one that somebody started by hand. Nil if macOS does not say.
+    var parktestPids: Set<Int32>? { get }
     /// The application that this command runs in. `parktest` leaves its windows alone. Nil if it was not found.
     var terminalPid: Int32? { get }
     /// What macOS calls the running applications and the displays, and the paths that the tools print.
