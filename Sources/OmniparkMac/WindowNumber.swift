@@ -12,6 +12,7 @@ private let getWindow: GetWindow? = {
 
 var canNumberAccessibilityWindows: Bool { getWindow != nil }
 
+/// The application answers this, within the time that was set for the element.
 func windowNumber(of element: AXUIElement) -> Int? {
     var number: CGWindowID = 0
     guard let getWindow, getWindow(element, &number) == .success, number != 0 else { return nil }

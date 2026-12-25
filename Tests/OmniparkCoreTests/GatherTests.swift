@@ -228,6 +228,18 @@ import Testing
         #expect(mac.frames.filter { $0 == lost }.count == 2 && mac.frames.contains { mainArea.contains($0) })
     }
 
+    /// The numbers only help to tell windows apart. All of them would take twice the time for reading.
+    @Test func c11_slowNumbersDoNotStopARescue() throws {
+        let mac = FakeMac(numberTakes: 0.1)
+        for _ in 0..<20 { mac.add(notes, lost) }
+        var limits = Limits(Settings())
+        limits.reading = .seconds(1)
+        limits.request = .milliseconds(400)
+        limits.settle = .zero
+        let report = try gather(on: mac, limits: limits)
+        #expect(report.status == 0 && report.lines.contains("  Notes: 20"), "\(report.text)")
+    }
+
     @Test func c11_ignoresAnApplicationThatHasEnded() throws {
         let mac = FakeMac(ended: [2])
         #expect(try gather(on: mac).status == 0)
@@ -484,17 +496,19 @@ import Testing
 
     @Test(arguments: [[], ["--dry-run"]], [true, false])
     func c15_namesAWindowThatIsNotReported(arguments: [String], isInFront: Bool) throws {
-        let mac = FakeMac()
-        // Parked at the same place as a window that is reported.
-        if isInFront { mac.add(notes, lost, reported: false) }
-        mac.add(notes, lost)
-        if !isInFront { mac.add(notes, lost, reported: false) }
-        let report = try gather(arguments, on: mac)
-        #expect(report.status == 1)
-        #expect(report.lines.contains(
-            "Notes does not report 1 window out of reach, so this command cannot move it. "
-                + "Quit Notes and open it again."))
-        #expect(mac.frames[isInFront ? 0 : 1] == lost)
+        for givesNumbers in [true, false] {
+            let mac = FakeMac(givesNumbers: givesNumbers)
+            // Parked at the same place as a window that is reported.
+            if isInFront { mac.add(notes, lost, reported: false) }
+            mac.add(notes, lost)
+            if !isInFront { mac.add(notes, lost, reported: false) }
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1)
+            #expect(report.lines.contains(
+                "Notes does not report 1 window out of reach, so this command cannot move it. "
+                    + "Quit Notes and open it again."))
+            #expect(mac.frames[isInFront ? 0 : 1] == lost)
+        }
     }
 
     /// Two windows at the same place, and only the first one is reported. It needs no rescue any more.
@@ -502,8 +516,8 @@ import Testing
         let changes: [@Sendable (inout FakeMac.Window) -> Void] = [
             { $0.frame = inView }, { $0.isClosed = true }, { $0.kind = .minimized },
         ]
-        for change in changes {
-            let mac = FakeMac()
+        for (change, givesNumbers) in changes.flatMap({ [($0, true), ($0, false)] }) {
+            let mac = FakeMac(givesNumbers: givesNumbers)
             mac.add(notes, lost)
             mac.add(notes, lost, reported: false)
             mac.beforeMoving { $0.change(0, change) }
@@ -511,6 +525,78 @@ import Testing
             #expect(report.status == 1 && mac.requests.isEmpty)
             #expect(report.lines[0].hasPrefix("Notes does not report 1 window out of reach"), "\(report.text)")
         }
+    }
+
+    /// The first one has just 100 points in view, and the second one only 99.
+    @Test(arguments: [[], ["--dry-run"]], [true, false])
+    func c15_aWindowInReachDoesNotHideTheOneBesideIt(arguments: [String], isInFront: Bool) throws {
+        let mac = FakeMac(displays: [center])
+        if isInFront { mac.add(notes, rect(3261, 500, 800, 600), reported: false) }
+        mac.add(notes, rect(3260, 500, 800, 600))
+        if !isInFront { mac.add(notes, rect(3261, 500, 800, 600), reported: false) }
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1 && mac.requests.isEmpty)
+        #expect(report.lines[0].hasPrefix("Notes does not report 1 window out of reach"), "\(report.text)")
+    }
+
+    /// The owner or an application did this while another window was rescued.
+    @Test func c13_namesAWindowThatWasLostDuringTheRun() throws {
+        let mail = app(3, "Mail", hidden: true)
+        let away = rect(9000, 0, 800, 600)
+        // Nothing else shows that these are open now.
+        let cases: [(add: (FakeMac) -> Void, change: @Sendable (FakeMac) -> Void, name: String)] = [
+            ({ $0.add(notes, lost, kind: .minimized) }, { $0.change(1) { $0.kind = .ordinary } }, "Notes"),
+            ({ $0.add(notes, away, kind: .minimized, offScreen: .tab) },
+                { $0.change(1) { ($0.kind, $0.offScreen) = (.ordinary, .outsideEveryDisplay) } }, "Notes"),
+            ({ $0.add(notes, inView) }, { $0.change(1) { $0.frame = lost } }, "Notes"),
+            ({ $0.add(notes, lost, reported: false, listed: false) }, { $0.change(1) { $0.isListed = true } }, "Notes"),
+            ({ $0.add(mail, lost) }, { $0.show(mail) }, "Mail"),
+        ]
+        for (index, (add, change, name)) in cases.enumerated() {
+            let mac = FakeMac(applications: [notes, safari, mail])
+            mac.add(safari, lost)
+            add(mac)
+            mac.afterFirstMove(change)
+            let report = try gather(on: mac)
+            #expect(report.status == 1, "\(index)")
+            #expect(report.lines.starts(with: [
+                "Moved 1 window to the main display:", "  Safari: 1",
+                "\(name) has 1 window that went out of reach during this run. Run this again.",
+            ]), "\(index): \(report.text)")
+        }
+    }
+
+    @Test func c13_namesADialogThatWasLostDuringTheRun() throws {
+        let mac = FakeMac()
+        mac.add(safari, lost)
+        mac.add(notes, inView, kind: .other)
+        mac.afterFirstMove { $0.change(1) { $0.frame = lost } }
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.text.contains("Notes has 1 dialog or panel out of reach."))
+    }
+
+    @Test func c13_namesASilentHelperWhoseWindowWasLostDuringTheRun() throws {
+        let helper = app(4, "Helper", background: true)
+        let mac = FakeMac(applications: [safari, helper], behaviors: [4: .frozen])
+        mac.add(safari, lost)
+        mac.add(helper, lost, listed: false)
+        mac.afterFirstMove { $0.change(1) { $0.isListed = true } }
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.text.contains("Helper did not answer"), "\(report.text)")
+    }
+
+    /// The size is corrected at the last look, and the application undoes that too.
+    @Test func c13_aCorrectionThatIsUndoneIsNoSuccess() throws {
+        let mac = FakeMac(behaviors: [1: .growsBackLater])
+        let large = rect(0, 30, 4000, 600)
+        mac.add(notes, large)
+        var limits = Limits(Settings())
+        limits.settle = .milliseconds(60)
+        let report = try gather(["--all"], on: mac, limits: limits)
+        #expect(report.status == 1 && mac.frames == [large])
+        #expect(report.lines.starts(with: ["Could not move 1 window:", "  Notes: 1"]), "\(report.text)")
+        // It does not fight the application.
+        #expect(mac.requests.filter { if case .size = $0 { true } else { false } }.count == 2)
     }
 
     /// macOS has such a window, but does not list it as on the screen.
