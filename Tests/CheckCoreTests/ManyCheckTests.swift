@@ -268,6 +268,22 @@ import Testing
         #expect(report.lines[1].contains("Notes, window 9 of process 1: 4480,300 90 x 40 to 0,30 90 x 40"), "\(report.lines)")
     }
 
+    /// Its application opened it at another place. From then on, it must stay there.
+    @Test(arguments: [false, true]) func c2_aWindowThatOpensDuringADryRunIsNoFailure(movesLater: Bool) throws {
+        let desk = FakeCrowd()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: false,
+                frame: CGRect(x: 100, y: 300, width: 300, height: 200)))
+        desk.before = { desk, step in
+            if step == "gather --dry-run" { desk.change(9) { ($0.isOnScreen, $0.frame.origin.x) = (true, 500) } }
+            if movesLater, step == "close" { desk.change(9) { $0.frame.origin.x = 600 } }
+        }
+        let report = try check(desk)
+        #expect(numbers("FAILED", in: report) == (movesLater ? [5] : []), "\(report.lines)")
+        #expect(report.lines[3].contains("Notes, window 9 of process 1: 500,300 300 x 200 to 600,300 300 x 200") == movesLater, "\(report.lines)")
+    }
+
     // MARK: 8
 
     @Test func c8_knowsAnApplicationThatWasOpenOnlyForAMoment() throws {
@@ -412,6 +428,36 @@ import Testing
         #expect(!desk.steps.contains { $0.hasPrefix("parktest") })
     }
 
+    /// Such as a floating panel. An overlay is not reported by its application, and nobody could move it.
+    @Test(arguments: [[9], nil, []] as [Set<Int>?], [2500.0, 100]) func c3_hidesNothingIfAPanelCouldBeMovedByMacOS(
+        reported: Set<Int>?, x: Double
+    ) throws {
+        let desk = FakeCrowd()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: true,
+                frame: CGRect(x: x, y: 300, width: 700, height: 200)))
+        desk.notOrdinary = [9]
+        desk.reported[1] = .some(reported)
+        let report = try check(desk)
+        let isRefused = x == 2500 && reported != []
+        #expect(desk.steps.contains { $0.hasPrefix("parktest") } == !isRefused, "\(report.lines)")
+        #expect(report.status == (isRefused ? 2 : 0))
+        #expect(
+            report.lines.contains {
+                $0.hasPrefix("Not wholly on one display: Notes, window 9 of process 1, 2500,300 700 x 200.")
+            } == isRefused)
+    }
+
+    /// `parktest` hides and returns it.
+    @Test func c3_anOrdinaryWindowMayLieAcrossTwoDisplays() throws {
+        let desk = FakeCrowd()
+        desk.change(1) { $0.frame.origin.x = 2500 }
+        desk.reported[1] = [1]
+        let report = try check(desk)
+        #expect(report.status == 0, "\(report.lines)")
+    }
+
     @Test func c3_hidesNothingIfItCannotKnowWhatToExpect() throws {
         for (reason, prepare) in [
             ("Notes did not say which windows it has", { $0.silent = [1] }), ("application that runs this command", { $0.terminalPid = nil }),
@@ -504,6 +550,8 @@ import Testing
         #expect(report.lines[3].contains("\(200 - missing) of 200 test windows were in their places before Ctrl-C"), "\(report.lines)")
         #expect(report.lines.contains("  Omnipark Test Windows, window 100 of process 100: 30,60 300 x 200 to 32,60 300 x 200") == (missing == 1))
         #expect(desk.said.last?.hasPrefix("The crash was seen") == true)
+        #expect(desk.said.dropLast().last == "All 200 test windows are hidden. You can end parktest by force now.")
+        #expect(desk.said.count { $0.hasPrefix("All 200") } == 1)
         let said = try #require(desk.said.last { $0.contains("stay open") })
         #expect(said.contains("passed  3.") && said.contains("Ctrl-C") && !said.contains(" 4. ") && !said.contains(" 5. "))
     }
@@ -518,6 +566,7 @@ import Testing
             if wait == 100 { half.crash() }
             if wait == 200 { half.restore() }
         }) == [4])
+        #expect(!half.said.contains { $0.hasPrefix("All ") })
         let saved = FakeCrowd()
         #expect(numbers("FAILED", in: try keepOpen(saved) { wait in
             if wait == 10 { saved.hideForACrash() }

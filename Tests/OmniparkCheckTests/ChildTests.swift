@@ -208,6 +208,36 @@ import Testing
         for source in sources { source.cancel() }
     }
 
+    /// Someone started it in another window for the crash test, so it gets no request from this command.
+    @Test func c5_ctrlCWaitsForAParktestThatWasStartedByHand() throws {
+        let children = Children(try settings())
+        let window = try children.start(URL(filePath: "/bin/sleep"), ["30"])
+        let parktest = try Process.run(URL(filePath: "/bin/sleep"), arguments: ["30"])
+        defer { parktest.terminate() }
+        let said = Mutex(0)
+        let ended = DispatchSemaphore(value: 0)
+        let pid = parktest.processIdentifier
+        let sources = stopOnSignals(
+            children, signals: [SIGIO],
+            waitFirst: {
+                waitForOthers(
+                    children, pause: .milliseconds(20),
+                    running: { (processes(named: "sleep") ?? []).intersection([pid, window.pid]) },
+                    stillRuns: { said.withLock { $0 += 1 } })
+            }
+        ) { ended.signal() }
+        for count in 1...2 {
+            kill(getpid(), SIGIO)
+            let end = ContinuousClock.now + .seconds(5)
+            while said.withLock(\.self) < count, ContinuousClock.now < end { usleep(20_000) }
+        }
+        #expect(said.withLock(\.self) == 2 && !window.hasEnded && !children.areStopped)
+        parktest.terminate()
+        #expect(ended.wait(timeout: .now() + 5) == .success)
+        #expect(window.hasEnded)
+        for source in sources { source.cancel() }
+    }
+
     @Test func c1_readsTheNumbersOfAllOpenedWindows() {
         let output = "opened pid=4 window=981 frame=1,2,300,200 state=normal\nother\nopened pid=4 window=982 frame=1\nopened pid=4 window=98"
         #expect(openedWindows(in: output) == [981, 982])

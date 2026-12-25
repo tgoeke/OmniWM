@@ -177,16 +177,26 @@ enum ManyCriterion: Int, Judged {
     /// leaves those of the terminal application alone, so it would not return them.
     private func confirmTerminalStays(_ windows: [Window]) throws(CannotCheck) {
         let terminal = try terminalPid()
-        let physical = desk.physicalDisplays
-        let crossing = windows.filter { window in
-            window.pid == terminal && window.isOnScreen && window.canBeSeen
-                && !physical.contains { $0.insetBy(dx: -1, dy: -1).contains(window.frame) }
-        }
+        try refuse(windows.filter { $0.pid == terminal && isCrossing($0) })
+    }
+
+    /// The same for all others that `parktest` leaves alone, such as dialogs and panels. What the application does
+    /// not report as its window, such as an overlay, is nothing that somebody could move.
+    private func confirmOthersStay(_ windows: [Window]) throws(CannotCheck) {
+        try refuse(windows.filter { isCrossing($0) && desk.reportedWindows(of: $0.pid)?.contains($0.number) != false })
+    }
+
+    private func isCrossing(_ window: Window) -> Bool {
+        window.isOnScreen && window.canBeSeen
+            && !desk.physicalDisplays.contains { $0.insetBy(dx: -1, dy: -1).contains(window.frame) }
+    }
+
+    private func refuse(_ crossing: [Window]) throws(CannotCheck) {
         guard crossing.isEmpty else {
             throw CannotCheck(
                 reason: "Not wholly on one display: \(crossing.map { "\($0.label), \($0.frame.text)" }.joined(separator: "; ")). "
-                    + "macOS would move it, and parktest does not return windows of the terminal application. Move it "
-                    + "wholly onto one display, then run this again.")
+                    + "macOS would move it, and parktest would not return it. Move it wholly onto one display, then run "
+                    + "this again.")
         }
     }
 
@@ -394,7 +404,7 @@ enum ManyCriterion: Int, Judged {
     private func gather(_ arguments: [String]) throws(CannotCheck) -> (Run, [Window]) {
         let all = try desk.allWindows()
         let before = ownWindows(in: all)
-        // Not open, but it can open at any moment, and then this run can move it.
+        // Not open, but it can open at any moment, and then a run that moves windows can move it.
         let closed = all.filter { !$0.isTest && $0.canBeSeen && !$0.isMenuBar && !before.contains($0) }
         let run = desk.gatherWindows(arguments, limit: settings.time(.checkRescueTime))
         // A window can still be on its way.
@@ -404,8 +414,13 @@ enum ManyCriterion: Int, Judged {
         try confirmSameDisplays()
         note(all + after)
         if judgeTitles(in: run), arguments.isEmpty { shownRun = run }
-        let inView = Set(after.filter(\.isOnScreen).map(\.number))
-        let changes = Self.changes(before + closed.filter { inView.contains($0.number) }, after)
+        let closedNumbers = Set(closed.map(\.number))
+        let opened = after.filter { $0.isOnScreen && closedNumbers.contains($0.number) }
+        let isDryRun = arguments.contains("--dry-run")
+        // Its application opened it, so its place now is the one to keep.
+        if isDryRun { start = start.filter { old in !opened.contains { $0.number == old.number } } + opened }
+        let openedNumbers = Set(isDryRun ? [] : opened.map(\.number))
+        let changes = Self.changes(before + closed.filter { openedNumbers.contains($0.number) }, after)
         for change in changes { results.failed(.rescue, change) }
         guard changes.isEmpty else {
             throw CannotCheck(
@@ -488,6 +503,7 @@ enum ManyCriterion: Int, Judged {
         note(listed)
         let before = listed.filter { $0.isOnScreen && $0.alpha > 0 && !$0.frame.isEmpty }
         let wanted = try windowsToHide(before)
+        try confirmOthersStay(before.filter { !wanted.contains($0.number) })
         var watch = HideWatch(before: before, wanted: wanted)
         func look() {
             guard let windows = desk.windows() else { return }
@@ -610,8 +626,8 @@ enum ManyCriterion: Int, Judged {
         var lines = results.report(stoppedBecause: nil, without: [.crash, .leave]).lines
         lines.append(
             "The test windows stay open for the crash test, for \(settings.time(.testAppsLongestRun).plainText) after they "
-                + "opened at most. Follow the steps in the README in another window of this terminal application. A line "
-                + "here says when to run parktest restore. Press Ctrl-C here when parktest restore has ended.")
+                + "opened at most. Follow the steps in the README in another window of this terminal application. Lines "
+                + "here say when to end parktest by force and when to run parktest restore. Press Ctrl-C here when parktest restore has ended.")
         desk.say(lines.joined(separator: "\n"))
         // The last look comes before Ctrl-C closes the first test window.
         var last: [Window] = []
@@ -619,6 +635,7 @@ enum ManyCriterion: Int, Judged {
         /// The test windows before a parktest was started by hand.
         var home: [Window] = []
         var watch = CrashWatch()
+        var saidAllHidden = false
         while !desk.wasStopped {
             let windows = desk.windows() ?? []
             let (parking, physical) = (desk.parkingDisplay, desk.physicalDisplays)
@@ -634,6 +651,11 @@ enum ManyCriterion: Int, Judged {
                 let hidden = last.count { $0.isOnScreen && $0.frame.isHidden(on: parking, physical) }
                 if watch.note(hidden: hidden, running: running) {
                     desk.say("The crash was seen: parktest was ended by force. Run parktest restore now.")
+                }
+                if running == [] { saidAllHidden = false }
+                if hidden == tests.count, running?.isEmpty == false, !saidAllHidden {
+                    saidAllHidden = true
+                    desk.say("All \(hidden) test windows are hidden. You can end parktest by force now.")
                 }
                 if running == [], !watch.hasCrashed, last.count(where: \.isOnScreen) == tests.count { home = last }
             } else {

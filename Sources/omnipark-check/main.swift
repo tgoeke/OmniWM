@@ -59,7 +59,19 @@ case _ where manyOptions != nil:
     // Ctrl-Z would leave the test windows open, and nobody would watch parktest.
     signal(SIGTSTP, SIG_IGN)
     let children = Children(file.settings)
-    let signals = stopOnSignals(children, signals: [SIGINT, SIGTERM, SIGHUP, SIGQUIT]) {
+    let settings = file.settings
+    let signals = stopOnSignals(
+        children, signals: [SIGINT, SIGTERM, SIGHUP, SIGQUIT],
+        waitFirst: {
+            waitForOthers(
+                children, pause: settings.time(.checkPauseBetweenWindowLists), running: { processes(named: "parktest") }
+            ) {
+                show(
+                    "parktest still runs in another window and can still hold windows. Press Ctrl-C there. The test windows "
+                        + "stay open until it has ended, and then this check ends by itself.")
+            }
+        }
+    ) {
         // The check compares the places and reports. This is only for one that does not get that far.
         Thread.sleep(forTimeInterval: file.settings.time(.checkStopEnds).inSeconds)
         FileHandle.standardError.write(Data("Stopped. The test windows are closed.\n".utf8))
