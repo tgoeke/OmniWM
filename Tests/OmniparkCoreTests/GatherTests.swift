@@ -61,6 +61,22 @@ import Testing
         #expect(mac.frames.allSatisfy { mainArea.contains($0) })
     }
 
+    /// README.md states this limit. Both windows are in view, so nothing is lost.
+    @Test func c4_aRescuedWindowCanCoverAnotherOne() throws {
+        let full = FakeMac()
+        full.add(notes, rect(5051, 0, 3360, 1860))
+        full.add(safari, rect(5051, 0, 3360, 1860))
+        #expect(try gather(on: full).status == 0)
+        #expect(full.frames == [mainArea, mainArea])
+
+        let twice = FakeMac()
+        twice.add(notes, lost)
+        #expect(try gather(on: twice).status == 0)
+        twice.add(safari, lost)
+        #expect(try gather(on: twice).status == 0)
+        #expect(twice.frames == [rect(0, 30, 800, 600), rect(0, 30, 800, 600)])
+    }
+
     @Test func c5_fitsAWindowThatIsTooLarge() throws {
         for behavior in [FakeMac.Behavior.normal, .refusesUntilItFits] {
             let mac = FakeMac(behaviors: [1: behavior])
