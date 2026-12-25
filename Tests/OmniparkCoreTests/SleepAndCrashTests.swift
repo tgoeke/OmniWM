@@ -636,7 +636,10 @@ import Testing
     }
 
     /// Seen in UAT at the edge between two displays: 984 points high instead of 930, for two applications.
-    @Test(arguments: [CGSize(width: 0, height: 54), CGSize(width: 54, height: 0), CGSize(width: 54, height: 54)])
+    @Test(arguments: [
+        CGSize(width: 0, height: 54), CGSize(width: 54, height: 0), CGSize(width: 54, height: 54),
+        CGSize(width: 0, height: -54), CGSize(width: -30, height: 54), CGSize(width: -300, height: -2),
+    ])
     func c6_returnsAWindowWhoseSizeMacOSIgnoresAtFirst(_ excess: CGSize) throws {
         let crashed = try crash()
         crashed.windowsByNumber[3]?.frame.size.width += excess.width
@@ -661,6 +664,55 @@ import Testing
         crashed.frozenUntil = [:]
         #expect(restore(crashed).status == 0)
         #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+    }
+
+    /// The owner does it while the window has the size on the way.
+    @Test(arguments: [true, false])
+    func c6_asksForNothingMoreAfterTheWindowWasHidden(_ isMinimized: Bool) throws {
+        let crashed = try crash()
+        crashed.givesPlaceOfMinimized = true
+        crashed.windowsByNumber[3]?.frame.size.height += 54
+        crashed.ignoredSizes[3] = safariPlace.size
+        var requests = 0
+        crashed.onResize = { [crashed] _ in
+            if isMinimized { crashed.windowsByNumber[3]?.kind = .minimized } else { crashed.applications[1].isHidden = true }
+            requests = crashed.actions.count
+        }
+        let report = restore(crashed)
+        #expect(requests > 0 && crashed.actions.count == requests, "\(report.text)")
+        #expect(report.status == 1)
+        #expect(try saved(crashed).windows.map(\.number) == [3])
+    }
+
+    /// Every window but those of the terminal.
+    private func crashWithAll() throws -> FakeParkingMac { try crash(.apps(nil, putBack: false, hold: 10)) }
+
+    @Test func c6_oneSilentWindowDoesNotKeepTheOthersOfItsApplication() throws {
+        mac.add(2, notes, rect(300, 300, 700, 500))
+        let crashed = try crashWithAll()
+        crashed.unreadableWindows = [1]
+        let report = restore(crashed)
+        #expect(crashed.frame(of: 2) == rect(300, 300, 700, 500) && crashed.frame(of: 3) == safariPlace, "\(report.text)")
+        #expect(try saved(crashed).windows.map(\.number) == [1])
+    }
+
+    @Test func c6_aFrozenApplicationWithManyWindowsIsAskedOnlyOnce() throws {
+        for number in 10..<30 { mac.add(number, notes, rect(200, 300, 700, 500)) }
+        let crashed = try crashWithAll()
+        crashed.frozenUntil = [notes.pid: .seconds(100_000)]
+        var isBackAt: Duration?
+        crashed.onMove = { [crashed] number in if number == 3 { isBackAt = isBackAt ?? crashed.now } }
+        #expect(restore(crashed).status == 1)
+        #expect(try #require(isBackAt) < .seconds(20))
+        #expect(crashed.now < .seconds(60) && crashed.frame(of: 3) == safariPlace)
+        #expect(try saved(crashed).windows.count == 21)
+    }
+
+    @Test func c6_returnsASmallWindowAcrossTwoDisplays() throws {
+        mac.windowsByNumber[1]?.frame = rect(3280, 200, 160, 600)
+        let crashed = try crash()
+        #expect(restore(crashed).status == 0)
+        #expect(crashed.frame(of: 1) == rect(3280, 200, 160, 600) && crashed.saved == nil)
     }
 
     @Test func c6_leavesAWindowAloneThatIsBackAlready() throws {

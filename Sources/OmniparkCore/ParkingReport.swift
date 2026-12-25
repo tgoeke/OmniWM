@@ -239,7 +239,7 @@ extension Stop {
 }
 
 extension TestedWindow {
-    fileprivate var didStay: Bool { hiddenSince != nil && !wasUnseen && drift <= 1 && seenOn.isEmpty }
+    fileprivate var didStay: Bool { hiddenSince != nil && !wasUnseen && drift <= 1 && changedSize == nil && seenOn.isEmpty }
 
     fileprivate var stayText: String {
         guard parkedAt != nil else { return "not tested" }
@@ -248,7 +248,8 @@ extension TestedWindow {
         let place = drift <= 1 ? "within 1 point of its place" : "up to \(drift.text) points from its place"
         let view = seenOn.isEmpty
             ? "no part on a physical display" : "a part of it was on \(seenOn.sorted().joined(separator: ", "))"
-        return "\(didStay ? "yes" : "no"), \(place), \(view), \(time)\(wasUnseen ? ", \(end?.isGone == true ? "then" : "and for a time") it was \(unseenText)" : "")"
+        let size = changedSize.map { ", its size changed from \(window.frame.size.text) to \($0.text)" } ?? ""
+        return "\(didStay ? "yes" : "no"), \(place)\(size), \(view), \(time)\(wasUnseen ? ", \(end?.isGone == true ? "then" : "and for a time") it was \(unseenText)" : "")"
     }
 
     private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden, or macOS did not say where it was" }
@@ -319,7 +320,11 @@ extension ConnectedDisplay.State {
 }
 
 extension CGRect {
-    var text: String { "at (\(minX.text), \(minY.text)), \(width.text) x \(height.text) points" }
+    var text: String { "at (\(minX.text), \(minY.text)), \(size.text)" }
+}
+
+extension CGSize {
+    var text: String { "\(width.text) x \(height.text) points" }
 }
 
 extension Double {

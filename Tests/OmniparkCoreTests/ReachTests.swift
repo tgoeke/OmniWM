@@ -21,6 +21,13 @@ import Testing
         #expect(!desk.reach(rect(3300, 500, 120, 600)))
     }
 
+    /// Such a window is not lost, but `parktest` can still hide it if it is wholly in view.
+    @Test func aSmallWindowAcrossTwoDisplaysIsInView() {
+        #expect(desk.haveInView(rect(3300, 500, 120, 600)))
+        #expect(!desk.haveInView(rect(3300, 0, 120, 600)))
+        #expect(![center, parking].haveInView(rect(5200, 2000, 120, 600)))
+    }
+
     @Test func onlyOurParkingDisplayIsInvisible() {
         let window = rect(5200, 2000, 800, 600)
         #expect(![center, parking].reach(window))
@@ -77,6 +84,23 @@ import Testing
         #expect((0..<5).map { _ in placement.place(size).origin } == [
             CGPoint(x: 0, y: 30), CGPoint(x: 30, y: 60), CGPoint(x: 60, y: 90), CGPoint(x: 90, y: 90), CGPoint(x: 0, y: 30),
         ])
+    }
+
+    /// The last one has no room for two steps, but for one.
+    @Test func keepsTheTitleBarsOfSmallerWindowsInView() {
+        var placement = Placement(area: rect(0, 0, 1000, 800))
+        let sizes = [CGSize(width: 400, height: 400), CGSize(width: 600, height: 800), CGSize(width: 960, height: 760)]
+        #expect(sizes.map { placement.place($0).origin } == [.zero, CGPoint(x: 30, y: 0), CGPoint(x: 30, y: 30)])
+    }
+
+    /// Its title bar is in view at the right of the first one in front, and at the left of the second one, but not
+    /// beside both.
+    @Test func countsEveryWindowInFront() {
+        var placement = Placement(area: rect(0, 0, 100, 60))
+        #expect(placement.place(CGSize(width: 100, height: 60)) == rect(0, 0, 100, 60))
+        #expect(placement.place(CGSize(width: 70, height: 60)) == rect(30, 0, 70, 60))
+        #expect(placement.place(CGSize(width: 40, height: 60)) == rect(60, 0, 40, 60))
+        #expect(placement.place(CGSize(width: 60, height: 60)) == rect(0, 0, 60, 60))
     }
 
     @Test func makesALargeWindowJustFit() {

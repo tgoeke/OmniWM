@@ -73,7 +73,13 @@ public protocol ParkingMac: AnyObject {
     /// Gives the number of each window, in the same order.
     func openOwnWindows(at frames: [CGRect]) -> [Int]
     func closeOwnWindows()
+    /// Fails if any of them does not answer.
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
+    /// Only this one, by its number, so that another window that does not answer is no obstacle. Nil if the
+    /// application does not list it.
+    func window(_ number: Int, of application: Application) throws(NoAnswer) -> AppWindow?
+    /// Whether the application answers at all, although one of its windows does not.
+    func answers(_ pid: Int32) -> Bool
     func listedWindows() -> [ListedWindow]?
     /// Where macOS shows the window. Nil if it has closed, while it is minimized, and if macOS does not say.
     func frame(of window: Int) -> CGRect?

@@ -1,4 +1,5 @@
 import ApplicationServices
+import OmniparkCore
 
 private typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
@@ -12,9 +13,11 @@ private let getWindow: GetWindow? = {
 
 var canNumberAccessibilityWindows: Bool { getWindow != nil }
 
-/// The application answers this, within the time that was set for the element.
-func windowNumber(of element: AXUIElement) -> Int? {
+/// The application answers this, within the time that was set for the element. Nil if there is no number.
+func windowNumber(of element: AXUIElement) throws(NoAnswer) -> Int? {
     var number: CGWindowID = 0
-    guard let getWindow, getWindow(element, &number) == .success, number != 0 else { return nil }
-    return Int(number)
+    guard let getWindow else { return nil }
+    let result = getWindow(element, &number)
+    if result == .cannotComplete { throw NoAnswer() }
+    return result == .success && number != 0 ? Int(number) : nil
 }

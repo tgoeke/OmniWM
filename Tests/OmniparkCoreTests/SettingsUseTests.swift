@@ -207,6 +207,22 @@ import Testing
         #expect(crashed.frame(of: 1) == notesPlace)
     }
 
+    /// Restore starts right after the crash, and macOS moves the window when it is already back.
+    @Test(arguments: [false, true])
+    func c4_restoreWatchesForLateMoves(_ isInput: Bool) throws {
+        mac.windowsByNumber[1]?.frame = rect(-2301, 624, 1680, 930)
+        let crashed = try crash()
+        crashed.at(.milliseconds(4500)) { [crashed] in
+            #expect(crashed.frame(of: 1) == rect(-2301, 624, 1680, 930))
+            crashed.windowsByNumber[1]?.frame.origin = CGPoint(x: -2160, y: 624)
+            if isInput { crashed.lastInput = crashed.awake }
+        }
+        let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
+        #expect(crashed.now > .milliseconds(4500))
+        #expect(crashed.frame(of: 1)?.minX == (isInput ? -2160 : -2301), "\(report.text)")
+        #expect((crashed.saved != nil) == isInput && report.status == (isInput ? 1 : 0), "\(report.text)")
+    }
+
     @Test func c4_restoreStopsWaiting() throws {
         let crashed = try crash()
         for second in 0..<400 { crashed.at(.seconds(second)) { crashed.move(4, to: CGPoint(x: 3360, y: second % 2)) } }

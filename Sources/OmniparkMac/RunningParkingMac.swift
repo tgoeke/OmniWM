@@ -178,6 +178,14 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         }
     }
 
+    public func window(_ number: Int, of application: Application) throws(NoAnswer) -> AppWindow? {
+        guard let window = try mac.window(numbered: number, of: application) else { return nil }
+        others[number] = window.id
+        return AppWindow(id: number, kind: window.kind, frame: window.frame)
+    }
+
+    public func answers(_ pid: Int32) -> Bool { mac.answers(pid) }
+
     public func listedWindows() -> [ListedWindow]? { mac.listedWindows() }
 
     /// Straight from the window list. Only this window is looked up, and its title is not read.

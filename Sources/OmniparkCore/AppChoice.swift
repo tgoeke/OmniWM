@@ -14,6 +14,8 @@ struct AppChoice {
     private(set) var problems: [String] = []
     /// The application of each window in view that `--all` cannot hide.
     private var leftOut: [String] = []
+    /// The application of each window that is partly in view, but out of reach.
+    private var outOfReach: [String] = []
 
     @MainActor
     init(_ names: [String]?, on mac: any ParkingMac, displays: [ConnectedDisplay], pause: Duration) {
@@ -21,13 +23,16 @@ struct AppChoice {
             // A window that is still moving has two different places for a moment.
             if chooseAll(on: mac, displays: displays) {
                 mac.wait(pause)
-                (windows, problems, leftOut) = ([], [], [])
+                (windows, problems, leftOut, outOfReach) = ([], [], [], [])
                 _ = chooseAll(on: mac, displays: displays)
             }
-            if !leftOut.isEmpty {
-                let counts = Dictionary(grouping: leftOut, by: \.self).map { "\($0.key) (\($0.value.count))" }.sorted()
-                mac.say("Not hidden, because they are not ordinary windows or could not be identified: \(counts.joined(separator: ", ")).")
+            func say(_ reason: String, _ names: [String]) {
+                guard !names.isEmpty else { return }
+                let counts = Dictionary(grouping: names, by: \.self).map { "\($0.key) (\($0.value.count))" }.sorted()
+                mac.say("Not hidden, because \(reason): \(counts.joined(separator: ", ")).")
             }
+            say("they are not ordinary windows or could not be identified", leftOut)
+            say("they are almost completely out of view. gather-windows can bring them back", outOfReach)
             return
         }
         var chosen: [Application] = []
@@ -61,7 +66,7 @@ struct AppChoice {
             do {
                 let ordinary = try mac.windows(of: application).filter { $0.kind == .ordinary }
                 let front = listed.first { window in
-                    window.pid == application.pid && visible.reach(window.frame)
+                    window.pid == application.pid && visible.haveInView(window.frame)
                         && ordinary.contains { $0.id == window.number && $0.frame.isWithinOnePoint(of: window.frame) }
                 }
                 if let front, !application.isHidden {
@@ -91,7 +96,8 @@ struct AppChoice {
         }
         let visible = mac.usableDisplays(displays)
         // Menu bars and the like are on other layers.
-        let inView = listed.filter { $0.layer == 0 && $0.alpha > 0 && $0.pid != terminal && $0.pid != mac.pid && visible.reach($0.frame) }
+        let others = listed.filter { $0.layer == 0 && $0.alpha > 0 && $0.pid != terminal && $0.pid != mac.pid }
+        let inView = others.filter { visible.haveInView($0.frame) }
         var chosen: [Int: ChosenWindow] = [:]
         for application in mac.applications where !application.isHidden && inView.contains(where: { $0.pid == application.pid }) {
             do {
@@ -111,8 +117,14 @@ struct AppChoice {
             guard let application = mac.applications.first(where: { $0.pid == window.pid && !$0.isHidden }) else { continue }
             leftOut.append(application.name)
         }
+        for window in others where window.looksReal && !visible.haveInView(window.frame) {
+            guard visible.contains(where: { $0.usable.covers(window.frame) }),
+                let application = mac.applications.first(where: { $0.pid == window.pid && !$0.isHidden && !$0.isBackground })
+            else { continue }
+            outOfReach.append(application.name)
+        }
         if windows.isEmpty, problems.isEmpty { problems.append("No ordinary window is in view.") }
-        return !leftOut.isEmpty
+        return !leftOut.isEmpty || !outOfReach.isEmpty
     }
 
     /// A bundle ID comes before a name, and an application in the Dock before a background one.

@@ -57,7 +57,7 @@ extension ParkingMac {
             let application = applications.first { $0.pid == window.pid }
                 ?? Application(
                     pid: window.pid, name: window.application, bundleID: nil, isHidden: false, isBackground: false)
-            let reported = try windows(of: application).first { $0.id == window.number }
+            let reported = try self.window(window.number, of: application)
             if reported == nil, owner == nil { return .gone }
             if let reported, application.isHidden || reported.kind == .minimized { return .notShown }
             guard let frame = frame(of: window.number) else { return .noPlace }
@@ -67,9 +67,17 @@ extension ParkingMac {
         }
     }
 
+    /// For several windows, one after the other. An application that answers nothing at all is asked only once.
+    func state(of window: SavedWindows.Window, skipping silent: inout Set<Int32>) -> WindowState {
+        if silent.contains(window.pid) { return .noAnswer }
+        let state = state(of: window)
+        if case .noAnswer = state, !answers(window.pid) { silent.insert(window.pid) }
+        return state
+    }
+
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,
     /// because the displays must be steady first. Says nothing about where the window is afterwards.
-    /// `mayCorrect` is asked after the wait for the first move, because the owner can have hidden the window meanwhile.
+    /// `mayCorrect` is asked after each wait, because the owner can have hidden the window meanwhile.
     func put(
         _ window: Int, at target: CGRect, limits: ParkingLimits, mayCorrect: () -> Bool = { true }
     ) throws(NoAnswer) {
@@ -83,12 +91,12 @@ extension ParkingMac {
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
         }
-        if let now = frame(of: window), !hasSlept(since: mark), let smaller = target.size.smallerStep(from: now.size), mayCorrect() {
+        if let now = frame(of: window), !hasSlept(since: mark), let other = target.size.stepOnTheWay(from: now.size), mayCorrect() {
             // At the edge between two displays, macOS can accept the size and change nothing.
-            // It takes a smaller size, and then the right one.
-            try setSize(smaller, of: window)
+            // It takes another size, and then the right one.
+            try setSize(other, of: window)
             _ = wait(for: window, limits: limits) { $0.size != now.size }
-            guard !hasSlept(since: mark) else { return }
+            guard !hasSlept(since: mark), mayCorrect() else { return }
             try setSize(target.size, of: window)
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
@@ -107,14 +115,17 @@ extension ParkingMac {
 }
 
 extension CGSize {
-    /// A size on the way from a larger one to this one, smaller by a clear step where the other is larger.
-    /// Nil if the other is not larger.
-    func smallerStep(from other: CGSize) -> CGSize? {
-        let sizeStep = 30.0
-        let (isWider, isHigher) = (other.width > width + 1, other.height > height + 1)
-        guard isWider || isHigher else { return nil }
-        return CGSize(
-            width: isWider ? max(1, width - sizeStep) : width, height: isHigher ? max(1, height - sizeStep) : height)
+    /// A size to ask for before this one. Where the other size is wrong, it is clearly smaller than this one and
+    /// clearly different from the other. Nil if the other is right.
+    func stepOnTheWay(from other: CGSize) -> CGSize? {
+        func step(to length: CGFloat, from other: CGFloat) -> CGFloat {
+            let sizeStep = 30.0
+            guard abs(other - length) > 1 else { return length }
+            let isTaken = abs(length - sizeStep - other) < sizeStep / 2
+            return max(1, length - (isTaken ? 2 : 1) * sizeStep)
+        }
+        let size = CGSize(width: step(to: width, from: other.width), height: step(to: height, from: other.height))
+        return size == self ? nil : size
     }
 }
 

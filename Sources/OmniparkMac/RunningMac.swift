@@ -21,6 +21,11 @@ public final class RunningMac: Mac {
     /// Nil if macOS did not say.
     private let arrangement: [CGDirectDisplayID: CGRect]?
     private let elements = Mutex<[Element]>([])
+    /// A window that has no number is known too.
+    private struct Numbered { let number: Int? }
+    private let numbers = Mutex<[Int: Numbered]>([:])
+    /// How often a window did not say its number.
+    private let refusals = Mutex<[Int: Int]>([:])
 
     @MainActor
     public init(request: Duration) {
@@ -49,19 +54,76 @@ public final class RunningMac: Mac {
     // MARK: Reading windows
 
     public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
+        var windows: [AppWindow] = []
+        for reference in try references(of: application) {
+            if let window = try window(reference, of: application) { windows.append(window) }
+        }
+        return windows
+    }
+
+    /// Asks only the application for the list, and none of the windows in it.
+    private func references(of application: Application) throws(NoAnswer) -> [AXUIElement] {
         let element = AXUIElementCreateApplication(application.pid)
         limitWaiting(for: element)
         var value: CFTypeRef?
         switch AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) {
-        case .success: break
+        case .success: return value as? [AXUIElement] ?? []
         case .noValue, .attributeUnsupported: return []
         default: throw NoAnswer()
         }
-        var windows: [AppWindow] = []
-        for reference in value as? [AXUIElement] ?? [] {
-            if let window = try window(reference, of: application) { windows.append(window) }
+    }
+
+    /// Reads one window by its number, and no other one. Nil if the application does not list it.
+    func window(numbered number: Int, of application: Application) throws(NoAnswer) -> AppWindow? {
+        var isAnyUnknown = false
+        for reference in try references(of: application) {
+            let id = knownID(of: reference)
+            do {
+                guard try knownNumber(of: id) == number else { continue }
+            } catch {
+                isAnyUnknown = true
+                continue
+            }
+            return try look(at: id, inHiddenApplication: application.isHidden)
         }
-        return windows
+        // It could be the one that did not answer.
+        if isAnyUnknown { throw NoAnswer() }
+        return nil
+    }
+
+    /// The same window keeps its ID.
+    private func knownID(of reference: AXUIElement) -> Int {
+        let id = elements.withLock { elements in elements.firstIndex { CFEqual($0.reference, reference) } }
+        if let id { return id }
+        limitWaiting(for: reference)
+        let element = Element(reference: reference)
+        return elements.withLock {
+            $0.append(element)
+            return $0.count - 1
+        }
+    }
+
+    /// Asked until it is known, but only twice of a window that does not answer, because it holds up the others.
+    private func knownNumber(of id: Int) throws(NoAnswer) -> Int? {
+        let known = numbers.withLock { $0[id] }
+        if let known { return known.number }
+        guard refusals.withLock({ $0[id, default: 0] }) < 2 else { throw NoAnswer() }
+        do {
+            let number = try windowNumber(of: element(id))
+            numbers.withLock { $0[id] = Numbered(number: number) }
+            return number
+        } catch {
+            refusals.withLock { $0[id, default: 0] += 1 }
+            throw error
+        }
+    }
+
+    /// Whether it answers a simple question about itself.
+    func answers(_ pid: Int32) -> Bool {
+        let element = AXUIElementCreateApplication(pid)
+        limitWaiting(for: element)
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value) != .cannotComplete
     }
 
     /// Nil if the window has closed, or is not a window at all.
@@ -160,7 +222,7 @@ public final class RunningMac: Mac {
         if result == .cannotComplete { throw NoAnswer() }
     }
 
-    public func number(of window: Int) -> Int? { windowNumber(of: element(window)) }
+    public func number(of window: Int) -> Int? { try? windowNumber(of: element(window)) }
 
     // MARK: Accessibility
 

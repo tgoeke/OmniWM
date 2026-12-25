@@ -50,6 +50,9 @@ public enum Reach {
 extension [Display] {
     public func reach(_ window: CGRect) -> Bool { contains { $0.reaches(window) } }
 
+    /// Also true for a small window that lies across two displays, with less than a usable piece on each.
+    func haveInView(_ window: CGRect) -> Bool { reach(window) || filter { !$0.isParking }.showAll(of: window) }
+
     /// Where windows go: the main display, or the largest visible one if the main one is for parking.
     public var target: Display? {
         let visible = filter { !$0.isParking }

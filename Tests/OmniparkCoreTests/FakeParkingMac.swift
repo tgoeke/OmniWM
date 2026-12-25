@@ -78,9 +78,16 @@ final class FakeParkingMac: ParkingMac {
     var frozenUntil: [Int32: Duration] = [:]
     /// Only requests to move these get no answer.
     var stuckWindows: Set<Int> = []
+    /// These cannot be read either.
+    var unreadableWindows: Set<Int> = []
+    /// As long as `parktest` really waits for an answer.
+    let requestTime = Settings().time(.parkingRequest)
     /// macOS accepts this size for the window and changes nothing, until the window has had another one.
     var ignoredSizes: [Int: CGSize] = [:]
     var onResize: (Int) -> Void = { _ in }
+    /// Runs before the place of a window is read, and before the displays are.
+    var onLook: (Int) -> Void = { _ in }
+    var onReadings: () -> Void = {}
     private var events: [(time: Duration, run: () -> Void)] = []
     private var unread: [DisplayReading] = []
     private var sharedKeys: Set<String> = []
@@ -272,6 +279,7 @@ final class FakeParkingMac: ParkingMac {
 
     func readings() -> [DisplayReading] {
         defer { unread = [] }
+        onReadings()
         now += lookTakes
         // The same steps as for the real displays.
         return (unread + [DisplayReading(time: now, displays: cannotListDisplays ? nil : displays)]).map { reading in
@@ -324,10 +332,26 @@ final class FakeParkingMac: ParkingMac {
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         try checkAnswer(application.pid)
         onAsk()
+        if unreadableWindows.contains(where: { windowsByNumber[$0]?.pid == application.pid }) { try giveNoAnswer() }
         return order.compactMap { number in
             guard let window = windowsByNumber[number], window.pid == application.pid, window.isReported else { return nil }
             return AppWindow(id: number, kind: window.kind, frame: window.frame)
         }
+    }
+
+    func window(_ number: Int, of application: Application) throws(NoAnswer) -> AppWindow? {
+        try checkAnswer(application.pid)
+        onAsk()
+        guard let window = windowsByNumber[number], window.pid == application.pid, window.isReported else { return nil }
+        if unreadableWindows.contains(number) { try giveNoAnswer() }
+        return AppWindow(id: number, kind: window.kind, frame: window.frame)
+    }
+
+    func answers(_ pid: Int32) -> Bool { (try? checkAnswer(pid)) != nil }
+
+    private func giveNoAnswer() throws(NoAnswer) {
+        now += requestTime
+        throw NoAnswer()
     }
 
     func listedWindows() -> [ListedWindow]? {
@@ -340,6 +364,7 @@ final class FakeParkingMac: ParkingMac {
 
     /// None for a minimized window, as seen on macOS 27, unless `givesPlaceOfMinimized` is set.
     func frame(of window: Int) -> CGRect? {
+        onLook(window)
         if withoutPlace.contains(window) { return nil }
         return windowsByNumber[window].flatMap { $0.kind == .minimized && !givesPlaceOfMinimized ? nil : $0.frame }
     }
@@ -352,10 +377,7 @@ final class FakeParkingMac: ParkingMac {
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         actions.append(.position(window, position))
         try checkAnswer(windowsByNumber[window]?.pid)
-        if stuckWindows.contains(window) {
-            now += .seconds(1)
-            throw NoAnswer()
-        }
+        if stuckWindows.contains(window) { try giveNoAnswer() }
         if !ignoresMoves.contains(window) { windowsByNumber[window]?.frame.origin = position }
         onMove(window)
         testAppNotices(window)
@@ -443,8 +465,7 @@ final class FakeParkingMac: ParkingMac {
 
     private func checkAnswer(_ pid: Int32?) throws(NoAnswer) {
         guard let pid, let end = frozenUntil[pid], now < end else { return }
-        now += .seconds(1)
-        throw NoAnswer()
+        try giveNoAnswer()
     }
 }
 
