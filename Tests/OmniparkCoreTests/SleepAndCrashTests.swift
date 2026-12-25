@@ -509,6 +509,37 @@ import Testing
         #expect(try saved(mac).windows.map(\.number) == [1])
     }
 
+    /// The same, and another monitor has the same identifier. The shifted one then counts as a new one.
+    @Test func c4_keepsTheFileIfALookalikeShiftedAwayFromTheWindow() throws {
+        for index in [2, 3] { mac.displays[index].key = "same" }
+        mac.windowsByNumber[1]?.frame = rect(-300, 100, 500, 400)
+        mac.onCreate = { [mac] in mac.move(3, to: CGPoint(x: -2160, y: -3800)) }
+        let report = try run()
+        #expect(mac.movedWindows.isEmpty && report.text.contains("Not every window returned to its place: Notes."))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+    }
+
+    /// Safari freezes before it is asked to hide. The window is in its place, but the request can still be waiting.
+    @Test(arguments: [true, false])
+    func c4_keepsTheFileIfTheWindowWasNeverAskedBack(_ answersAtTheEnd: Bool) throws {
+        mac.onCreate = { [mac] in mac.frozenUntil = [safari.pid: .seconds(1000)] }
+        if answersAtTheEnd { mac.onRemove = { [mac] in mac.frozenUntil = [:] } }
+        let report = try run()
+        #expect(mac.frame(of: 3) == safariPlace && report.status == 1)
+        #expect(report.text.contains("Not every window returned to its place: Safari."))
+        #expect(report.text.contains("did not answer the request to return it") == answersAtTheEnd)
+        #expect(try saved(mac).windows.map(\.number) == [3])
+    }
+
+    /// The window goes back, but its application does not list it.
+    @Test func c4_keepsTheFileForAnUnreportedWindowInItsPlace() throws {
+        mac.at(.seconds(30)) { [mac] in mac.windowsByNumber[1]?.isReported = false }
+        let report = try run()
+        #expect(mac.frame(of: 1) == notesPlace && report.status == 1)
+        #expect(report.text.contains("on another Space, or closed but kept"))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+    }
+
     /// The monitor of Safari leaves, and macOS lists no display any more.
     @Test func c4_keepsTheFileIfTheDisplaysAreNotKnownAtTheEnd() throws {
         mac.at(.seconds(30)) { [mac] in
@@ -767,6 +798,37 @@ import Testing
         }
     }
 
+    /// Only the left display shows the title bar. After it moved, its menu bar covers that.
+    @Test(arguments: [true, false])
+    func c7_aTitleBarBehindAMenuBarIsNotInView(_ isCrash: Bool) throws {
+        mac.displays = [
+            display(1, "Main", rect(0, 0, 1000, 800), main: true), display(2, "Left", rect(-800, -200, 800, 800)),
+        ]
+        mac.windowsByNumber[1]?.frame = rect(-200, -40, 600, 600)
+        let command = ParkingCommand.apps(["Notes"], putBack: false, hold: 10)
+        if isCrash {
+            let crashed = try crash(command)
+            crashed.windowsByNumber[1]?.frame = rect(-200, -40, 600, 600)
+            crashed.move(2, to: CGPoint(x: -800, y: -40))
+            _ = restore(crashed)
+            #expect(crashed.frame(of: 1) == rect(0, 30, 600, 600))
+        } else {
+            mac.at(.seconds(60)) { [mac] in mac.move(2, to: CGPoint(x: -800, y: -40)) }
+            _ = try run(command)
+            #expect(mac.frame(of: 1) == rect(0, 30, 600, 600))
+        }
+    }
+
+    /// AppKit knows only one of two mirrored displays. The other must not hide that the menu bar covers it.
+    @Test func c7_aMirrorShowsNoMoreThanItsDisplay() {
+        let main = rect(0, 0, 1000, 800)
+        let pair = [
+            Display(vendor: 1, product: 1, isMain: true, frame: main, usable: rect(0, 30, 1000, 770)),
+            Display(vendor: 1, product: 2, isMain: false, frame: main, usable: main),
+        ]
+        #expect(pair.showAll(of: rect(0, 30, 600, 600)) && !pair.showAll(of: rect(0, 0, 600, 600)))
+    }
+
     @Test func c6_aWindowReturnsToTheEdgeOfTwoDisplays() throws {
         mac.windowsByNumber[1]?.frame = rect(-200, 100, 500, 400)
         let crashed = try crash()
@@ -927,6 +989,35 @@ import Testing
         #expect(restore(crashed).status == 1)
         #expect(crashed.movedWindows == [1])
         #expect(try saved(crashed).windows.map(\.number) == [3])
+    }
+
+    /// The first request has moved it, and its size is not corrected yet.
+    @Test(arguments: [true, false])
+    func c10_doesNotCorrectAWindowThatWasHiddenMeanwhile(_ isMinimized: Bool) throws {
+        let crashed = try crash()
+        crashed.givesPlaceOfMinimized = true
+        crashed.windowsByNumber[1]?.frame = rect(10, 40, 500, 400)
+        crashed.onMove = { [crashed] number in
+            guard number == 1 else { return }
+            crashed.after(.milliseconds(300)) {
+                if isMinimized { crashed.windowsByNumber[1]?.kind = .minimized } else { crashed.applications[0].isHidden = true }
+            }
+        }
+        #expect(restore(crashed).text.contains("It may not be in its place, because it is minimized"))
+        #expect(crashed.actions.count { if case .position(1, _) = $0 { true } else { false } } == 1)
+        #expect(!crashed.actions.contains(.size(1, notesPlace.size)))
+        #expect(try saved(crashed).windows.map(\.number) == [1])
+    }
+
+    /// `parktest` was killed before it hid the window, and the owner is on another Space now.
+    @Test func c10_keepsAnUnreportedWindowInItsPlace() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[1]?.frame = notesPlace
+        crashed.windowsByNumber[1]?.isReported = false
+        let report = restore(crashed)
+        #expect(report.status == 1 && report.text.contains("on another Space, or closed but kept. It was not moved."))
+        #expect(crashed.movedWindows == [3])
+        #expect(try saved(crashed).windows.map(\.number) == [1])
     }
 
     @Test func c10_keepsAWindowWhoseApplicationDoesNotAnswer() throws {

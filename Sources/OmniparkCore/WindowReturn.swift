@@ -69,11 +69,14 @@ extension ParkingMac {
 
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,
     /// because the displays must be steady first. Says nothing about where the window is afterwards.
-    func put(_ window: Int, at target: CGRect, limits: ParkingLimits) throws(NoAnswer) {
+    /// `mayCorrect` is asked after the wait for the first move, because the owner can have hidden the window meanwhile.
+    func put(
+        _ window: Int, at target: CGRect, limits: ParkingLimits, mayCorrect: () -> Bool = { true }
+    ) throws(NoAnswer) {
         let mark = sleepMark
         try setPosition(target.origin, of: window)
         if !wait(for: window, limits: limits, until: { $0.isWithinOnePoint(of: target) }), frame(of: window) != nil,
-            !hasSlept(since: mark)
+            !hasSlept(since: mark), mayCorrect()
         {
             // The size can change on the way to a display with another scale.
             try setSize(target.size, of: window)

@@ -13,6 +13,7 @@ public struct ParkingRestore {
         var state: WindowState
         /// Nil until displays are there to choose it from. The window is not moved before that.
         var target: CGRect?
+        var wasAsked = false
         var isBack = false
     }
 
@@ -112,13 +113,11 @@ public struct ParkingRestore {
 
         let visible = mac.usableDisplays(displays.physical)
         for index in windows.indices where windows[index].state.frame != nil {
-            guard let frame = mac.frame(of: windows[index].saved.number) else {
-                windows[index].state = mac.state(of: windows[index].saved)
-                continue
-            }
+            // Only a window that its application reports can be back. Any other one may be closed but kept.
+            windows[index].state = mac.state(of: windows[index].saved)
+            guard case .open(let frame) = windows[index].state else { continue }
             windows[index].isBack =
                 windows[index].target.map(frame.isWithinOnePoint) == true && visible.reach(frame)
-            if windows[index].isBack || windows[index].state.isOpen { windows[index].state = .open(frame) }
         }
         return report(windows, saved, displays)
     }
@@ -162,7 +161,7 @@ public struct ParkingRestore {
     private func move(
         _ windows: inout [Window], of saved: SavedWindows, on displays: [ConnectedDisplay], since mark: SleepMark
     ) {
-        chooseTargets(&windows, on: displays.physical, before: saved.displays.map(\.frame))
+        chooseTargets(&windows, on: displays.physical, before: saved.displays)
         moveOnce(&windows, since: mark)
         // For a window that changed a moment later.
         moveOnce(&windows, since: mark)
@@ -170,19 +169,23 @@ public struct ParkingRestore {
 
     private func moveOnce(_ windows: inout [Window], since mark: SleepMark) {
         for index in windows.indices where !mac.hasSlept(since: mark) {
+            let saved = windows[index].saved
             // The owner can have hidden or minimized it while the others returned.
-            windows[index].state = mac.state(of: windows[index].saved)
+            windows[index].state = mac.state(of: saved)
             guard case .open(let frame) = windows[index].state, let target = windows[index].target,
                 !frame.isWithinOnePoint(of: target)
             else { continue }
-            do { try mac.put(windows[index].saved.number, at: target, limits: limits) } catch { windows[index].state = .noAnswer }
+            windows[index].wasAsked = true
+            do {
+                try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen }
+            } catch { windows[index].state = .noAnswer }
         }
         mac.wait(limits.lastLookPause)
     }
 
     /// The same rule as at the end of a test: a window follows its display, and goes to the main
     /// display if its place is gone.
-    private func chooseTargets(_ windows: inout [Window], on displays: [ConnectedDisplay], before: [CGRect]) {
+    private func chooseTargets(_ windows: inout [Window], on displays: [ConnectedDisplay], before: [SavedWindows.Display]) {
         let visible = mac.usableDisplays(displays)
         guard let main = visible.target else { return }
         var placement = Placement(area: main.usable)
@@ -192,7 +195,8 @@ public struct ParkingRestore {
             guard let home = windows[index].home, let now = displays.first(where: { $0.key == home.key })
             else { continue }
             let place = original.following(home.frame, to: now.frame)
-            let isAllShown = place.isShown(on: displays.map(\.frame), asMuchAs: original, on: before)
+            let isAllShown = mac.isShown(
+                place, on: displays, asMuchAs: original, on: before.map { ($0.key, $0.frame) })
             if now.frame == home.frame || visible.reach(place), isAllShown { windows[index].target = place }
         }
     }
@@ -246,13 +250,14 @@ public struct ParkingRestore {
     }
 
     private func text(_ window: Window) -> String {
+        let result = window.wasAsked ? "It may not be in its place" : "It was not moved"
         switch window.state {
         case .noAnswer: return "The application did not answer"
-        case .noPlace: return "It was not moved, because \(String.noPlaceGiven)"
+        case .noPlace: return "\(result), because \(String.noPlaceGiven)"
         case .gone: return "This window no longer exists"
-        case .notShown: return "It was not moved, because \(String.notShown). Show it first"
+        case .notShown: return "\(result), because \(String.notShown). Show it first"
         case .notReported:
-            return "\(String.notReported). It was not moved. Switch to its Space first, or quit the application if "
+            return "\(String.notReported). \(result). Switch to its Space first, or quit the application if "
                 + "you closed the window"
         case .open(let frame):
             guard window.isBack else { return "It did not go back, and is \(frame.text)" }

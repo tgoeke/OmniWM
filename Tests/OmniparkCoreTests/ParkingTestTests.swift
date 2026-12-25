@@ -856,6 +856,28 @@ import Testing
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
     }
 
+    /// During the whole return, macOS says nothing about one of the test windows.
+    @Test func c10_asksItsOwnWindowBackWithoutItsPlace() throws {
+        mac.at(.seconds(10)) { [mac] in mac.withoutPlace = [500] }
+        let report = try run()
+        #expect(mac.windowsByNumber[500]?.frame == mac.windowsByNumber[501]?.frame.offsetBy(dx: 0, dy: 1890))
+        #expect(report.status == 1 && report.text.contains("no, macOS did not say where it is"))
+    }
+
+    /// The window is back at its original coordinates, and then its display moves by a few points or so far that
+    /// it shows only a part of the window.
+    @Test(arguments: [79, 1400])
+    func c8_saysThatTheDisplayOfAReturnedWindowMoved(_ distance: Int) throws {
+        addAppWindows()
+        mac.onRemove = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1079 + distance)) }
+        let report = try runApps("Safari")
+        let isInView = distance == 79
+        #expect(report.status == 1 && mac.frame(of: 3) == rect(3500, 200, 900, 700))
+        #expect(report.text.contains(
+            "Safari from LG Ultra HD: yes, at (3500, 200), 900 x 700 points, but its display changed") == isInView)
+        #expect((mac.saved == nil) == isInView)
+    }
+
     /// Half of the window was on a display that has left.
     @Test func c12_aWindowThatWasOnTwoDisplaysGoesWhollyIntoView() throws {
         mac.add(1, notes, rect(-200, 100, 500, 400))

@@ -2,6 +2,14 @@ import CoreGraphics
 
 /// The answers of the two trials with a test application. They are measurements, not a pass or a failure.
 extension AppTrial {
+    /// Whether there is an answer to both questions.
+    var isMeasured: Bool {
+        switch kind {
+        case .fighter: fight.map { $0.final != nil && $0.moves.contains { $0.arrived != nil || $0.isOver } } ?? false
+        default: reopening?.latest != nil
+        }
+    }
+
     func lines(wasCut: Bool) -> [String] {
         switch kind {
         case .fighter: fight?.lines(wasCut: wasCut) ?? ["The fight: not tested"]
@@ -25,8 +33,9 @@ extension Fight {
             wasCut ? "  The fight was cut short after \(time)."
                 : moves.count >= mostMoves ? "  The fight ended after \(mostMoves.times("move")), in \(time)."
                 : "  The fight ended at the time limit, after \(time).")
+        if moves.isEmpty { lines.append("  Nothing was measured, because the time was over before the first move.") }
         lines.append("2. Where did the window end?")
-        lines.append("  \(final.map { "On \(finalDisplay.placeText), \($0.text)" } ?? "It was closed.")")
+        lines.append("  \(final.map { "On \(finalDisplay.placeText), \($0.text)" } ?? "It was closed, or macOS did not say where it was.")")
         return lines
     }
 

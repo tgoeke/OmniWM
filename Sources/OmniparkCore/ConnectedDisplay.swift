@@ -234,25 +234,40 @@ extension CGRect {
         return shared.isNull ? 0 : shared.width * shared.height
     }
 
-    /// Whether these displays show as much of a window here as others did of `original`, and as much of its title
-    /// bar, which is needed to move it. A window can have been on two displays, and one of them can be gone.
-    func isShown(on now: [CGRect], asMuchAs original: CGRect, on before: [CGRect]) -> Bool {
-        // Mirrored displays have the same frame and count once.
-        func area(_ window: CGRect, _ displays: [CGRect]) -> CGFloat {
-            Set(displays.map { [$0.minX, $0.minY, $0.width, $0.height] })
-                .reduce(0) { $0 + CGRect(x: $1[0], y: $1[1], width: $1[2], height: $1[3]).sharedArea(with: window) }
-        }
-        let rounding = 1.0
-        return area(self, now) >= area(original, before) - rounding
-            && area(titleBar, now) >= area(original.titleBar, before) - rounding
-    }
-
     /// Without a toolbar.
-    private var titleBar: CGRect { divided(atDistance: 28, from: .minYEdge).slice }
+    var titleBar: CGRect { divided(atDistance: 28, from: .minYEdge).slice }
 
     /// Touching at an edge is not enough.
     func covers(_ other: CGRect) -> Bool {
         let shared = intersection(other)
         return !shared.isNull && shared.width > 0 && shared.height > 0
+    }
+}
+
+extension [Display] {
+    private static let rounding = 1.0
+
+    /// How much of the window is in view, without what the menu bar and the Dock cover.
+    private func shownArea(of window: CGRect) -> CGFloat {
+        // Mirrored displays have the same frame and count once. AppKit may know the usable area of only one.
+        var areas: [(frame: CGRect, usable: CGRect)] = []
+        for display in self {
+            if let index = areas.firstIndex(where: { $0.frame == display.frame }) {
+                areas[index].usable = areas[index].usable.intersection(display.usable)
+            } else {
+                areas.append((display.frame, display.usable))
+            }
+        }
+        return areas.reduce(0) { $0 + $1.usable.sharedArea(with: window) }
+    }
+
+    /// Whether the window is wholly in view, with its title bar.
+    func showAll(of window: CGRect) -> Bool { shownArea(of: window) >= window.width * window.height - Self.rounding }
+
+    /// Whether these displays show as much of the window as others did of `original`, and as much of its title
+    /// bar, which is needed to move it. A window can have been on two displays, and one of them can be gone.
+    func show(_ window: CGRect, asMuchAs original: CGRect, on before: [Display]) -> Bool {
+        shownArea(of: window) >= before.shownArea(of: original) - Self.rounding
+            && shownArea(of: window.titleBar) >= before.shownArea(of: original.titleBar) - Self.rounding
     }
 }

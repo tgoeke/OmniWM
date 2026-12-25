@@ -127,4 +127,21 @@ extension ParkingMac {
                 usable: usableArea(of: $0.id) ?? $0.frame)
         }
     }
+
+    /// Whether these displays show as much of a window at `place` as earlier ones did of `original`. The usable
+    /// areas of then are not known. A display that is still there is taken to have had the same menu bar and
+    /// Dock, and any other one to have had none, so that too much is never taken for shown.
+    func isShown(
+        _ place: CGRect, on now: [ConnectedDisplay], asMuchAs original: CGRect,
+        on before: [(key: String, frame: CGRect)]
+    ) -> Bool {
+        let earlier = before.map { old in
+            let same = now.first { $0.key == old.key && $0.frame.size == old.frame.size }
+            let usable = same.flatMap { display in
+                usableArea(of: display.id)?.following(display.frame, to: old.frame)
+            }
+            return Display(vendor: 0, product: 0, isMain: false, frame: old.frame, usable: usable ?? old.frame)
+        }
+        return usableDisplays(now).show(place, asMuchAs: original, on: earlier)
+    }
 }

@@ -164,6 +164,20 @@ enum Course: CaseIterable {
         let settings = try Settings(json: Data(#"{ "parking.fightTime": 2 }"#.utf8))
         let report = try #require(ParkingTest(.fightsBack(putBack: false), on: mac, settings: settings)).run()
         #expect(moves == 0 && report.lines.contains("  The fight ended at the time limit, after 3.0 seconds."))
+        #expect(report.status == 2 && report.text.contains("Nothing was measured"))
+    }
+
+    /// The fight is over, and then macOS gives no place for the window.
+    @Test func c2_anUnknownEndIsNoSuccess() throws {
+        let count = Settings().count(.parkingFightMoves)
+        mac.onMove = { [mac] _ in
+            guard moves == count else { return }
+            mac.after(mac.fighterPause + .milliseconds(100)) { mac.withoutPlace = [701] }
+        }
+        let report = try fight()
+        #expect(report.lines.contains("  The fight ended after 10 moves, in 1.6 seconds."))
+        #expect(report.lines.contains("  It was closed, or macOS did not say where it was."))
+        #expect(report.status == 2)
     }
 
     @Test func c2_stopsAtTheTimeLimitIfEveryMoveIsRefused() throws {
@@ -394,7 +408,7 @@ enum Course: CaseIterable {
         mac.at(.milliseconds(3000)) { [mac] in mac.endTestApp(.normal) }
         let report = try fight()
         #expect(report.lines[0] == "The window of Omnipark Test Fighter was closed, so the test stopped.")
-        #expect(report.lines.contains("  It was closed."))
+        #expect(report.lines.contains("  It was closed, or macOS did not say where it was."))
         #expect(!mac.actions.contains(.killApp))
     }
 
