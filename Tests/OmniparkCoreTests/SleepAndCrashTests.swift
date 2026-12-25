@@ -499,6 +499,46 @@ import Testing
         #expect((mac.saved == nil) == isInView && mac.movedWindows.isEmpty)
     }
 
+    /// A part of the window is on a display that the parking display shifts for good. The window itself stays
+    /// where it is, and enough of it is in view to be reached.
+    @Test func c4_keepsTheFileIfAPartOfTheWindowLostItsDisplay() throws {
+        mac.windowsByNumber[1]?.frame = rect(-200, 100, 500, 400)
+        mac.onCreate = { [mac] in mac.move(3, to: CGPoint(x: -2160, y: -3700)) }
+        let report = try run()
+        #expect(mac.movedWindows.isEmpty && report.text.contains("Not every window returned to its place: Notes."))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+    }
+
+    /// The monitor of Safari leaves, and macOS lists no display any more.
+    @Test func c4_keepsTheFileIfTheDisplaysAreNotKnownAtTheEnd() throws {
+        mac.at(.seconds(30)) { [mac] in
+            mac.displays.removeAll { $0.id == 4 }
+            mac.cannotListDisplays = true
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Safari from LG Ultra HD: not certain, it is at (3500, 200)"))
+        #expect(try saved(mac).windows.map(\.number) == [1, 3])
+        mac.cannotListDisplays = false
+        _ = restore(mac)
+        #expect(places(mac) == [notesPlace, rect(30, 60, 900, 700)] && mac.saved == nil)
+    }
+
+    /// Its application lists the window or not, and macOS gives no place for it.
+    @Test(arguments: [true, false], [true, false])
+    func c4_keepsTheFileIfThePlaceOfAWindowIsNotKnown(_ isReported: Bool, hasNoList: Bool) throws {
+        mac.withoutPlaceNorOwner = hasNoList
+        mac.at(.seconds(30)) { [mac] in
+            mac.windowsByNumber[1]?.isReported = isReported
+            mac.withoutPlace = [1]
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("Not every window returned to its place: Notes."))
+        #expect(!report.text.contains("no, it was closed"))
+        #expect(try saved(mac).windows.map(\.number) == [1])
+        #expect(restore(mac).status == 1)
+        #expect(try saved(mac).windows.map(\.number) == [1])
+    }
+
     @Test func c4_keepsTheFileForAMinimizedWindow() throws {
         mac.at(.seconds(30)) { [mac] in
             mac.windowsByNumber[1]?.kind = .minimized
@@ -705,6 +745,28 @@ import Testing
         #expect(crashed.frame(of: 1) == rect(0, 30, 500, 400) && crashed.saved == nil)
     }
 
+    /// The upper display had the title bar. Beside the main one, it shows as many points of the window, but the
+    /// title bar is above both.
+    @Test(arguments: [true, false])
+    func c7_aWindowWithoutItsTitleBarGoesWhollyIntoView(_ isCrash: Bool) throws {
+        let start = rect(600, -200, 600, 600)
+        mac.displays = [
+            display(1, "Main", rect(0, 0, 1000, 800), main: true), display(2, "Upper", rect(400, -800, 600, 800)),
+        ]
+        mac.windowsByNumber[1]?.frame = start
+        let command = ParkingCommand.apps(["Notes"], putBack: false, hold: 10)
+        if isCrash {
+            let crashed = try crash(command)
+            crashed.move(2, to: CGPoint(x: 1000, y: 0))
+            _ = restore(crashed)
+            #expect(crashed.frame(of: 1) == rect(0, 30, 600, 600))
+        } else {
+            mac.at(.seconds(60)) { [mac] in mac.move(2, to: CGPoint(x: 1000, y: 0)) }
+            _ = try run(command)
+            #expect(mac.frame(of: 1) == rect(0, 30, 600, 600))
+        }
+    }
+
     @Test func c6_aWindowReturnsToTheEdgeOfTwoDisplays() throws {
         mac.windowsByNumber[1]?.frame = rect(-200, 100, 500, 400)
         let crashed = try crash()
@@ -768,7 +830,7 @@ import Testing
         let good = try #require(try crash().saved)
         let text = String(decoding: good, as: UTF8.self)
         let damaged = [
-            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 1", with: "\"version\" : 2").utf8),
+            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 1").utf8),
             Data(text.replacing("800", with: "-800").utf8), Data(text.replacing("800", with: "1e300").utf8),
         ] + ["-1", "0", "4294967296"].map { Data(text.replacing("\"number\" : 1", with: "\"number\" : \($0)").utf8) }
         for data in damaged {
@@ -852,6 +914,19 @@ import Testing
         #expect(restore(crashed).text.contains("It was not moved, because it is minimized, or its application is hidden"))
         #expect(crashed.movedWindows == [3])
         #expect(try saved(crashed).windows.map(\.number) == [1])
+    }
+
+    /// The owner does it while another window returns.
+    @Test(arguments: [true, false])
+    func c10_neverMovesAWindowThatWasHiddenMeanwhile(_ isMinimized: Bool) throws {
+        let crashed = try crash()
+        crashed.givesPlaceOfMinimized = true
+        crashed.onMove = { [crashed] _ in
+            if isMinimized { crashed.windowsByNumber[3]?.kind = .minimized } else { crashed.applications[1].isHidden = true }
+        }
+        #expect(restore(crashed).status == 1)
+        #expect(crashed.movedWindows == [1])
+        #expect(try saved(crashed).windows.map(\.number) == [3])
     }
 
     @Test func c10_keepsAWindowWhoseApplicationDoesNotAnswer() throws {

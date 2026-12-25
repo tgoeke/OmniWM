@@ -102,12 +102,17 @@ extension [ConnectedDisplay] {
     /// Only their place tells displays with the same identifier apart, so it becomes a part of the key. If such
     /// a display moves, it counts as another one, because nobody can know which of them it is.
     public func tellingApart(_ shared: Set<String>) -> [ConnectedDisplay] {
-        map { display in
+        var earlier: [String: Int] = [:]
+        return map { display in
             guard shared.contains(display.key) else { return display }
             var display = display
             // A mirrored display is at the same place as the other one.
             display.key += "\(String.placeInKey)\(display.frame.minX), \(display.frame.minY)"
                 + (display.state.isMirror ? ", mirrored" : "")
+            // Two mirrors of one display are counted, so that it shows if one leaves.
+            let count = earlier[display.key, default: 0] + 1
+            earlier[display.key] = count
+            if count > 1 { display.key += ", number \(count)" }
             return display
         }
     }
@@ -229,8 +234,8 @@ extension CGRect {
         return shared.isNull ? 0 : shared.width * shared.height
     }
 
-    /// Whether these displays show as much of a window here as others did of `original`. A window can have been
-    /// on two displays, and one of them can be gone.
+    /// Whether these displays show as much of a window here as others did of `original`, and as much of its title
+    /// bar, which is needed to move it. A window can have been on two displays, and one of them can be gone.
     func isShown(on now: [CGRect], asMuchAs original: CGRect, on before: [CGRect]) -> Bool {
         // Mirrored displays have the same frame and count once.
         func area(_ window: CGRect, _ displays: [CGRect]) -> CGFloat {
@@ -239,7 +244,11 @@ extension CGRect {
         }
         let rounding = 1.0
         return area(self, now) >= area(original, before) - rounding
+            && area(titleBar, now) >= area(original.titleBar, before) - rounding
     }
+
+    /// Without a toolbar.
+    private var titleBar: CGRect { divided(atDistance: 28, from: .minYEdge).slice }
 
     /// Touching at an edge is not enough.
     func covers(_ other: CGRect) -> Bool {

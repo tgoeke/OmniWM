@@ -104,6 +104,8 @@ extension ParkingTest {
         }
         while fight.mayMove(at: mac.now) {
             try checkOnce(at: place)
+            // The check can have waited for the displays.
+            guard fight.mayMove(at: mac.now) else { break }
             fight.begin(from: try currentFrame(of: window), count: mac.testApp?.returns ?? 0, at: mac.now)
             try move(window, to: target)
             while true {

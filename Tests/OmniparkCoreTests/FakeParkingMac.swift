@@ -95,6 +95,11 @@ final class FakeParkingMac: ParkingMac {
     private(set) var stranded: Set<Int> = []
     /// macOS 27 gives no place for a minimized window. Another version could.
     var givesPlaceOfMinimized = false
+    /// Open windows for which macOS gives no place.
+    var withoutPlace: Set<Int> = []
+    /// Whether macOS gives no list at all for these.
+    var withoutPlaceNorOwner = false
+    var onSay: (String) -> Void = { _ in }
     var cannotListDisplays = false
     var lookTakes = Duration.zero
     /// Displays without a usable area, as when AppKit does not know them yet.
@@ -240,7 +245,10 @@ final class FakeParkingMac: ParkingMac {
         return processStarts[pid] ?? 1000 + Int(pid)
     }
 
-    func say(_ text: String) { messages.append(text) }
+    func say(_ text: String) {
+        messages.append(text)
+        onSay(text)
+    }
 
     func wait(_ duration: Duration) {
         // Sleep does not use up the time.
@@ -322,10 +330,14 @@ final class FakeParkingMac: ParkingMac {
 
     /// None for a minimized window, as seen on macOS 27, unless `givesPlaceOfMinimized` is set.
     func frame(of window: Int) -> CGRect? {
-        windowsByNumber[window].flatMap { $0.kind == .minimized && !givesPlaceOfMinimized ? nil : $0.frame }
+        if withoutPlace.contains(window) { return nil }
+        return windowsByNumber[window].flatMap { $0.kind == .minimized && !givesPlaceOfMinimized ? nil : $0.frame }
     }
 
-    func owner(of window: Int) -> Int32? { windowsByNumber[window]?.pid }
+    func owner(of window: Int) throws(NoAnswer) -> Int32? {
+        if withoutPlaceNorOwner, withoutPlace.contains(window) { throw NoAnswer() }
+        return windowsByNumber[window]?.pid
+    }
 
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
         actions.append(.position(window, position))

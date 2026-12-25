@@ -11,11 +11,13 @@ enum WindowState {
     /// Its application quit or closed it.
     case gone
     case noAnswer
+    /// It exists, but macOS gave no place for it.
+    case noPlace
 
     var frame: CGRect? {
         switch self {
         case .open(let frame), .notReported(let frame): frame
-        case .notShown, .gone, .noAnswer: nil
+        case .notShown, .gone, .noAnswer, .noPlace: nil
         }
     }
     var isOpen: Bool { if case .open = self { true } else { false } }
@@ -50,24 +52,24 @@ extension ParkingMac {
         do {
             guard try processStart(of: window.pid) == window.processStart else { return .gone }
             // Another application can have the number of a window that was closed.
-            if let owner = owner(of: window.number), owner != window.pid { return .gone }
+            let owner = try owner(of: window.number)
+            if let owner, owner != window.pid { return .gone }
             let application = applications.first { $0.pid == window.pid }
                 ?? Application(
                     pid: window.pid, name: window.application, bundleID: nil, isHidden: false, isBackground: false)
             let reported = try windows(of: application).first { $0.id == window.number }
-            guard let frame = frame(of: window.number) else { return reported == nil ? .gone : .notShown }
-            guard let reported else { return .notReported(frame) }
-            return application.isHidden || reported.kind == .minimized ? .notShown : .open(frame)
+            if reported == nil, owner == nil { return .gone }
+            if let reported, application.isHidden || reported.kind == .minimized { return .notShown }
+            guard let frame = frame(of: window.number) else { return .noPlace }
+            return reported == nil ? .notReported(frame) : .open(frame)
         } catch {
             return .noAnswer
         }
     }
 
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,
-    /// because the displays must be steady first. Says whether the window is there, or has no place at all
-    /// because it is closed or minimized.
-    @discardableResult
-    func put(_ window: Int, at target: CGRect, limits: ParkingLimits) throws(NoAnswer) -> Bool {
+    /// because the displays must be steady first. Says nothing about where the window is afterwards.
+    func put(_ window: Int, at target: CGRect, limits: ParkingLimits) throws(NoAnswer) {
         let mark = sleepMark
         try setPosition(target.origin, of: window)
         if !wait(for: window, limits: limits, until: { $0.isWithinOnePoint(of: target) }), frame(of: window) != nil,
@@ -78,7 +80,6 @@ extension ParkingMac {
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
         }
-        return frame(of: window)?.isWithinOnePoint(of: target) ?? true
     }
 
     func wait(for window: Int, limits: ParkingLimits, until isDone: (CGRect) -> Bool) -> Bool {

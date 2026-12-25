@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import OmniparkSettings
 import TestAppCore
 import Testing
@@ -132,8 +133,37 @@ enum Course: CaseIterable {
         let report = try fight()
         #expect(report.lines.contains(
             "  Move 1: did not arrive in time. macOS or the application refused it, or it came later"))
-        #expect(report.lines.contains { $0.hasPrefix("  Move 2: arrived after ") && $0.contains("This can be the move before, arriving late") })
+        #expect(report.lines.contains { $0.hasPrefix("  Move 2: arrived after ") && $0.contains("This can be an earlier move, arriving late") })
         #expect(!report.text.contains("refused by macOS"))
+    }
+
+    /// The second request can arrive during the third move, and so on.
+    @Test func c2_everyMoveAfterAMissedOneIsUncertain() {
+        var fight = Fight(start: .zero, mostMoves: 10, longest: .seconds(10), countAtStart: 0, target: hidden)
+        let away = CGRect(origin: hidden, size: middle.size)
+        func look(_ frame: CGRect, _ milliseconds: Int) -> Bool {
+            fight.isOver(at: frame, count: 0, now: .milliseconds(milliseconds), arriving: .seconds(1))
+        }
+        fight.begin(from: middle, count: 0, at: .zero)
+        #expect(look(middle, 1000))
+        for start in [1000, 1200] {
+            fight.begin(from: middle, count: 0, at: .milliseconds(start))
+            #expect(!look(away, start + 50))
+            #expect(look(middle, start + 200))
+        }
+        #expect(fight.moves.map(\.mayBeEarlier) == [false, true, true])
+    }
+
+    /// macOS lists no displays just before the first move, until the time of the fight is over.
+    @Test func c1_startsNoMoveAfterTheTimeLimit() throws {
+        mac.onSay = { [mac] text in
+            guard text.hasPrefix("Moving the test window") else { return }
+            mac.cannotListDisplays = true
+            mac.after(.seconds(3)) { mac.cannotListDisplays = false }
+        }
+        let settings = try Settings(json: Data(#"{ "parking.fightTime": 2 }"#.utf8))
+        let report = try #require(ParkingTest(.fightsBack(putBack: false), on: mac, settings: settings)).run()
+        #expect(moves == 0 && report.lines.contains("  The fight ended at the time limit, after 3.0 seconds."))
     }
 
     @Test func c2_stopsAtTheTimeLimitIfEveryMoveIsRefused() throws {

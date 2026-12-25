@@ -13,6 +13,7 @@ struct ParkingResults {
     /// Displays that macOS did not describe completely at the end.
     var notCompared: [String]
     var shifts: [Shift]
+    var isPutBackChosen: Bool
     var isGone: Bool
     /// Nil if it never reached its place.
     var parking: ConnectedDisplay?
@@ -98,7 +99,7 @@ public struct ParkingReport: Equatable, Sendable {
                     : "parktest did not undo this. If you did not make the change yourself, c\(advice)")
         }
         let putBack = "parktest then returns a display that macOS moves to exactly where it was."
-        if results.stop == .displaysMoved, !didStay || !isFinal {
+        if results.stop == .displaysMoved && (!didStay || !isFinal) || mayBeOurs && !results.isPutBackChosen {
             lines.append("Once every display is where it was, you can run the test again with --put-back: \(putBack)")
         } else if isFinal, results.stop == .displaysMoved {
             lines.append(
@@ -184,6 +185,8 @@ extension String {
     static let notShown = "it is minimized, or its application is hidden"
     static let notReported = "The application does not report it, so it is on another Space, or closed but kept"
 
+    static let noPlaceGiven = "macOS did not say where it is"
+
     static let noPlace = "There is no place for the parking display, because macOS listed no display."
 
     /// Why no parking display can be added beside these displays.
@@ -247,7 +250,7 @@ extension TestedWindow {
         return "\(didStay ? "yes" : "no"), \(place), \(view), \(time)\(wasUnseen ? ", \(end?.isGone == true ? "then" : "and for a time") it was \(unseenText)" : "")"
     }
 
-    private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden" }
+    private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden, or macOS did not say where it was" }
 
     fileprivate var returnText: String {
         guard parkedAt != nil || end != nil else { return "not tested" }
@@ -258,6 +261,9 @@ extension TestedWindow {
             case .notShown: return "no, \(String.notShown). \(original)"
             case .notReported: return "no, \(place ?? "it is out of reach"). \(String.notReported). \(original)"
             case .noAnswer: return "no, \(place ?? "it is not known where it is"). The application did not answer. \(original)"
+            case .noPlace: return "no, \(String.noPlaceGiven). \(original)"
+            case .open where final?.isWithinOnePoint(of: target) == true:
+                return "not certain, \(place ?? ""), but macOS did not confirm that a display shows it there. \(original)"
             case .open, .gone, nil: return "no, \(place ?? "it was closed"). \(original)"
             }
         }

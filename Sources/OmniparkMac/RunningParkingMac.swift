@@ -181,16 +181,21 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
 
     /// Straight from the window list. Only this window is looked up, and its title is not read.
     public func frame(of window: Int) -> CGRect? {
-        guard let bounds = listEntry(of: window)?[kCGWindowBounds] as? NSDictionary else { return nil }
+        guard let bounds = try? listEntry(of: window)?[kCGWindowBounds] as? NSDictionary else { return nil }
         return CGRect(dictionaryRepresentation: bounds)
     }
 
-    public func owner(of window: Int) -> Int32? { listEntry(of: window)?[kCGWindowOwnerPID] as? Int32 }
+    public func owner(of window: Int) throws(NoAnswer) -> Int32? {
+        try listEntry(of: window)?[kCGWindowOwnerPID] as? Int32
+    }
 
-    /// Nil too for a number that no window can have.
-    private func listEntry(of window: Int) -> NSDictionary? {
+    /// Nil if there is no such window, or no window can have the number.
+    private func listEntry(of window: Int) throws(NoAnswer) -> NSDictionary? {
         guard let number = CGWindowID(exactly: window), number != kCGNullWindowID else { return nil }
-        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [NSDictionary])?.first
+        // Empty if the window is closed. No list at all says nothing.
+        guard let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [NSDictionary]
+        else { throw NoAnswer() }
+        return list.first
     }
 
     public func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
