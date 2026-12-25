@@ -1089,6 +1089,22 @@ import Testing
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600))
     }
 
+    /// Each request to a frozen application takes a while, so it is asked only once in each round.
+    @Test func c12_aFrozenApplicationWithManyWindowsDoesNotHoldUpTheOthers() throws {
+        for number in 1...6 { mac.add(number, safari, rect(200, Double(number * 100), 800, 600)) }
+        mac.add(7, notes, rect(300, 300, 800, 600))
+        mac.at(.seconds(10)) { [mac] in
+            mac.frozenUntil = [safari.pid: .seconds(1000)]
+            mac.stopWasRequested = true
+        }
+        var isBackAt: Duration?
+        mac.onMove = { [mac] number in if number == 7, mac.now > .seconds(10) { isBackAt = isBackAt ?? mac.now } }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(try #require(isBackAt) < .seconds(13), "\(report.text)")
+        #expect(mac.frame(of: 7) == rect(300, 300, 800, 600))
+        #expect(report.text.contains("Not every window returned to its place: Safari") && mac.saved != nil, "\(report.text)")
+    }
+
     /// The application answers, but moves nothing for the first five seconds.
     @Test func c10_theDisplayStaysUntilASlowWindowIsBack() throws {
         addAppWindows()

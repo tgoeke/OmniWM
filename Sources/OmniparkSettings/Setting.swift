@@ -9,6 +9,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case parkingDisplayDisappears = "parking.displayDisappears"
     case parkingDisplaysSettle = "parking.displaysSettle"
     case parkingDisplaysGoBack = "parking.displaysGoBack"
+    case parkingRequest = "parking.request"
     case parkingWindowArrives = "parking.windowArrives"
     case parkingWindowsReturn = "parking.windowsReturn"
     case parkingWindowsMoveLate = "parking.windowsMoveLate"
@@ -89,6 +90,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(1, 0.5...10, "How long displays must be unchanged after the parking display was changed")
         case .parkingDisplaysGoBack:
             Definition(5, 1...120, "For macOS to return the physical displays by itself, or to list the displays again")
+        case .parkingRequest:
+            Definition(5, 0.1...30, "For an application to answer one request of parktest. One can be slow while a game is in front")
         case .parkingWindowArrives:
             Definition(1, 0.25...10, "For a window to arrive after a move. After that, it was refused or comes too late")
         case .parkingWindowsReturn:
@@ -121,7 +124,7 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(0.4, 0.05...1, "Before the last look at returned windows, because some change a moment later")
 
         case .rescueRequest:
-            Definition(1, 0.1...5, "For an application to answer one request. The other tools use it too")
+            Definition(1, 0.1...5, "For an application to answer one request. omnipark-check uses it too")
         case .rescueReading:
             Definition(4, 0.5...20, "From the start until the windows of every application are read")
         case .rescueMoving:

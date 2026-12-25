@@ -153,6 +153,8 @@ public final class ParkingTest {
     /// When `parktest` began to add or remove its display.
     private var stepStart = Duration.zero
     private var wasCreated = false
+    /// The applications that did not answer when their windows were returned the last time.
+    private var silent: Set<Int32> = []
     /// Then the owner may have moved a window that was not hidden, so it is saved but not returned.
     private var wasUsedWhileAdding = false
     /// Only until its numbers are verified. The ID can change during sleep.
@@ -724,7 +726,7 @@ public final class ParkingTest {
                 end = mac.awake + limits.returning
             }
             chooseTargets(for: Array(windows.indices), on: observe().physical)
-            for index in moved where !hasSlept && !isBack(index) && mayMove() { giveBack(index, while: mayMove) }
+            giveBack(moved, while: mayMove)
             mac.wait(limits.returnPause)
             observe()
             guard isReturnComplete(moved) || mac.awake >= end else { continue }
@@ -732,7 +734,7 @@ public final class ParkingTest {
             // Some applications change their windows a moment later.
             mac.wait(limits.lastLookPause)
             chooseTargets(for: Array(windows.indices), on: observe().physical)
-            for index in moved where !hasSlept && !isBack(index) && mayMove() { giveBack(index, while: mayMove) }
+            giveBack(moved, while: mayMove)
             observe()
             isDone = isReturnComplete(moved) || mac.awake >= end && !hasSlept
         }
@@ -847,11 +849,19 @@ public final class ParkingTest {
             place, on: now, asMuchAs: windows[index].window.frame, on: watch.start.map { ($0.key, $0.frame) })
     }
 
-    private func giveBack(_ index: Int, while mayMove: () -> Bool) {
-        do {
-            try mac.put(windows[index].window.number, at: windows[index].target, limits: limits, mayCorrect: mayMove)
-            windows[index].wasAskedBack = true
-        } catch { /* It is asked again until the time is up. */ }
+    /// One round. An application that does not answer is asked only once in it, and last in the next one, so that
+    /// it does not hold up the windows of the others.
+    private func giveBack(_ moved: [Int], while mayMove: () -> Bool) {
+        let wasSilent = silent
+        silent = []
+        let isLate = { (index: Int) in wasSilent.contains(self.windows[index].window.pid) }
+        for index in moved.filter({ !isLate($0) }) + moved.filter(isLate)
+        where !hasSlept && !silent.contains(windows[index].window.pid) && !isBack(index) && mayMove() {
+            do {
+                try mac.put(windows[index].window.number, at: windows[index].target, limits: limits, mayCorrect: mayMove)
+                windows[index].wasAskedBack = true
+            } catch { silent.insert(windows[index].window.pid) }
+        }
     }
 
     /// Measures the windows on the displays as they are at the end. A window that is in the right

@@ -22,7 +22,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public private(set) var isAsleep = false
 
     public init(stop: StopRequest, settings: Settings) {
-        mac = RunningMac(request: settings.time(.rescueRequest))
+        mac = RunningMac(request: settings.time(.parkingRequest))
         self.stop = stop
         self.settings = settings
         super.init()

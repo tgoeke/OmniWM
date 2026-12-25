@@ -46,6 +46,7 @@ The times in the rest of this document are the defaults.
 | `parking.displayDisappears` | 15 s | 1 to 120 s | For the parking display to disappear. The first time can be slow |
 | `parking.displaysSettle` | 1 s | 0.5 to 10 s | How long displays must be unchanged after the parking display was changed |
 | `parking.displaysGoBack` | 5 s | 1 to 120 s | For macOS to return the physical displays by itself, or to list the displays again |
+| `parking.request` | 5 s | 0.1 to 30 s | For an application to answer one request of parktest. One can be slow while a game is in front |
 | `parking.windowArrives` | 1 s | 0.25 to 10 s | For a window to arrive after a move. After that, it was refused or comes too late |
 | `parking.windowsReturn` | 10 s | 2 to 120 s | For all windows to return, if an application does not answer |
 | `parking.windowsMoveLate` | 6 s | 0.5 to 60 s | After the parking display is gone, for macOS to move windows that reach past an edge |
@@ -66,7 +67,7 @@ The times in the rest of this document are the defaults.
 
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
-| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. The other tools use it too |
+| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. omnipark-check uses it too |
 | `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
 | `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
 | `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
@@ -209,7 +210,7 @@ Save your work and quit OmniWM first. Do not touch the displays or the windows d
 - **The size:** the parking display is 1920 x 3900 points. macOS shortens a window that is higher than the display it is on, so the parking display is higher than any display it was tried with. A window keeps its width even if it is wider.
 - **When the parking display goes:** macOS can move a window that lies across two physical displays, or reaches past the edge of one, wholly onto one display. It can also do so when the parking display is added. `parktest` returns such a window again, which you can see for a moment. macOS can move the window of a slow application seconds later, so if a window reaches past an edge, `parktest` watches for six more seconds (`parking.windowsMoveLate`). It does not if a display changed, and it stops as soon as you click or press a key. A hidden window then stays saved for `parktest restore`, and so does one that reached past an edge and moved while the parking display was added. macOS can also move a window that `parktest` did not choose, such as one of the terminal. Keep the terminal on one display, because such a window is neither returned nor reported.
 - **The place:** the parking display touches the physical displays at one corner only. If macOS puts it anywhere else, the test stops before it hides a window.
-- **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. If a window does not go back, or macOS does not say where it is, `parktest` keeps trying for up to 10 seconds before it removes the display. Ctrl-Z is ignored.
+- **Stopping:** press Ctrl-C once. Ctrl-C, an ordinary `kill`, a closed terminal window, an error, a changed display and an application that does not answer all end the same way: the windows return, and then the parking display is removed. If a window does not go back, or macOS does not say where it is, `parktest` keeps trying for about 10 seconds before it removes the display. An application that does not answer can make that longer, but the windows of the others return first. Ctrl-Z is ignored.
 - **If macOS lists no displays:** no window is hidden and nothing is measured meanwhile. After five seconds, the test stops. If macOS lists none at the end either, no window counts as returned, and the places of the windows of `apps` stay saved.
 - **Output that nobody reads**, such as a full pipe, does not keep the windows from returning. Only the result at the end waits for a reader, and Ctrl-C then ends the program.
 - **`kill -9` or a crash:** nothing can return the windows at that moment. macOS should remove the parking display and undo its display changes, but this has not been tested yet. Run `parktest restore`, then `gather-windows` if a window is still out of reach, then `parktest plan`.

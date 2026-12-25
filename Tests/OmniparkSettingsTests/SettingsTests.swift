@@ -30,7 +30,7 @@ import Testing
             .parkingLongestWaitAfterSleep: 120, .parkingDisplayAppears: 10, .parkingDisplayDisappears: 15,
             .parkingDisplaysSettle: 1, .parkingDisplaysGoBack: 5, .parkingWindowArrives: 1, .parkingWindowsReturn: 10,
             // Added later.
-            .parkingWindowsMoveLate: 6,
+            .parkingWindowsMoveLate: 6, .parkingRequest: 5,
             .parkingFightTime: 10, .parkingFightMoves: 10, .parkingTestAppOpens: 10, .parkingTestAppQuits: 5,
             .parkingTestAppCloses: 2, .parkingTestAppRests: 1, .parkingTestAppLastOutput: 0.2,
             .parkingOwnWindowsAppear: 0.5, .parkingPauseBetweenLooks: 0.05, .parkingPauseBetweenTrialLooks: 0.02,
@@ -315,10 +315,10 @@ import Testing
 
     @Test func c8_namesTheChangedSettingsThatAToolUses() throws {
         let settings = try file(
-            #"{ "parking.timeHidden": 5, "rescue.request": 0.5, "check.stopEnds": 9, "testApps.pauseBeforeFightingBack": 0.2 }"#
+            #"{ "parking.timeHidden": 5, "parking.request": 3, "rescue.request": 0.5, "check.stopEnds": 9, "testApps.pauseBeforeFightingBack": 0.2 }"#
         ).settings
         #expect(settings.changes(for: .parktest) == [
-            "Changed settings:", "  parking.timeHidden: 5 s, default 20 s", "  rescue.request: 0.5 s, default 1 s",
+            "Changed settings:", "  parking.timeHidden: 5 s, default 20 s", "  parking.request: 3 s, default 5 s",
             "  testApps.pauseBeforeFightingBack: 0.2 s, default 0.15 s",
         ])
         #expect(settings.changes(for: .check) == [

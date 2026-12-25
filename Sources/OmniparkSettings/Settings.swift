@@ -130,7 +130,7 @@ extension Setting {
     /// `omnipark-check` runs `gather-windows` and two of the test applications, `parktest` the other two.
     func isUsed(by tool: Settings.Tool) -> Bool {
         switch self {
-        case .rescueRequest, .testAppsPauseBetweenLooks, .testAppsEqualLooks, .testAppsMostLooks,
+        case .testAppsPauseBetweenLooks, .testAppsEqualLooks, .testAppsMostLooks,
             .testAppsPauseBetweenParentChecks, .testAppsLongestRun:
             true
         case .testAppsPauseBeforeFightingBack: tool == .parktest
