@@ -10,23 +10,31 @@ struct Move: Sendable {
 }
 
 enum Landing: Equatable, Sendable {
-    case at(CGRect)
+    /// Where the window is at the last look, and what was asked for.
+    case at(CGRect, asked: CGRect)
     case closed
+    /// Not moved, because it no longer needed that just before the move.
+    case skipped(Choice)
 }
 
 /// Moves windows and records where they really are.
 final class Mover: Sendable {
     private struct TooLate: Error {}
+    private struct DisplaysChanged: Error {}
 
     private let mac: any Mac
+    private let displays: [Display]
     private let target: Display
+    private let all: Bool
     private let deadline: Instant
     private let settle: Duration
     private let landings = Mutex<[Int: Landing]>([:])
 
-    init(mac: any Mac, target: Display, deadline: Instant, settle: Duration) {
+    init(mac: any Mac, displays: [Display], target: Display, all: Bool, deadline: Instant, settle: Duration) {
         self.mac = mac
+        self.displays = displays
         self.target = target
+        self.all = all
         self.deadline = deadline
         self.settle = settle
     }
@@ -35,26 +43,67 @@ final class Mover: Sendable {
     func run(_ moves: [Move]) -> [Int: Landing] {
         let groups = Dictionary(grouping: moves, by: \.application)
         _ = runTogether(Array(groups.keys), until: deadline) { application in
-            try? self.move(groups[application] ?? [])
+            try? self.move(groups[application] ?? [], of: application)
         }
         return landings.withLock { $0 }
     }
 
     /// Stops at the first request that gets no answer, because the next one would not get one either.
-    private func move(_ moves: [Move]) throws {
-        for move in moves { try self.move(move) }
-        // Some applications put their windows back a moment later.
-        Thread.sleep(forTimeInterval: settle.inSeconds)
+    private func move(_ moves: [Move], of application: Application) throws {
+        // Only once, because a slow application needs the time for its windows.
+        let isHidden = try ask { () throws(NoAnswer) in try mac.isHidden(application) }
+        var moved: [Move] = []
         for move in moves {
-            guard let frame = try readBack(move), !frame.hasSize(of: move.target) else { continue }
+            if let move = try startAgain(move, inHiddenApplication: isHidden) {
+                try self.move(move)
+                moved.append(move)
+            }
+        }
+        guard !moved.isEmpty else { return }
+        // Some applications put their windows back a moment later. So only what is seen after that counts.
+        Thread.sleep(forTimeInterval: settle.inSeconds)
+        for move in moved {
+            guard let frame = try readBack(move) else {
+                note(.closed, for: move)
+                continue
+            }
             // A window that was put back is left there. Only a changed size is corrected.
-            if target.reaches(frame), !frame.isClose(to: move.window.frame) { try correct(move, sizeToo: true) }
+            if !frame.hasSize(of: move.target), target.reaches(frame), !frame.isClose(to: move.window.frame) {
+                try correct(move, sizeToo: true)
+                note(try readBack(move).map { .at($0, asked: move.target) } ?? .closed, for: move)
+            } else {
+                note(.at(frame, asked: move.target), for: move)
+            }
         }
     }
 
+    /// Seconds can have passed since the window was read, if another application was slow. Nil if it is
+    /// not to be moved any more.
+    private func startAgain(_ move: Move, inHiddenApplication isHidden: Bool) throws -> Move? {
+        let look = { () throws(NoAnswer) in try self.mac.look(at: move.window.id, inHiddenApplication: isHidden) }
+        guard let now = try ask(look) else {
+            note(.closed, for: move)
+            return nil
+        }
+        let choice = Choice(now, inHiddenApplication: isHidden, displays: displays, target: target, all: all)
+        guard case .move = choice else {
+            note(.skipped(choice), for: move)
+            return nil
+        }
+        var move = move
+        if !now.frame.hasSize(of: move.window.frame) {
+            let area = target.usable
+            move.target.size = CGSize(
+                width: min(now.frame.width, area.width), height: min(now.frame.height, area.height))
+            move.target.origin.x = min(move.target.minX, area.maxX - move.target.width)
+            move.target.origin.y = min(move.target.minY, area.maxY - move.target.height)
+        }
+        move.window = now
+        return move
+    }
+
     private func move(_ move: Move) throws {
-        let id = move.window.id
-        try ask { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: id) }
+        try setPosition(move)
         guard let first = try readBack(move), !first.isClose(to: move.target) else { return }
         // The window can change size on its way to a display with another scale, and its
         // position can be refused until it is small enough.
@@ -62,19 +111,24 @@ final class Mover: Sendable {
     }
 
     private func correct(_ move: Move, sizeToo: Bool) throws {
-        let id = move.window.id
         if sizeToo {
-            try ask { () throws(NoAnswer) in try mac.setSize(move.target.size, of: id) }
+            try ask { () throws(NoAnswer) in try mac.setSize(move.target.size, of: move.window.id) }
         }
-        try ask { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: id) }
-        try readBack(move)
+        try setPosition(move)
     }
 
-    @discardableResult
+    private func setPosition(_ move: Move) throws {
+        // Without this, a window could be sent to where a display was before.
+        if mac.displaysHaveChanged() { throw DisplaysChanged() }
+        try ask { () throws(NoAnswer) in try mac.setPosition(move.target.origin, of: move.window.id) }
+    }
+
     private func readBack(_ move: Move) throws -> CGRect? {
-        let frame = try ask { () throws(NoAnswer) in try mac.frame(of: move.window.id) }
-        landings.withLock { $0[move.window.id] = frame.map(Landing.at) ?? .closed }
-        return frame
+        try ask { () throws(NoAnswer) in try mac.frame(of: move.window.id) }
+    }
+
+    private func note(_ landing: Landing, for move: Move) {
+        landings.withLock { $0[move.window.id] = landing }
     }
 
     /// Nothing is asked after the deadline, however late the last answer came.

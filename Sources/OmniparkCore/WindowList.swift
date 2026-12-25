@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// Compares the windows that applications report with the CoreGraphics list.
 struct WindowList {
-    /// Smaller windows than this are usually not real ones.
-    static let smallest = CGSize(width: 100, height: 50)
+    /// Not even a small title bar with its buttons fits into less, so it is not a real window.
+    static let smallest = CGSize(width: 40, height: 20)
 
     private(set) var depths: [Int: Int] = [:]
     /// Listed windows that no application reported.

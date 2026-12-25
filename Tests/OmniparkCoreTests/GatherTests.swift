@@ -70,11 +70,26 @@ import Testing
         }
     }
 
-    @Test func c5_acceptsAWindowThatCannotShrink() throws {
-        let mac = FakeMac(behaviors: [1: .refusesToShrink])
+    /// 640 points of the first one stay out of view, and the second one is much smaller than it could be.
+    @Test(arguments: [FakeMac.Behavior.refusesToShrink, .staysSmall])
+    func c5_aWindowThatDoesNotFitIsNoSuccess(behavior: FakeMac.Behavior) throws {
+        for arguments in [[], ["--all"]] {
+            let mac = FakeMac(behaviors: [1: behavior])
+            mac.add(notes, rect(5051, 0, 4000, 1000))
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1)
+            #expect(report.lines.starts(with: [
+                "Moved 1 window to the main display, but not wholly into view, or with the wrong size:", "  Notes: 1",
+            ]))
+            #expect(mac.frames[0].origin == CGPoint(x: 0, y: 30))
+        }
+    }
+
+    @Test func c5_acceptsASizeThatIsRounded() throws {
+        let mac = FakeMac(behaviors: [1: .roundsItsSize])
         mac.add(notes, rect(5051, 0, 4000, 1000))
         #expect(try gather(on: mac).status == 0)
-        #expect(mac.frames == [rect(0, 30, 4000, 1000)])
+        #expect(mac.frames == [rect(0, 30, 3357, 988)])
     }
 
     @Test func c6_usesTheLargestVisibleDisplay() throws {
@@ -175,19 +190,26 @@ import Testing
         #expect(limits.whole + limits.lastLook < limits.watchdog && limits.watchdog < .seconds(10))
     }
 
-    @Test func c11_aLateAnswerMovesNothing() async throws {
+    /// Nothing is asked after the time limit. But a request that was already sent cannot be taken back, so the
+    /// output must not say that the window did not move.
+    @Test func c11_aLateAnswerLeadsToNoOtherRequest() async throws {
         let mac = FakeMac(behaviors: [1: .neverAnswers, 2: .stuckWhenMoved])
         mac.add(notes, lost)
         mac.add(safari, lost)
         mac.add(safari, lost)
         let report = try gather(on: mac, limits: short)
         #expect(report.status == 1)
-        #expect(report.lines.starts(with: ["Could not move 2 windows:", "  Safari: 2"]))
+        #expect(report.lines.starts(with: [
+            "Could not finish with 2 windows in time. They may have moved, or may still move:", "  Safari: 2",
+        ]))
+        #expect(mac.frames == [lost, lost, lost])
         let before = mac.requests
         #expect(before.count == 1)
         mac.thaw()
         try await Task.sleep(for: .milliseconds(200))
         #expect(mac.requests == before)
+        // The one request that was sent, and only that one, is carried out late.
+        #expect(mac.frames.filter { $0 == lost }.count == 2 && mac.frames.contains { mainArea.contains($0) })
     }
 
     @Test func c11_ignoresAnApplicationThatHasEnded() throws {
@@ -251,6 +273,88 @@ import Testing
         #expect(report.lines.starts(with: ["Could not move 1 window:", "  Notes: 1"]))
         // It does not fight the application.
         #expect(mac.frames == [lost])
+    }
+
+    /// The first look after the move is fine, but the last one gets no answer.
+    @Test func c13_onlyTheLastLookCounts() throws {
+        let mac = FakeMac(behaviors: [1: .movesBackAndStopsAnswering])
+        mac.add(notes, lost)
+        mac.add(safari, lost)
+        let report = try gather(on: mac)
+        #expect(report.status == 1)
+        #expect(report.lines.starts(with: [
+            "Moved 1 window to the main display:", "  Safari: 1",
+            "Could not finish with 1 window in time. It may have moved, or may still move:", "  Notes: 1",
+        ]))
+    }
+
+    /// Another application can be slow, and meanwhile the owner goes on working.
+    @Test func c3_leavesAWindowAloneThatIsInViewAgain() throws {
+        for (place, arguments) in [(inView, []), (rect(200, 200, 800, 600), ["--all"])] {
+            let mac = FakeMac()
+            mac.add(notes, lost)
+            mac.beforeMoving { $0.change(0) { $0.frame = place } }
+            let report = try gather(arguments, on: mac)
+            #expect(mac.requests.isEmpty && mac.frames == [place])
+            #expect(report.status == 0 && !report.text.contains("Moved"))
+        }
+    }
+
+    @Test func c9_leavesAWindowAloneThatWasHiddenMeanwhile() throws {
+        let changes: [(@Sendable (FakeMac) -> Void, String)] = [
+            ({ @Sendable in $0.hide(notes) }, "0 minimized, 0 fullscreen, 1 in hidden applications"),
+            ({ @Sendable in $0.change(0) { $0.kind = .minimized } }, "1 minimized, 0 fullscreen, 0 in hidden applications"),
+            ({ @Sendable in $0.change(0) { $0.kind = .fullscreen } }, "0 minimized, 1 fullscreen, 0 in hidden applications"),
+        ]
+        for (change, counts) in changes {
+            let mac = FakeMac()
+            mac.add(notes, lost)
+            mac.beforeMoving(change)
+            let report = try gather(on: mac)
+            #expect(mac.requests.isEmpty)
+            #expect(report.status == 0 && report.text.contains("Skipped: \(counts)."), "\(report.text)")
+        }
+    }
+
+    /// Each request takes time from the windows of a slow application.
+    @Test func c11_asksOnlyOnceIfAnApplicationIsHidden() throws {
+        let mac = FakeMac()
+        for _ in 0..<5 { mac.add(notes, lost) }
+        mac.add(safari, lost)
+        #expect(try gather(on: mac).status == 0)
+        #expect(mac.hiddenReads == 2)
+    }
+
+    @Test func c5_usesTheSizeThatTheWindowHasNow() throws {
+        let mac = FakeMac()
+        mac.add(safari, lost)
+        mac.add(notes, lost)
+        mac.beforeMoving { $0.change(0) { $0.frame.size = CGSize(width: 3350, height: 700) } }
+        #expect(try gather(on: mac).status == 0)
+        #expect(mac.frames == [rect(10, 60, 3350, 700), rect(0, 30, 800, 600)])
+    }
+
+    @Test(arguments: [[], ["--all"]]) func c6_movesNothingToADisplayThatIsGone(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, lost)
+        mac.add(safari, lost)
+        mac.beforeMoving { $0.changeDisplays() }
+        let report = try gather(arguments, on: mac)
+        #expect(mac.requests.isEmpty)
+        #expect(report.status == 1 && report.lines[0].hasPrefix("The displays changed during this run"))
+        // omnipark-check looks for these words, or it would take the line for one about an application.
+        #expect(report.lines[0].contains("macOS did not answer"))
+    }
+
+    /// Also with nothing to move, because the windows were compared with the old displays.
+    @Test func c13_doesNotTrustOldDisplays() throws {
+        let mac = FakeMac()
+        mac.add(notes, inView)
+        mac.changeDisplays()
+        for arguments in [[], ["--dry-run"]] {
+            let report = try gather(arguments, on: mac)
+            #expect(report.status == 1 && !report.text.contains("No window is out of reach."))
+        }
     }
 
     @Test(arguments: [[], ["--dry-run"], ["--all"]]) func c13_namesALostDialog(arguments: [String]) throws {
@@ -336,6 +440,30 @@ import Testing
         #expect(mac.frames[isInFront ? 0 : 1] == lost)
     }
 
+    /// macOS has such a window, but does not list it as on the screen.
+    @Test(arguments: [[], ["--dry-run"]]) func c15_namesAWindowWhollyOutsideEveryDisplay(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .outsideEveryDisplay)
+        let report = try gather(arguments, on: mac)
+        #expect(report.status == 1)
+        #expect(report.lines[0].hasPrefix("Notes does not report 1 window out of reach"))
+    }
+
+    @Test func c1_bringsBackAWindowWhollyOutsideEveryDisplay() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), offScreen: .outsideEveryDisplay)
+        #expect(try gather(on: mac).status == 0)
+        #expect(mac.frames == [rect(0, 30, 800, 600)])
+    }
+
+    /// Only 10 points of it are in view.
+    @Test func c15_namesALowWindow() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(5042, 200, 500, 40), reported: false)
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.lines[0].hasPrefix("Notes does not report 1 window out of reach"))
+    }
+
     @Test func c15_doesNotSayToQuitBecauseOfASheet() throws {
         let sheet = rect(5201, 250, 500, 300)
         let advice = "Notes has 1 more window out of reach. It may be a sheet, which follows its window. "
@@ -371,8 +499,12 @@ import Testing
         mac.add(notes, lost, reported: false, alpha: 0)
         mac.add(notes, lost, reported: false, layer: 25)
         mac.add(notes, rect(9000, 0, 1, 1), reported: false)
-        mac.add(notes, rect(9000, 0, 500, 40), reported: false)
-        // On another Space, so in neither list.
+        mac.add(notes, rect(9000, 0, 500, 10), reported: false)
+        // macOS has these too, but they are not open here.
+        mac.add(notes, lost, reported: false, offScreen: .tab)
+        mac.add(notes, lost, reported: false, offScreen: .otherSpace)
+        mac.add(notes, rect(9000, 0, 1, 1), reported: false, offScreen: .outsideEveryDisplay)
+        // In no list.
         mac.add(notes, lost, reported: false, listed: false)
         // Belongs to a program that is not an application.
         mac.add(app(77, "Agent"), lost, reported: false)
@@ -387,8 +519,30 @@ import Testing
     }
 
     @Test func c15_saysWhenThereIsNoWindowList() throws {
-        let report = try gather(on: FakeMac(givesList: false))
+        for mac in [FakeMac(givesList: false), FakeMac(givesOffScreenList: false)] {
+            let report = try gather(on: mac)
+            #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
+        }
+    }
+
+    @Test(arguments: [[], ["--dry-run"]]) func c15_saysWhenMacOSRefusesToSayIfAWindowIsOpen(arguments: [String]) throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refused)
+        let report = try gather(arguments, on: mac)
         #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
+        #expect(!report.text.contains("No window is out of reach."))
+    }
+
+    @Test func c15_raisesNoAlarmForARefusalThatDoesNotMatter() throws {
+        let mail = app(3, "Mail", hidden: true)
+        let mac = FakeMac(applications: [notes, safari, mail])
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refusedAndGone)
+        mac.add(notes, inView, reported: false, offScreen: .refused)
+        mac.add(notes, rect(9000, 0, 1, 1), reported: false, offScreen: .refused)
+        mac.add(mail, lost, reported: false, offScreen: .refused)
+        mac.add(app(77, "Agent"), lost, reported: false, offScreen: .refused)
+        let report = try gather(on: mac)
+        #expect(report.status == 0 && report.lines[0] == "No window is out of reach.", "\(report.text)")
     }
 
     private var short: Limits {

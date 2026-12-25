@@ -13,6 +13,7 @@ import Testing
     @Test func thisMacOSHasThePrivateParts() {
         #expect(CVirtualDisplayMissingParts() == [])
         #expect(canNumberAccessibilityWindows)
+        #expect(OpenWindows() != nil)
     }
 
     @Test func aLockIsHeldOnceAndFreedWithItsFile() async throws {

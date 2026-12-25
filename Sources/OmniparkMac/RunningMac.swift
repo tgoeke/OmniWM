@@ -17,6 +17,8 @@ public final class RunningMac: Mac {
     public let applications: [Application]
     /// For an application to answer one request.
     private let request: Duration
+    /// Nil if macOS did not say.
+    private let arrangement: [CGDirectDisplayID: CGRect]?
     private let elements = Mutex<[Element]>([])
 
     @MainActor
@@ -25,6 +27,7 @@ public final class RunningMac: Mac {
         // Without a running NSApplication, AppKit leaves out the menu bars of all displays but the main one.
         NSApplication.shared.setActivationPolicy(.prohibited)
         terminalName = Self.findTerminalName()
+        arrangement = Self.readArrangement()
         displays = Self.readDisplays()
         applications = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() }
@@ -61,6 +64,19 @@ public final class RunningMac: Mac {
     /// Nil if the window has closed, or is not a window at all.
     private func window(_ reference: AXUIElement, of application: Application) throws(NoAnswer) -> AppWindow? {
         limitWaiting(for: reference)
+        guard let (kind, frame) = try look(at: reference, inHiddenApplication: application.isHidden) else { return nil }
+        let element = Element(reference: reference)
+        let id = elements.withLock {
+            $0.append(element)
+            return $0.count - 1
+        }
+        return AppWindow(id: id, kind: kind, frame: frame)
+    }
+
+    /// Asks once. Nil if the window has closed, or is not a window at all.
+    private func look(
+        at reference: AXUIElement, inHiddenApplication: Bool
+    ) throws(NoAnswer) -> (kind: AppWindow.Kind, frame: CGRect)? {
         guard let values = try read(
             [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXPositionAttribute, kAXSizeAttribute],
             of: reference)
@@ -72,29 +88,52 @@ public final class RunningMac: Mac {
         }
         let kind = AppWindow.Kind(
             subrole: subrole, isMinimized: values[1] as? Bool == true, isFullscreen: values[2] as? Bool == true,
-            inHiddenApplication: application.isHidden)
-        let element = Element(reference: reference)
-        let id = elements.withLock {
-            $0.append(element)
-            return $0.count - 1
-        }
-        return AppWindow(id: id, kind: kind, frame: frame)
+            inHiddenApplication: inHiddenApplication)
+        return (kind, frame)
     }
 
-    public func listedWindows() -> [ListedWindow]? {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [NSDictionary] else { return nil }
+    public func listedWindows() -> [ListedWindow]? { list(.optionOnScreenOnly)?.map(\.window) }
+
+    public func offScreenWindows() -> [OffScreenWindow]? {
+        guard let open = OpenWindows(), let all = list(.optionAll) else { return nil }
+        // Menu bars and the like are on other layers.
+        return all.filter { !$0.isOnScreen && $0.window.layer == 0 }.map {
+            OffScreenWindow(window: $0.window, isOpenHere: open.isOpenHere($0.window))
+        }
+    }
+
+    private func list(_ option: CGWindowListOption) -> [(window: ListedWindow, isOnScreen: Bool)]? {
+        guard let list = CGWindowListCopyWindowInfo([option, .excludeDesktopElements], kCGNullWindowID)
+            as? [NSDictionary]
+        else { return nil }
         return list.compactMap { entry in
             guard let number = entry[kCGWindowNumber] as? Int, let pid = entry[kCGWindowOwnerPID] as? Int32,
                 let layer = entry[kCGWindowLayer] as? Int, let bounds = entry[kCGWindowBounds] as? NSDictionary,
                 let frame = CGRect(dictionaryRepresentation: bounds)
             else { return nil }
-            return ListedWindow(
+            let window = ListedWindow(
                 number: number, pid: pid, layer: layer, alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
+            return (window, entry[kCGWindowIsOnscreen] as? Bool ?? false)
         }
     }
 
     // MARK: Moving windows
+
+    /// Not from NSRunningApplication, which can be late.
+    public func isHidden(_ application: Application) throws(NoAnswer) -> Bool {
+        let element = AXUIElementCreateApplication(application.pid)
+        limitWaiting(for: element)
+        var value: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(element, kAXHiddenAttribute as CFString, &value)
+        if result == .cannotComplete { throw NoAnswer() }
+        return value as? Bool == true
+    }
+
+    public func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow? {
+        guard let (kind, frame) = try look(at: element(window), inHiddenApplication: inHiddenApplication)
+        else { return nil }
+        return AppWindow(id: window, kind: kind, frame: frame)
+    }
 
     public func frame(of window: Int) throws(NoAnswer) -> CGRect? {
         guard let values = try read([kAXPositionAttribute, kAXSizeAttribute], of: element(window)) else { return nil }
@@ -164,6 +203,17 @@ public final class RunningMac: Mac {
     }
 
     // MARK: Displays and the terminal
+
+    /// The main thread must run its run loop meanwhile, because macOS reports changes there.
+    public func displaysHaveChanged() -> Bool { arrangement == nil || Self.readArrangement() != arrangement }
+
+    /// Straight from CoreGraphics, because the list in AppKit can be late. The main display is at 0, 0.
+    private static func readArrangement() -> [CGDirectDisplayID: CGRect]? {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return nil }
+        return Dictionary(ids.prefix(Int(count)).map { ($0, CGDisplayBounds($0)) }, uniquingKeysWith: { first, _ in first })
+    }
 
     @MainActor
     private static func readDisplays() -> [Display] {

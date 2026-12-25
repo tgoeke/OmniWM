@@ -27,7 +27,7 @@ Times are in seconds, and decimals are accepted. The next run uses the file. Not
 `parktest settings` lists every setting with its value, default, accepted values and purpose, marks the changed ones and names the file. It changes nothing, and gives exit status `2` if the file has a mistake.
 
 - **A mistake in the file:** the output names each one and what is accepted. `parktest` and `omnipark-check` then open and move nothing, and exit with `2`. `gather-windows` and `parktest restore` say what is wrong and continue with **all** of the defaults. `gather-windows` says it after the rescue. So do the test applications.
-- **Times that depend on each other** are checked together. For example, `rescue.reading` must end before `rescue.moving` does. For a longer rescue you therefore change several times: `rescue.moving`, `rescue.whole`, `rescue.macOSDoesNotAnswer`, `check.rescueTime` and `check.timeFrozen`. The output says which one is next. After sleep, `parking.displayMissingAfterSleep` and `parking.steadyAfterSleep` together must be less than `parking.longestWaitAfterSleep`, so that there is time left if a display changes late.
+- **Times that depend on each other** are checked together. For example, `rescue.reading` must end before `rescue.moving` does. For a longer rescue you therefore change several times: `rescue.moving`, `rescue.whole`, `rescue.macOSDoesNotAnswer`, `check.rescueTime` and `check.timeFrozen`. The output says which one is next. After sleep, `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
 - **Results:** `parktest` and `omnipark-check rescue` end their results with each changed setting that they use, so that recorded results can be compared.
 - **`--hold`** wins over `parking.timeHidden`.
 - **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
@@ -49,7 +49,7 @@ The times in the rest of this document are the defaults.
 | `parking.windowArrives` | 1 s | 0.25 to 10 s | For a window to arrive after a move. After that, macOS refused it |
 | `parking.windowsReturn` | 10 s | 2 to 120 s | For all windows to return, if an application does not answer |
 | `parking.fightTime` | 10 s | 1 to 300 s | The longest fight in fights-back |
-| `parking.fightMoves` | 10 | 1 to 100 | The most moves in fights-back |
+| `parking.fightMoves` | 10 | 1 to 100, whole numbers only | The most moves in fights-back |
 | `parking.testAppOpens` | 10 s | 1 to 120 s | For a test application to open its window |
 | `parking.testAppQuits` | 5 s | 0.5 to 120 s | For a test application to quit normally in reopens |
 | `parking.testAppCloses` | 2 s | 0.5 to 30 s | For a test application to end after it was closed by force |
@@ -78,7 +78,7 @@ The times in the rest of this document are the defaults.
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
 | `check.rescueTime` | 10 s | 2.5 to 28 s | The longest time that a rescue may take |
-| `check.timeFrozen` | 45 s | 6 to 60 s | How long the frozen test application does not answer |
+| `check.timeFrozen` | 45 s | 6 to 60 s, whole numbers only | How long the frozen test application does not answer |
 | `check.testWindowOpens` | 10 s | 1 to 120 s | For a test window to open |
 | `check.windowComesIntoView` | 1 s | 0.1 to 10 s | For macOS to list a new test window as in view |
 | `check.windowLeavesView` | 3 s | 0.1 to 30 s | For a minimized or hidden test window to leave the view |
@@ -96,14 +96,14 @@ The times in the rest of this document are the defaults.
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
 | `testApps.pauseBetweenLooks` | 0.1 s | 0.02 to 1 s | Between two looks of a test application at its own new window |
-| `testApps.equalLooks` | 5 | 2 to 50 | Equal looks in a row after which the window has settled |
-| `testApps.mostLooks` | 20 | 2 to 100 | The most looks while the window settles |
+| `testApps.equalLooks` | 5 | 2 to 50, whole numbers only | Equal looks in a row after which the window has settled |
+| `testApps.mostLooks` | 20 | 2 to 100, whole numbers only | The most looks while the window settles |
 | `testApps.stateChanges` | 5 s | 0.5 to 60 s | For the window to be minimized, hidden or fullscreen |
 | `testApps.pauseBeforeFightingBack` | 0.15 s | 0.05 to 2 s | Before Test Fighter moves its window back |
 | `testApps.pauseBeforeFreezing` | 0.5 s | 0.1 to 10 s | Before Test Frozen stops answering, so that its window appears completely |
 | `testApps.pauseWhileFrozen` | 0.02 s | 0.01 to 0.25 s | Between two looks at the clock while Test Frozen is frozen |
 | `testApps.pauseBetweenParentChecks` | 0.25 s | 0.05 to 1 s | Between two looks at whether the program that started it still runs |
-| `testApps.longestRun` | 4200 s | 3900 to 86400 s | After this time a test application closes itself |
+| `testApps.longestRun` | 4200 s | 3900 to 86400 s, whole numbers only | After this time a test application closes itself |
 
 `OmniparkSettings` has the list, and reads and checks the file. A test fails if this table differs from the code, or if a fixed wait is added to it.
 
@@ -126,19 +126,22 @@ xcrun swift build -c release --product gather-windows
 
 A window is out of reach if no display shows a piece of it at least 100 by 100 points, not counting the area behind the menu bar and the Dock. If the window is narrower or shorter than that, its full width or height must show. Our own parking display does not count. Every other display does, including an iPad.
 
-- **Size:** windows keep their size unless they are too large for the display. Each one is offset from the one before while there is room.
+- **Size:** windows keep their size unless they are too large for the display. Each one is offset from the one before while there is room. If a window does not become wholly visible at that size, the command names its application and ends with status `1`. A size may differ by 20 points, because a terminal, for example, rounds it to whole characters.
 - **Order:** no window is raised, so a rescued window can be behind another one.
 - **Skipped:** minimized windows, fullscreen windows and windows of hidden applications are counted and left alone. Dialogs and panels are never moved. If one is out of reach, the command names the application and ends with status `1`.
+- **Changes during the run:** just before each move, the command reads the window again. It leaves the window alone if it is in view again, minimized, fullscreen or in a hidden application. Whether an application is hidden is asked only once, before the first of its windows is moved. If a display is connected, disconnected or moved, no more windows are moved. The output then says to run the command again.
+- **A window that goes back:** the command looks once more after 0.4 seconds (`rescue.pauseBeforeLastLook`). It cannot notice a window that its application moves back later than that.
 - **Other Spaces:** only the Spaces in view are checked. Switch to another Space and run the command again.
-- **Frozen applications:** the command names them and rescues the rest. It takes about eight seconds at most.
+- **Frozen applications:** the command names them and rescues the rest. It takes about eight seconds at most. An application that freezes during a move can still carry it out later. The output says so. If a slow application has many windows, the time can run out before all are back or checked. Then run the command again, or raise `rescue.moving` and the limits above it.
 - **Windows that an application does not report:** the command names the application. Quit it and open it again. A sheet is not reported either, but it follows its window. The command says when a window may be a sheet: bring the others back first.
+- **How those are found:** macOS keeps a list of all windows, also of tabs, closed windows, helper windows and windows on other Spaces. The command names a window only if macOS says that it is open on a Space in view, which it asks with private functions that only read. Without them, or if macOS refuses to say it of a window that may be lost, the command says that it could not check, and ends with status `1`. Two things cannot be told apart: a lost window and an open one that an application keeps out of view on purpose. And if macOS called a lost window closed, the command would miss it. Transparent windows and those smaller than 40 by 20 points are ignored.
 
 The terminal needs the Accessibility permission. Without it, the command says which application to turn on in System Settings > Privacy & Security > Accessibility.
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | No window was found out of reach, or every one was moved |
-| `1` | A window, dialog or panel is still out of reach, or a window did not move, `--dry-run` found one out of reach, or something could not be checked |
+| `0` | No window was found out of reach, or every one was moved and is wholly in view |
+| `1` | A window, dialog or panel is still out of reach, or a window did not move or does not fit, `--dry-run` found one out of reach, the displays changed, or something could not be checked |
 | `2` | The command could not run: a bad option, no permission, no visible display, or OmniWM is running |
 
 The output has application names and counts only, never window titles.

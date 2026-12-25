@@ -65,6 +65,20 @@ public struct ListedWindow: Equatable, Sendable {
     }
 }
 
+/// An entry that CoreGraphics has, but does not list as on the screen.
+public struct OffScreenWindow: Equatable, Sendable {
+    public var window: ListedWindow
+    /// Whether it is open on a Space in view. False for a tab behind another one, and for a window that was
+    /// closed, never shown or is on another Space. Nil if macOS refused to say, as it can for a window that has
+    /// just closed.
+    public var isOpenHere: Bool?
+
+    public init(window: ListedWindow, isOpenHere: Bool?) {
+        self.window = window
+        self.isOpenHere = isOpenHere
+    }
+}
+
 /// The application did not answer in time, or refused to.
 public struct NoAnswer: Error {
     public init() {}
@@ -83,10 +97,18 @@ public protocol MacReader: Sendable {
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
     /// Nil if macOS gives no list.
     func listedWindows() -> [ListedWindow]?
+    /// Can include a window that is wholly outside every display. Nil if macOS does not say.
+    func offScreenWindows() -> [OffScreenWindow]?
+    /// Whether a display was connected, disconnected or moved since `displays` was read.
+    func displaysHaveChanged() -> Bool
 }
 
 /// A window that refuses a request causes no error. Reading its frame shows what happened.
 public protocol Mac: MacReader {
+    /// Asks again, because `applications` was read at the start.
+    func isHidden(_ application: Application) throws(NoAnswer) -> Bool
+    /// Reads the window again. Nil if it has closed.
+    func look(at window: Int, inHiddenApplication: Bool) throws(NoAnswer) -> AppWindow?
     /// Nil if the window has closed.
     func frame(of window: Int) throws(NoAnswer) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)

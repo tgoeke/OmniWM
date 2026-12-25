@@ -41,9 +41,14 @@ Thread.detachNewThread {
     _exit(2)
 }
 
-let report = Gather(options, limits: limits, start: start).run(on: RunningMac(request: limits.request))
-finished.withLock { $0 = report.status }
-say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
-if let mistakes { say(mistakes, to: STDERR_FILENO) }
-// Leaves threads behind that still wait for an application.
-_exit(report.status)
+let mac = RunningMac(request: limits.request)
+Thread.detachNewThread {
+    let report = Gather(options, limits: limits, start: start).run(on: mac)
+    finished.withLock { $0 = report.status }
+    say(report.text, to: report.status == 2 ? STDERR_FILENO : STDOUT_FILENO)
+    if let mistakes { say(mistakes, to: STDERR_FILENO) }
+    // Leaves threads behind that still wait for an application.
+    _exit(report.status)
+}
+// macOS reports a change of the displays here.
+while true { CFRunLoopRun() }

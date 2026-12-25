@@ -96,6 +96,16 @@ import Testing
         "let end = Date().addingTimeInterval(5)", "let end = Date() + 5", "let end = DispatchTime.now() + 5",
         "let end = clock.now + 5", "let end = mac.awake + TimeInterval(5)", "if Date().timeIntervalSince(start) > 5 { return }",
         "while elapsed < 5 { look() }", "CFRunLoopRunInMode(.defaultMode, 0.5, false)", "pause(3)",
+        // Inside a text.
+        #"let message = "result \(group.wait(timeout: .now() + 2))""#, #"say("a \(name ?? "b \(wait(3))") c")"#,
+        ##"say(#"x \#(group.wait(timeout: .now() + 2))"#)"##, ###"say(##"a "# \#(b) \##(wait(3))"##)"###,
+        "say(#\"\"\"\n  a \"b\" \\#(wait(3))\n  \"\"\"#)", ##"say(#"a\"#); sleep(3)"##, ##"say(#""""#); sleep(3)"##,
+        // Objective-C.
+        "[NSThread sleepForTimeInterval:0.5];", "[self performSelector:@selector(go) withObject:nil afterDelay: 2];",
+        "[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];",
+        // A list with a type.
+        "let backoff: [TimeInterval] = [0.25, 0.5]\nfor delay in backoff { Thread.sleep(forTimeInterval: delay) }",
+        "let backoff: Array<Double> = [0.25]", "let steps: [String: Double]? = [name: 0.5]", "let steps = [0, 0.5]",
     ])
     func c1_findsAFixedWait(_ code: String) {
         #expect(FixedWaits.find(in: "let a = b\n" + code).count == 1, "\(code)")
@@ -104,7 +114,8 @@ import Testing
     @Test(arguments: [
         "mac.wait(limits.pause)", "sleep(settings.time(.checkStopEnds))", "waitForEnd(.zero)", "group.wait(timeout: .now() + max(0, rest))",
         "let time = duration / .seconds(1)", "// sleep(10)", "/* wait(5) */", "say(\"wait(5) for 10 seconds, limit: 4\")",
-        "say(\"\"\"\n  sleep(3)\n  \"\"\")", "for index in 0..<20 { total += index }", "for _ in 0..<count { wait(pause) }",
+        "say(\"\"\"\n  sleep(3)\n  \"\"\")", #"say("sleep(3) \(name) wait(5) \(count + 1)")"#, ##"say(#"sleep(3) \(wait(5)) "wait(5)" \#(name)"#)"##,
+        "for index in 0..<20 { total += index }", "for _ in 0..<count { wait(pause) }",
         "wait(for: number, limits: limits) { $0.distance(from: target) <= 1 }", "let size = CGSize(width: 480, height: 320)",
         "if elapsed >= limit, count == 2 { return }", "let mostBytes = 100_000", "wait(within: limit, until: { looks > 3 })",
         "for _ in 0..<settings.count(.testAppsMostLooks) { wait(pause) }", "while !isDone { wait(pause); if count > 0 { return } }",

@@ -36,10 +36,10 @@ struct Rule: Sendable {
 
     static let all = [
         Rule(sum: [.time(.parkingSteadyAfterSleep)], limit: .parkingDisplayMissingAfterSleep, mayBeEqual: true),
-        // The displays can still change for a while after waking, and only then the time without a change
-        // begins. With no time to spare, even displays that never change would not count as steady.
+        // Only one of the two times is waited for. With no time to spare for the last look, even displays that
+        // never change would not count as steady.
         Rule(
-            sum: [.time(.parkingDisplayMissingAfterSleep), .time(.parkingSteadyAfterSleep)],
+            sum: [.time(.parkingDisplayMissingAfterSleep), .time(.parkingPauseBetweenLooks)],
             limit: .parkingLongestWaitAfterSleep),
         // Twice for the same reason.
         Rule(sum: [.twice(.parkingDisplaysSettle)], limit: .parkingDisplayAppears, mayBeEqual: true),
@@ -71,11 +71,13 @@ struct Rule: Sendable {
         Rule(
             sum: [.twice(.checkRescueTime), .twice(.checkPauseAfterRescue), .time(.checkWindowComesIntoView)],
             limit: .checkTimeFrozen),
+        // A test window changes its state or freezes, never both.
         Rule(
-            sum: [
-                .looks(.testAppsMostLooks, .testAppsPauseBetweenLooks), .time(.testAppsStateChanges),
-                .time(.testAppsPauseBeforeFreezing),
-            ], limit: .checkTestWindowOpens),
+            sum: [.looks(.testAppsMostLooks, .testAppsPauseBetweenLooks), .time(.testAppsStateChanges)],
+            limit: .checkTestWindowOpens),
+        Rule(
+            sum: [.looks(.testAppsMostLooks, .testAppsPauseBetweenLooks), .time(.testAppsPauseBeforeFreezing)],
+            limit: .checkTestWindowOpens),
         Rule(sum: [.time(.checkProgramEnds)], limit: .checkStopEnds),
         Rule(sum: [.time(.testAppsPauseBetweenLooks)], limit: .testAppsStateChanges),
         Rule(sum: [.time(.testAppsEqualLooks)], limit: .testAppsMostLooks, mayBeEqual: true),

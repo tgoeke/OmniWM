@@ -3,13 +3,18 @@ struct Findings: Sendable {
     var lost = 0
     var toMove: [Application] = []
     var moved: [Application] = []
+    /// Moved, but not wholly in view, or with the wrong size.
+    var misfit: [Application] = []
     var stuck: [Application] = []
+    /// Not known where they are, because there was no answer in time.
+    var unconfirmed: [Application] = []
     var unchecked: [Application] = []
     var leftBehind = LeftBehind()
     var minimized = 0
     var fullscreen = 0
     var inHiddenApplications = 0
     var hasWindowList = true
+    var displaysChanged = false
 }
 
 public struct Report: Equatable, Sendable {
@@ -42,14 +47,31 @@ public struct Report: Equatable, Sendable {
         let moving = options.dryRun ? findings.toMove : findings.moved
         var lines: [String] = []
 
+        if findings.displaysChanged {
+            lines.append(
+                "The displays changed during this run, or macOS did not answer. Run this again, because what "
+                    + "follows may be out of date.")
+        }
         if !moving.isEmpty {
             let verb = options.dryRun ? "Would move" : "Moved"
             lines.append("\(verb) \(windows(moving.count)) to \(display):")
             lines += perApplication(moving)
         }
+        if !findings.misfit.isEmpty {
+            lines.append(
+                "Moved \(windows(findings.misfit.count)) to \(display), but not wholly into view, or with the wrong "
+                    + "size:")
+            lines += perApplication(findings.misfit)
+        }
         if !findings.stuck.isEmpty {
             lines.append("Could not move \(windows(findings.stuck.count)):")
             lines += perApplication(findings.stuck)
+        }
+        if !findings.unconfirmed.isEmpty {
+            lines.append(
+                "Could not finish with \(windows(findings.unconfirmed.count)) in time. "
+                    + "\(findings.unconfirmed.count == 1 ? "It" : "They") may have moved, or may still move:")
+            lines += perApplication(findings.unconfirmed)
         }
         for name in Set(findings.unchecked.map(\.name)).sorted() {
             lines.append("\(name) did not answer, so its windows could not be checked.")
@@ -76,7 +98,8 @@ public struct Report: Equatable, Sendable {
             lines.append("macOS gave no window list, so windows that applications do not report could not be checked.")
         }
 
-        let failed = !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.leftBehind.isEmpty
+        let failed = findings.displaysChanged || !findings.misfit.isEmpty || !findings.unconfirmed.isEmpty
+            || !findings.stuck.isEmpty || !findings.unchecked.isEmpty || !findings.leftBehind.isEmpty
             || !findings.hasWindowList
         if lines.isEmpty {
             lines.append(options.all ? "Every window is already on \(display)." : "No window is out of reach.")
