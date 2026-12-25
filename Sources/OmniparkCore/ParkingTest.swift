@@ -137,6 +137,8 @@ public final class ParkingTest {
     private var lastChange: Duration?
     private var lastDifference = Duration.zero
     private(set) var last: [ConnectedDisplay] = []
+    /// Where each display of the start was seen last, by key.
+    private var lastPlaces: [String: CGRect] = [:]
     /// False if macOS could not list the displays at the last look.
     private var isCurrent = true
     /// Set while a change to the physical displays is taken as a result of our own display.
@@ -365,9 +367,13 @@ public final class ParkingTest {
         var isChanged = false
         let during = hasSlept ? .sleeping : step
         for reading in readings {
-            guard let displays = reading.displays?.map({ $0.completed(from: last) }) else {
+            let places = watch.start.map { (key: $0.key, frame: $0.frame) } + lastPlaces.map { (key: $0.key, frame: $0.value) }
+            guard let displays = reading.displays?.recognizing(places).map({ $0.completed(from: last) }) else {
                 lastDifference = mac.awake
                 continue
+            }
+            for original in watch.start {
+                if let now = displays.first(where: { $0.key == original.key }) { lastPlaces[original.key] = now.frame }
             }
             watch.note(displays, at: reading.time, during: during)
             if during == nil, displays.physical.arrangement != expected { isChanged = true }
@@ -746,8 +752,7 @@ public final class ParkingTest {
     }
 
     /// Measures the windows on the displays as they are at the end. A window that is in the right
-    /// place for an earlier arrangement, or that no display shows, has not returned. Nor has one that was not
-    /// hidden yet, if macOS moved it when the parking display came or went.
+    /// place for an earlier arrangement, or that no display shows, has not returned.
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: Array(windows.indices), on: physical)
         for index in windows.indices {
@@ -761,8 +766,22 @@ public final class ParkingTest {
             }
             guard wasCreated, !windows[index].hasReturned else { continue }
             let end = state(of: windows[index])
-            if windows[index].parkedAt != nil || !isOwn && !end.isGone { windows[index].end = end }
+            if windows[index].parkedAt != nil || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
+                windows[index].end = end
+            }
         }
+    }
+
+    /// Whether macOS may have moved a window that was never hidden, so that its place is still needed. A window
+    /// in view that the owner moved, or whose display is gone, is left where it is.
+    private func mayBeMisplaced(_ window: TestedWindow, on physical: [ConnectedDisplay]) -> Bool {
+        let didDisplayChange = watch.shifts.contains {
+            ($0.step != nil || $0.laterStep != nil) && $0.original.frame.covers(window.window.frame)
+        }
+        guard let final = window.final else { return didDisplayChange }
+        guard mac.usableDisplays(physical).reach(final) else { return true }
+        return didDisplayChange && physical.contains { $0.key == window.home.key }
+            && !final.isWithinOnePoint(of: window.window.frame)
     }
 
     private func state(of window: TestedWindow) -> WindowState {

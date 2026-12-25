@@ -112,6 +112,21 @@ extension [ConnectedDisplay] {
         }
     }
 
+    /// A display with the same identifier can be connected later. The one that is still at a known place, by key,
+    /// then keeps the key that it had alone. Earlier places come first.
+    func recognizing(_ places: [(key: String, frame: CGRect)]) -> [ConnectedDisplay] {
+        var displays = self
+        for place in places where !displays.contains(where: { $0.key == place.key }) {
+            let same = displays.indices.filter {
+                displays[$0].key.sharedKey == place.key && displays[$0].frame == place.frame
+            }
+            // A mirrored one is at the same place.
+            guard let index = same.first(where: { !displays[$0].state.isMirror }) ?? same.first else { continue }
+            displays[index].key = place.key
+        }
+        return displays
+    }
+
     var arrangement: Arrangement { Dictionary(map { ($0.key, $0.state) }, uniquingKeysWith: { first, _ in first }) }
 }
 

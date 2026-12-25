@@ -475,6 +475,30 @@ import Testing
         #expect(mac.creations == 0 && mac.saved == nil)
     }
 
+    /// The window was not hidden yet, and no display changed.
+    @Test func c4_forgetsAWindowThatTheOwnerMovedDuringTheAdding() throws {
+        mac.onCreate = { [mac] in
+            mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 3600, y: 300)
+            mac.stopWasRequested = true
+        }
+        let report = try run()
+        #expect(report.status == 2 && report.text.contains("Safari from LG Ultra HD: not tested"))
+        #expect(mac.saved == nil && mac.movedWindows.isEmpty)
+    }
+
+    /// macOS moves the window of an unplugged monitor to another one, where it is in view or not.
+    @Test(arguments: [true, false])
+    func c4_keepsTheFileAfterUnpluggingOnlyForAWindowOutOfReach(_ isInView: Bool) throws {
+        mac.onCreate = { [mac] in
+            mac.displays.removeAll { $0.id == 4 }
+            if isInView { mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 500, y: 400) }
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains("LG Ultra HD: not connected"))
+        #expect(report.text.contains("Not every window returned") == !isInView)
+        #expect((mac.saved == nil) == isInView && mac.movedWindows.isEmpty)
+    }
+
     @Test func c4_keepsTheFileForAMinimizedWindow() throws {
         mac.at(.seconds(30)) { [mac] in
             mac.windowsByNumber[1]?.kind = .minimized
@@ -700,6 +724,18 @@ import Testing
         // On the main display if its own is missing or cannot be recognized for certain.
         #expect(crashed.frame(of: 1) == (isLost[0] ? rect(0, 30, 800, 600) : notesPlace))
         #expect(crashed.frame(of: 3) == (isLost[1] ? rect(30, 60, 900, 700) : safariPlace))
+    }
+
+    /// The second display with the identifier is connected after the crash.
+    @Test(arguments: [true, false])
+    func c7_aNewLookalikeDoesNotReplaceTheFirst(_ isListedFirst: Bool) throws {
+        let crashed = try crash()
+        var twin = display(5, "LG Ultra HD", rect(5052, -1079, 1692, 3008), scale: 2)
+        twin.key = "key 4"
+        crashed.displays.insert(twin, at: isListedFirst ? 0 : 4)
+        let report = restore(crashed)
+        #expect(places(crashed) == [notesPlace, safariPlace] && crashed.saved == nil)
+        #expect(report.status == 0 && !report.text.contains("not connected"))
     }
 
     // MARK: 8

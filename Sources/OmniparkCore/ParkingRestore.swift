@@ -150,10 +150,14 @@ public struct ParkingRestore {
         }
     }
 
-    /// If the saved displays had an identifier twice, a display that has it now is still one of two.
+    /// If the saved displays had an identifier twice, a display that has it now is still one of two. If only one
+    /// had it, and two have it now, the one in the saved place is the same.
     private func readings(like saved: SavedWindows) -> [DisplayReading] {
         let shared = Set(saved.displays.compactMap(\.key.sharedKey))
-        return mac.readings().map { DisplayReading(time: $0.time, displays: $0.displays?.tellingApart(shared)) }
+        let places = saved.displays.map { (key: $0.key, frame: $0.frame) }
+        return mac.readings().map {
+            DisplayReading(time: $0.time, displays: $0.displays?.tellingApart(shared).recognizing(places))
+        }
     }
 
     private func move(

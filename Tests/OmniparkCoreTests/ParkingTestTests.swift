@@ -397,6 +397,45 @@ import Testing
         #expect(mac.frame(of: 1) == rect(0, 30, 800, 600) && mac.frame(of: 3) == rect(3500, 200, 900, 700))
     }
 
+    /// Connects a display with the identifier of the LG Ultra HD to its right, and lists it first.
+    private func connectTwin() {
+        var twin = display(5, "LG Ultra HD", rect(5052, -1079, 1692, 3008), scale: 2)
+        twin.key = "key 4"
+        mac.displays.insert(twin, at: 0)
+    }
+
+    @Test func c10_aNewLookalikeDoesNotReplaceTheFirst() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { connectTwin() }
+        let report = try runApps("Safari")
+        #expect(mac.frame(of: 3) == rect(3500, 200, 900, 700) && mac.saved == nil)
+        #expect(!report.text.contains("LG Ultra HD: not connected"))
+        #expect(report.lines.count { $0 == "  LG Ultra HD: was not connected at the start" } == 1)
+        #expect(report.lines.contains("  LG Ultra HD: yes"))
+    }
+
+    /// The owner had moved the first one, so its window follows it.
+    @Test func c10_aNewLookalikeDoesNotReplaceTheFirstInItsNewPlace() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { [mac] in
+            mac.move(4, to: CGPoint(x: 3360, y: -1000))
+            mac.after(.milliseconds(100)) { connectTwin() }
+        }
+        _ = try runApps("Safari")
+        #expect(mac.frame(of: 3) == rect(3500, 279, 900, 700))
+    }
+
+    /// For a moment only, as could happen after waking.
+    @Test func c10_aDisplayThatIsListedTwiceKeepsItsWindow() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { [mac] in
+            mac.sleep(for: .seconds(60)) { mac.displays.append(mac.displays[3]) }
+            mac.after(.seconds(1)) { mac.displays.remove(at: mac.displays.lastIndex { $0.id == 4 }!) }
+        }
+        #expect(try runApps("Safari").status == 0)
+        #expect(mac.frame(of: 3) == rect(3500, 200, 900, 700))
+    }
+
     @Test func c7_neverMovesAMirror() throws {
         mac.displays.append(display(5, "Projector", rect(0, 0, 3360, 1890), mirror: true))
         mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
