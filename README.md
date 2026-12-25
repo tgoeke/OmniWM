@@ -394,7 +394,7 @@ It prints one line for each criterion of story S1.09, with the times, the window
 
 **Titles:** the check repeats only lines of the two tools that it knows, with names that come from macOS. Any other line could contain a title. It is counted but not shown, and criterion 8 is then not run. The logs of both tools have the whole output.
 
-It opens nothing and ends with `2` for the same reasons as `rescue`, and if `parktest` has saved positions, macOS does not give the resolution of a display, or the test applications could close themselves too early with your settings. `parktest` can still refuse to start later, for example because an application does not answer. The check shows its reason.
+It opens nothing and ends with `2` for the same reasons as `rescue`, and if `parktest` has saved positions, macOS does not give the resolution of a display, a window of the terminal application is not wholly on one display, or the test applications could close themselves too early with your settings. `parktest` can still refuse to start later, for example because an application does not answer. The check shows its reason.
 
 **To stop,** press Ctrl-C once. Hidden windows return first, which can take a minute or more with 200, and then the test windows close. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. It never ends `parktest` by force and never ends before it. If `parktest` still runs five minutes after it was asked to stop, and every five minutes after that, the check says how many windows are still hidden, goes on waiting and keeps the test windows open. Another Ctrl-C gives the same answer at once. If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application, wait until the check has ended, and then run `parktest restore`.
 
@@ -402,7 +402,7 @@ It opens nothing and ends with `2` for the same reasons as `rescue`, and if `par
 
 About ten minutes in all. Do not use the Mac during a run. The screens may blink.
 
-1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering.
+1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise.
 2. In this folder, build everything:
 
    ```sh
@@ -421,11 +421,11 @@ About ten minutes in all. Do not use the Mac during a run. The screens may blink
 
 Go on only if the run with 200 windows passed. The test windows close themselves 70 minutes after they opened, so do this soon.
 
-1. Open two more windows of **the same terminal application**, and go to this folder in both. Leave the first one alone. The windows of the terminal application stay in view.
+1. Open two more windows of **the same terminal application**, and go to this folder in both. Put both wholly on one display, like every other window of the terminal application. Leave the first one alone. The windows of the terminal application stay in view.
 2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until every other window has disappeared.
-3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other.
+3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other. Wait until the first window says "The crash was seen". If it does not within ten seconds, go on, and criterion 4 will not be run.
 4. In the third window, run `.build/release/parktest restore; echo "Exit status $?"`. Expect every window back in its place and exit status `0`. If it is not `0`, run the same command once more, and keep both outputs.
-5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
+5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
 
 **If something goes wrong:** press Ctrl-C in the first window. If a window is missing, run `.build/release/parktest restore`, then `.build/release/gather-windows`, and then `.build/release/parktest plan` to see the displays. Run `restore` before you press Ctrl-C if you want the test windows to return too.
 

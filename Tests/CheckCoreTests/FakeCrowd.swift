@@ -50,7 +50,7 @@ enum CrowdFault: CaseIterable, Sendable {
     var notOrdinary: Set<Int> = []
     /// Applications that do not say which windows they have.
     var silent: Set<Int32> = []
-    var parktestIsRunning = false
+    var parktestPids: Set<Int32>? = []
     /// Whether the check gets a look at this time after `parktest` has started.
     var canLook: (Duration) -> Bool = { _ in true }
     /// How many further times `parktest` is slow to end after it was asked to stop.
@@ -98,7 +98,9 @@ enum CrowdFault: CaseIterable, Sendable {
     var testApplicationIsRunning: Bool { alreadyRuns || tests.count > 0 || fault == .leavesATestApplication && opened > 0 }
     var tests: [Window] { (list ?? []).filter(\.isTest) }
 
-    func windows() -> [Window]? { list }
+    /// Until Ctrl-C.
+    var listFails = false
+    func windows() -> [Window]? { listFails && !wasStopped ? nil : list }
     func isOpen(_ window: Window) -> Bool { elsewhere.contains(window.number) }
     func ordinaryWindows(of pid: Int32) -> [Int: CGRect]? {
         silent.contains(pid) ? nil
@@ -301,14 +303,14 @@ enum CrowdFault: CaseIterable, Sendable {
     /// What somebody does by hand in the crash test. `restore` returns all but some.
     func hideForACrash() {
         parkingDisplay = Self.parking
-        (parktestIsRunning, parktestHasSavedPositions) = (true, true)
+        (parktestPids, parktestHasSavedPositions) = ([500], true)
         crashPlaces = tests.map { ($0.number, $0.frame) }
         for (number, _) in crashPlaces { change(number) { $0.frame.origin = Self.parking.origin } }
     }
 
     func crash() {
         parkingDisplay = nil
-        parktestIsRunning = false
+        parktestPids = []
         for (number, _) in crashPlaces { change(number) { $0.frame.origin = CGPoint(x: 0, y: 30) } }
     }
 

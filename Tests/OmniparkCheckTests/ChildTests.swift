@@ -231,15 +231,12 @@ import Testing
     }
 
     @Test func c4_seesWhetherAProgramRuns() throws {
-        let name = "probe\(UInt32.random(in: 0...UInt32.max))"
-        let program = URL.temporaryDirectory.appending(path: name)
-        try FileManager.default.createSymbolicLink(at: program, withDestinationURL: URL(filePath: "/bin/sleep"))
-        defer { try? FileManager.default.removeItem(at: program) }
-        #expect(!isProgramRunning(name))
+        #expect(processes(named: "probe\(UInt32.random(in: 0...UInt32.max))") == [])
         let children = Children(Settings())
-        _ = try children.start(URL(filePath: "/bin/sleep"), ["30"])
-        #expect(isProgramRunning("sleep"))
+        let pids = try (0..<2).map { _ in try children.start(URL(filePath: "/bin/sleep"), ["30"]).pid }
+        #expect(processes(named: "sleep")?.isSuperset(of: pids) == true)
         children.stopAll()
+        #expect(processes(named: "sleep")?.isDisjoint(with: pids) == true)
     }
 
     @Test func c3_findsTheProgramThatStartedAnother() throws {
