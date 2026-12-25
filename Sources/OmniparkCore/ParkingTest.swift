@@ -824,7 +824,7 @@ public final class ParkingTest {
         func belongsThere(_ index: Int) -> Bool {
             windows[index].parkedAt != nil || windows[index].target == windows[index].window.frame
         }
-        var silent: Set<Int32> = []
+        var silent = SilentApplications()
         let displaced = chosen.filter { index in
             guard isElsewhere(index), belongsThere(index), !windows[index].wasTaken,
                 windows[index].parkedAt != nil || windows[index].displacedTo == nil || !wasUsedWhileAdding
@@ -887,7 +887,7 @@ public final class ParkingTest {
         guard let frame = mac.frame(of: windows[index].window.number) else { return }
         if frame.isWithinOnePoint(of: windows[index].target) {
             windows[index].inPlaceAt = time
-        } else if let inPlaceAt = windows[index].inPlaceAt, wasUsed(since: inPlaceAt), parking?.frame.covers(frame) != true {
+        } else if let inPlaceAt = windows[index].inPlaceAt, wasUsed(since: inPlaceAt), parking?.frame.contains(frame.origin) != true {
             windows[index].wasTaken = true
         }
     }
@@ -943,7 +943,7 @@ public final class ParkingTest {
         // The owner is asked about last, because the other questions take time.
         func isWaiting(_ index: Int) -> Bool {
             lookWhetherTaken(index)
-            return !isBack(index) && !hasSlept && mayMove(index)
+            return !hasSlept && !isBack(index) && !hasSlept && mayMove(index)
         }
         /// Whether the application answered.
         func ask(_ index: Int) -> Bool {
@@ -977,7 +977,7 @@ public final class ParkingTest {
     /// displays from now, none has.
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: Array(windows.indices), on: physical)
-        var silent: Set<Int32> = []
+        var silent = SilentApplications()
         for index in windows.indices {
             let end = state(of: windows[index], skipping: &silent)
             // Read together with the state, because the owner can have moved the window since an earlier look.
@@ -991,6 +991,15 @@ public final class ParkingTest {
             if windows[index].parkedAt != nil || isStillDisplaced(index) || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
                 windows[index].end = end
             }
+        }
+        // Slow applications can make this take long, and then the first windows can have moved again.
+        for index in windows.indices where wasCreated && windows[index].hasReturned && !isOwn {
+            guard let frame = mac.frame(of: windows[index].window.number), let final = windows[index].final,
+                !frame.isWithinOnePoint(of: final)
+            else { continue }
+            windows[index].final = frame
+            windows[index].hasReturned = false
+            windows[index].end = .open(frame)
         }
     }
 
@@ -1020,11 +1029,11 @@ public final class ParkingTest {
     }
 
     private func state(of window: TestedWindow) -> WindowState {
-        var silent: Set<Int32> = []
+        var silent = SilentApplications()
         return state(of: window, skipping: &silent)
     }
 
-    private func state(of window: TestedWindow, skipping silent: inout Set<Int32>) -> WindowState {
+    private func state(of window: TestedWindow, skipping silent: inout SilentApplications) -> WindowState {
         if !isOwn, let saved = saved?.windows.first(where: { $0.number == window.window.number }) {
             return mac.state(of: saved, skipping: &silent)
         }

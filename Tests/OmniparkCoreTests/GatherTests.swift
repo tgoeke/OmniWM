@@ -52,9 +52,9 @@ import Testing
 
     @Test(.timeLimit(.minutes(1))) func c1_bringsBackManyWindows() throws {
         let mac = FakeMac()
-        for index in 0..<100 { mac.add(index % 2 == 0 ? notes : safari, rect(6000, Double(index), 1400, 1860)) }
+        for index in 0..<200 { mac.add(index % 2 == 0 ? notes : safari, rect(6000, Double(index), 1400, 1860)) }
         #expect(try gather(on: mac).status == 0)
-        #expect(mac.frames.count == 100 && mac.frames.allSatisfy { rect(0, 30, 3360, 1860).contains($0) })
+        #expect(mac.frames.count == 200 && mac.frames.allSatisfy { rect(0, 30, 3360, 1860).contains($0) })
     }
 
     @Test func c4_keepsRescuedWindowsApart() throws {

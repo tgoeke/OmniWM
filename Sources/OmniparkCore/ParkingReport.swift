@@ -255,7 +255,7 @@ extension TestedWindow {
     private var unseenText: String { end?.isGone == true ? "closed" : "closed, minimized or hidden, or macOS did not say where it was" }
 
     fileprivate var returnText: String {
-        guard parkedAt != nil || end != nil else { return "not tested" }
+        guard parkedAt != nil || end != nil || sizeOnReturn != nil else { return "not tested" }
         guard let sizeOnReturn else { return placeText }
         return "\(placeText). On the way back, its size was \(sizeOnReturn.text)"
     }

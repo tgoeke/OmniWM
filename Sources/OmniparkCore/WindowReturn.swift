@@ -24,6 +24,18 @@ enum WindowState {
     var isGone: Bool { if case .gone = self { true } else { false } }
 }
 
+/// The applications that kept a look at several windows waiting.
+struct SilentApplications {
+    private static let mostRefusals = 3
+    private var refusals: [Int32: Int] = [:]
+
+    func contains(_ pid: Int32) -> Bool { refusals[pid, default: 0] >= Self.mostRefusals }
+
+    mutating func note(_ pid: Int32, answers: Bool) {
+        refusals[pid, default: 0] += answers ? 1 : Self.mostRefusals
+    }
+}
+
 extension Duration {
     /// Nothing waits for this long, so it is not a setting. The two clocks are read one after the other,
     /// and a smaller difference between them does not show that the Mac slept.
@@ -67,11 +79,12 @@ extension ParkingMac {
         }
     }
 
-    /// For several windows, one after the other. An application that answers nothing at all is asked only once.
-    func state(of window: SavedWindows.Window, skipping silent: inout Set<Int32>) -> WindowState {
+    /// For several windows, one after the other. An application that answers nothing at all is asked only once,
+    /// and one that does not answer for some of its windows only a few times.
+    func state(of window: SavedWindows.Window, skipping silent: inout SilentApplications) -> WindowState {
         if silent.contains(window.pid) { return .noAnswer }
         let state = state(of: window)
-        if case .noAnswer = state, !answers(window.pid) { silent.insert(window.pid) }
+        if case .noAnswer = state { silent.note(window.pid, answers: answers(window.pid)) }
         return state
     }
 
@@ -84,15 +97,14 @@ extension ParkingMac {
         noticing: (CGSize) -> Void = { _ in }
     ) throws(NoAnswer) {
         let mark = sleepMark
-        func look() {
-            guard let size = frame(of: window)?.size, !size.isWithinOnePoint(of: target.size) else { return }
-            noticing(size)
-        }
-        look()
+        func look(at size: CGSize) { if !size.isWithinOnePoint(of: target.size) { noticing(size) } }
+        if let size = frame(of: window)?.size { look(at: size) }
         try setPosition(target.origin, of: window)
         // A window in its place with another size is corrected at once, so that nobody sees it change later.
-        _ = wait(for: window, limits: limits) { CGRect(origin: $0.origin, size: target.size).isWithinOnePoint(of: target) }
-        look()
+        _ = wait(for: window, limits: limits) { frame in
+            look(at: frame.size)
+            return CGRect(origin: frame.origin, size: target.size).isWithinOnePoint(of: target)
+        }
         if let now = frame(of: window), !now.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
             // The size can change on the way to a display with another scale.
             try setSize(target.size, of: window)
@@ -102,17 +114,12 @@ extension ParkingMac {
         if let now = frame(of: window), !hasSlept(since: mark), let other = target.size.stepOnTheWay(from: now.size), mayCorrect() {
             // At the edge between two displays, macOS can accept the size and change nothing.
             // It takes another size, and then the right one.
-            // An application can refuse the right size and take the other one. Then the size from before was better.
-            let isCloser = { (size: CGSize) in now.size.distance(to: target.size) < size.distance(to: target.size) }
             try setSize(other, of: window)
             _ = wait(for: window, limits: limits) { $0.size != now.size }
             guard !hasSlept(since: mark), mayCorrect() else { return }
             try setSize(target.size, of: window)
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
-            guard let last = frame(of: window), isCloser(last.size), !hasSlept(since: mark), mayCorrect() else { return }
-            try setSize(now.size, of: window)
-            try setPosition(target.origin, of: window)
         }
     }
 
@@ -128,18 +135,16 @@ extension ParkingMac {
 }
 
 extension CGSize {
-    func distance(to other: CGSize) -> CGFloat { max(abs(width - other.width), abs(height - other.height)) }
+    func isWithinOnePoint(of other: CGSize) -> Bool {
+        abs(width - other.width) <= 1 && abs(height - other.height) <= 1
+    }
 
-    func isWithinOnePoint(of other: CGSize) -> Bool { distance(to: other) <= 1 }
-
-    /// A size to ask for before this one. Where the other size is wrong, it is clearly smaller than this one and
-    /// clearly different from the other. Nil if the other is right.
+    /// A size to ask for before this one: clearly smaller where the other size is too large. Nil if it is not.
+    /// One that is too small is left, because an application may refuse to make it larger, but not smaller.
     func stepOnTheWay(from other: CGSize) -> CGSize? {
         func step(to length: CGFloat, from other: CGFloat) -> CGFloat {
             let sizeStep = 30.0
-            guard abs(other - length) > 1 else { return length }
-            let isTaken = abs(length - sizeStep - other) < sizeStep / 2
-            return max(1, length - (isTaken ? 2 : 1) * sizeStep)
+            return other - length > 1 ? max(1, length - sizeStep) : length
         }
         let size = CGSize(width: step(to: width, from: other.width), height: step(to: height, from: other.height))
         return size == self ? nil : size

@@ -39,6 +39,22 @@ import Testing
         #expect(throws: NoAnswer.self) { try find(100, silent: [0]) }
     }
 
+    /// 100 windows that do not answer cost 200 requests here, and `SilentApplications` stops that much earlier.
+    @Test mutating func manySilentWindowsDoNotMultiply() throws {
+        var count = 0
+        for number in 100..<200 {
+            #expect(throws: NoAnswer.self) { try find(number, among: 0..<100, silent: Set(0..<100)) }
+            count += asked.count
+        }
+        #expect(count == 200)
+        var silent = SilentApplications()
+        for _ in 0..<3 {
+            #expect(!silent.contains(1))
+            silent.note(1, answers: true)
+        }
+        #expect(silent.contains(1) && !silent.contains(2))
+    }
+
     @Test mutating func findsAWindowThatAnswersAgain() throws {
         for _ in 0..<3 { #expect(throws: NoAnswer.self) { try find(100, silent: [0]) } }
         #expect(try find(100) == 0)

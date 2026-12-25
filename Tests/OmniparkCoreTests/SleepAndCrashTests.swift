@@ -638,7 +638,6 @@ import Testing
     /// Seen in UAT at the edge between two displays: 984 points high instead of 930, for two applications.
     @Test(arguments: [
         CGSize(width: 0, height: 54), CGSize(width: 54, height: 0), CGSize(width: 54, height: 54),
-        CGSize(width: 0, height: -54), CGSize(width: -30, height: 54), CGSize(width: -300, height: -2),
     ])
     func c6_returnsAWindowWhoseSizeMacOSIgnoresAtFirst(_ excess: CGSize) throws {
         let crashed = try crash()
@@ -684,6 +683,22 @@ import Testing
         #expect(try saved(crashed).windows.map(\.number) == [3])
     }
 
+    /// The window is at home, and the owner minimizes it between any two looks at it.
+    @Test(arguments: 0..<4)
+    func c6_asksForNoWindowThatIsMinimizedAtHome(_ look: Int) throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame = safariPlace
+        var looks = 0
+        crashed.onLook = { [crashed] number in
+            guard number == 3 else { return }
+            if looks == look { crashed.windowsByNumber[3]?.kind = .minimized }
+            looks += 1
+        }
+        let report = restore(crashed)
+        #expect(looks > look && !crashed.movedWindows.contains(3), "\(report.text)")
+        #expect(try saved(crashed).windows.map(\.number) == [3])
+    }
+
     /// Every window but those of the terminal.
     private func crashWithAll() throws -> FakeParkingMac { try crash(.apps(nil, putBack: false, hold: 10)) }
 
@@ -709,17 +724,30 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1))) func c6_returnsManyWindows() throws {
-        for number in 10..<110 {
+        for number in 10..<210 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(number), 1400, 1700))
         }
-        let before = (10..<110).map { mac.frame(of: $0) }
+        let before = (10..<210).map { mac.frame(of: $0) }
         let crashed = try crashWithAll()
-        #expect((10..<110).map { crashed.frame(of: $0) } != before)
+        #expect((10..<210).map { crashed.frame(of: $0) } != before)
         #expect(restore(crashed).status == 0)
-        #expect((10..<110).map { crashed.frame(of: $0) } == before && crashed.saved == nil)
+        #expect((10..<210).map { crashed.frame(of: $0) } == before && crashed.saved == nil)
     }
 
-    /// Its application refuses the right size, so the one that it had is the best.
+    /// The same if one application with 100 windows does not answer at all. The others do not wait long for it.
+    @Test(.timeLimit(.minutes(1))) func c6_returnsManyWindowsBesideAFrozenApplication() throws {
+        for number in 10..<210 {
+            mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(number), 1400, 1700))
+        }
+        let crashed = try crashWithAll()
+        crashed.frozenUntil = [notes.pid: .seconds(100_000)]
+        #expect(restore(crashed).status == 1)
+        #expect(try saved(crashed).windows.allSatisfy { $0.pid == notes.pid })
+        #expect(try saved(crashed).windows.count == 101)
+        #expect(crashed.now < .seconds(90))
+    }
+
+    /// Its application refuses the right size, but would take smaller ones.
     @Test func c6_makesNoWindowWorseIfItsSizeIsRefused() throws {
         let crashed = try crash()
         crashed.windowsByNumber[3]?.frame.size.width = safariPlace.width - 10

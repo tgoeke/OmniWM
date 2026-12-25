@@ -987,8 +987,9 @@ import Testing
     }
 
     /// The owner drags a window that is back, at any moment before the display is removed.
-    @Test(arguments: 0..<4)
-    func c3_doesNotUndoADragBeforeTheRemoval(_ reading: Int) throws {
+    /// The second place overlaps the parking display with one corner.
+    @Test(arguments: 0..<4, [CGPoint(x: 3600, y: 300), CGPoint(x: 4900, y: 1700)])
+    func c3_doesNotUndoADragBeforeTheRemoval(_ reading: Int, _ place: CGPoint) throws {
         addAppWindows()
         var (isReturning, readings) = (false, 0)
         var actionsBefore: Int?
@@ -1001,29 +1002,31 @@ import Testing
             else { return }
             if readings == reading {
                 mac.lastInput = mac.awake
-                mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 3600, y: 300)
+                mac.windowsByNumber[3]?.frame.origin = place
                 mac.now += .milliseconds(10)
                 actionsBefore = mac.actions.count
             }
             readings += 1
         }
-        let report = try runApps("Notes", "Safari")
+        // Without the usual check that no window is on the parking display, because the owner put it there.
+        let test = ParkingTest(.apps(["Notes", "Safari"], putBack: false), on: mac, settings: Settings())
+        let report = try #require(test).run()
         // Otherwise this case tests nothing.
         let before = try #require(actionsBefore)
         #expect(!mac.actions[before...].contains(.position(3, CGPoint(x: 3500, y: 200))), "\(report.text)")
-        #expect(mac.frame(of: 3)?.origin == CGPoint(x: 3600, y: 300) && mac.saved != nil, "\(report.text)")
+        #expect(mac.frame(of: 3)?.origin == place && mac.saved != nil, "\(report.text)")
     }
 
-    /// As many as an owner can have, and more. Each is wide, so that the places on the main display overlap.
+    /// More than an owner can have. Each is wide, so that the places on the main display overlap.
     @Test(.timeLimit(.minutes(1))) func c15_hidesAndReturnsManyWindows() throws {
-        for number in 1...100 {
+        for number in 1...200 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(30 + number), 1400, 1700))
         }
-        let before = (1...100).map { mac.frame(of: $0) }
+        let before = (1...200).map { mac.frame(of: $0) }
         let report = try run(.apps(nil, putBack: false))
         #expect(report.status == 0 && mac.saved == nil, "\(report.text)")
-        #expect((1...100).map { mac.frame(of: $0) } == before)
-        #expect(Set(mac.movedWindows).count == 100)
+        #expect((1...200).map { mac.frame(of: $0) } == before)
+        #expect(mac.movedWindows.count == 200)
     }
 
     /// Every window is slow to refuse, and its application still answers other questions.
@@ -1082,6 +1085,74 @@ import Testing
         }
         let report = try #require(ParkingTest(.apps(nil, putBack: false), on: again, settings: Settings())).run()
         #expect(again.frame(of: 8)?.minX == 3360 && again.saved != nil, "\(report.text)")
+    }
+
+    /// While the last application is asked at the end, a window that was checked already moves.
+    @Test func c15_savesAWindowThatMovesAfterItWasChecked() throws {
+        func run(moveAt ask: Int?) throws -> (asks: Int, mac: FakeParkingMac, report: ParkingReport) {
+            let mac = FakeParkingMac()
+            mac.add(1, notes, rect(-2000, 0, 800, 600))
+            mac.add(3, safari, rect(3500, 200, 900, 700))
+            var asks = 0
+            mac.onAsk = {
+                asks += 1
+                if asks == ask { mac.windowsByNumber[1]?.frame.origin = CGPoint(x: 100, y: 100) }
+            }
+            let test = ParkingTest(.apps(["Notes", "Safari"], putBack: false), on: mac, settings: Settings())
+            let report = try #require(test).run()
+            return (asks, mac, report)
+        }
+        let first = try run(moveAt: nil)
+        #expect(first.report.status == 0)
+        let second = try run(moveAt: first.asks)
+        #expect(second.mac.frame(of: 1)?.minX == 100 && second.mac.saved != nil && second.report.status == 1)
+    }
+
+    /// The size is wrong only while the window is on its way.
+    @Test func c4_saysThatTheSizeChangedOnTheWay() throws {
+        addAppWindows()
+        var moves = 0
+        mac.onMove = { [mac] number in
+            moves += 1
+            guard moves == 2 else { return }
+            let home = mac.windowsByNumber[number]?.frame ?? .zero
+            mac.windowsByNumber[number]?.frame = CGRect(x: home.minX - 500, y: home.minY, width: 500, height: 600)
+            mac.after(.milliseconds(300)) { mac.windowsByNumber[number]?.frame = home }
+        }
+        let report = try runApps("Notes")
+        #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
+        #expect(report.status == 1 && report.text.contains("On the way back, its size was 500 x 600 points"), "\(report.text)")
+    }
+
+    @Test func c15_saysThatAWindowThatWasNotHiddenChangedItsSize() throws {
+        stopAfterTheFirstOfTwo()
+        mac.onRemove = { [mac] in mac.windowsByNumber[8]?.frame = rect(3360, 440, 1000, 1489) }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.frame(of: 8) == rect(3365, 632, 1680, 1489) && mac.saved == nil, "\(report.text)")
+        #expect(report.text.contains("On the way back, its size was 1000 x 1489 points"), "\(report.text)")
+    }
+
+    /// The Mac sleeps while the first of many windows returns, and macOS then gives no place for the others. They
+    /// are not asked about one by one before the displays are steady.
+    @Test func c12_asksForNothingRightAfterSleep() throws {
+        for number in 1...20 { mac.add(number, safari, rect(200, Double(number * 30), 800, 600)) }
+        var wokeAt: Duration?
+        mac.at(.seconds(15)) { [mac] in
+            mac.stopWasRequested = true
+            mac.onMove = { _ in
+                mac.onMove = { _ in }
+                mac.sleep(for: .seconds(30))
+                wokeAt = mac.now
+                mac.withoutPlace = Set(2...20)
+                mac.frozenUntil = [safari.pid: mac.now + .seconds(300)]
+                mac.after(.seconds(4)) { mac.withoutPlace = [] }
+                mac.after(.seconds(5)) { mac.frozenUntil = [:] }
+            }
+        }
+        var steadyAt: Duration?
+        mac.onSay = { [mac] in if $0.contains("The Mac slept") { steadyAt = steadyAt ?? mac.now } }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(try #require(steadyAt) - #require(wokeAt) < .seconds(15), "\(report.text)")
     }
 
     /// The window has no place at one moment, is at home at the next, and moves seconds later.

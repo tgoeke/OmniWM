@@ -109,7 +109,9 @@ import Testing
         for size in [CGSize(width: 400, height: 400), CGSize(width: 600, height: 800), CGSize(width: 960, height: 760)] {
             _ = placement.place(size)
         }
+        var other = placement
         #expect(placement.place(CGSize(width: 1000, height: 741)).origin == CGPoint(x: 0, y: 59))
+        #expect(other.place(CGSize(width: 1000, height: 743)).origin == CGPoint(x: 0, y: 57))
     }
 
     /// Each one covers a part of all title bars before it. The time and the memory must not multiply.

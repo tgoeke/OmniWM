@@ -93,7 +93,7 @@ public struct ParkingRestore {
             return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         var mark = mac.sleepMark
-        var silent: Set<Int32> = []
+        var silent = SilentApplications()
         var windows = saved.windows.map { window in
             let state = mac.state(of: window, skipping: &silent)
             return Window(
@@ -121,8 +121,8 @@ public struct ParkingRestore {
         }
 
         let visible = mac.usableDisplays(displays.physical)
-        silent = []
-        for index in windows.indices where windows[index].state.frame != nil {
+        silent = SilentApplications()
+        for index in windows.indices {
             // Only a window that its application reports can be back. Any other one may be closed but kept.
             windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
             guard case .open(let frame) = windows[index].state else { continue }
@@ -190,7 +190,7 @@ public struct ParkingRestore {
     private func moveOnce(
         _ windows: inout [Window], _ chosen: [Int], since mark: SleepMark, while mayMove: () -> Bool = { true }
     ) {
-        var silent: Set<Int32> = []
+        var silent = SilentApplications()
         // An application that did not answer before comes last, so that it does not hold up the others.
         let turns = chosen.sorted { one, other in
             let isLate = [one, other].map { if case .noAnswer = windows[$0].state { 1 } else { 0 } }
@@ -201,7 +201,7 @@ public struct ParkingRestore {
             // The owner can have hidden or minimized it while the others returned.
             windows[index].state = mac.state(of: saved, skipping: &silent)
             guard case .open = windows[index].state, let target = windows[index].target,
-                !look(at: &windows[index]), !windows[index].isTaken, mayMove(), !mac.hasSlept(since: mark)
+                look(at: &windows[index]) == false, !windows[index].isTaken, mayMove(), !mac.hasSlept(since: mark)
             else { continue }
             windows[index].wasAsked = true
             do {
@@ -209,17 +209,17 @@ public struct ParkingRestore {
                 _ = look(at: &windows[index])
             } catch {
                 windows[index].state = .noAnswer
-                if !mac.answers(saved.pid) { silent.insert(saved.pid) }
+                silent.note(saved.pid, answers: mac.answers(saved.pid))
             }
         }
         mac.wait(limits.lastLookPause)
     }
 
-    /// Whether it is in its place. If it was there before, and then came a click or a key press, the owner may have
+    /// Whether it is in its place. Nil if macOS gives no place for it, because it was hidden or closed. If it was there before, and then came a click or a key press, the owner may have
     /// moved it.
-    private func look(at window: inout Window) -> Bool {
+    private func look(at window: inout Window) -> Bool? {
         let time = mac.awake
-        guard let target = window.target, let frame = mac.frame(of: window.saved.number) else { return false }
+        guard let target = window.target, let frame = mac.frame(of: window.saved.number) else { return nil }
         if frame.isWithinOnePoint(of: target) {
             window.inPlaceAt = time
             return true
@@ -247,7 +247,7 @@ public struct ParkingRestore {
             mac.wait(limits.returnPause)
             guard isUnchanged(displays, like: saved) else { return false }
             // Every window, because the displays can change after the owner moved one.
-            let misplaced = windows.indices.filter { !look(at: &windows[$0]) && !windows[$0].isTaken }
+            let misplaced = windows.indices.filter { look(at: &windows[$0]) == false && !windows[$0].isTaken }
             if edge.contains(where: misplaced.contains) {
                 moveOnce(&windows, edge, since: mark) { mac.lastInput.map { $0 < start } ?? true }
             }

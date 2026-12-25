@@ -4,7 +4,8 @@ import CoreGraphics
 struct Placement {
     /// Leaves the title bar of the window behind in view.
     static let offset: CGFloat = 30
-    private static let titleBarHeight: CGFloat = 28
+    /// As much of a title bar as is easy to click.
+    private static let titleBarHeight: CGFloat = 15
 
     let area: CGRect
     /// Since the places started again from the first one.

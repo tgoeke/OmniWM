@@ -241,6 +241,20 @@ import Testing
         #expect(crashed.frame(of: 1)?.minX == -2301 || crashed.saved != nil, "\(report.text)")
     }
 
+    /// For a moment, macOS and the application both leave the window out, as if it was closed.
+    @Test func c4_restoreForgetsNoWindowThatSeemedClosed() throws {
+        let crashed = try crash()
+        crashed.onMove = { [crashed] number in
+            guard number == 1, var window = crashed.windowsByNumber[1] else { return }
+            crashed.onMove = { _ in }
+            crashed.windowsByNumber[1] = nil
+            window.frame.origin = CGPoint(x: 100, y: 100)
+            crashed.after(.milliseconds(700)) { crashed.windowsByNumber[1] = window }
+        }
+        let report = ParkingRestore(on: crashed, settings: try file("{}")).run()
+        #expect(crashed.frame(of: 1)?.minX == 100 && crashed.saved != nil, "\(report.text)")
+    }
+
     /// The owner drags a window that is back, at any time in the seconds that `restore` takes. Then a display
     /// changes for a moment, or not.
     @Test(arguments: [1500, 1700, 1900, 2100, 2500, 4000], [true, false])
