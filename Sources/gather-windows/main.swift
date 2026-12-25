@@ -42,7 +42,7 @@ let finished = Mutex<Report?>(nil)
 /// Says so if there is no log. Only the first call counts.
 func finishLog(_ text: String, status: Int32) {
     let result = text + (mistakes.map { "\n" + $0 } ?? "")
-    if let problem = log?.finish(result, status: status) { say(problem, to: STDERR_FILENO) }
+    if let problem = log?.end(result, status: status) { say(problem, to: STDERR_FILENO) }
 }
 
 // Every step after RunningMac(request:) has its own limit, so this only ends a run that has moved nothing,
@@ -51,7 +51,7 @@ Thread.detachNewThread {
     Thread.sleep(forTimeInterval: max(0, (start + limits.watchdog - .now).inSeconds))
     if let report = finished.withLock({ $0 }) {
         // Nobody reads the output, but the log still gets the result.
-        _ = log?.finish(report.text, status: report.status)
+        _ = log?.end(report.text, status: report.status)
         _exit(report.status)
     }
     let silence = "macOS did not answer. Nothing was moved."

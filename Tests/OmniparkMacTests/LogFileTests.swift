@@ -35,12 +35,8 @@ import Testing
         try Data(text.utf8).write(to: URL(filePath: folder.path + "/" + name))
     }
 
-    /// The first line of a real log with this name.
-    private func start(of name: String) -> String {
-        let parts = name.split(separator: "-")
-        let tool = parts.dropFirst().dropLast().joined(separator: "-")
-        return "\(tool) --all, process \(parts.last?.prefix { $0 != "." } ?? ""), started today\n"
-    }
+    /// The first line of a real log.
+    private let start = RunLog.marker + "parktest --all, process 7, started today\n"
 
     private func mode(_ path: String) throws -> Int? {
         try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
@@ -50,13 +46,13 @@ import Testing
 
     @Test func c1_eachTextIsWrittenOnceTheRunHasWaited() throws {
         let log = log()
-        for (text, all) in [("one\n", "one\n"), ("two é\n", "one\ntwo é\n")] {
+        for (text, all) in [(start, start), ("two é\n", start + "two é\n")] {
             log.write(text)
             log.catchUp()
             #expect(try String(contentsOfFile: log.path, encoding: .utf8) == all)
         }
         #expect(log.close() == nil)
-        #expect(folder.last() == .found(path: log.path, text: Data("one\ntwo é\n".utf8)))
+        #expect(folder.last() == .found(path: log.path, text: Data((start + "two é\n").utf8)))
         #expect(log.path.hasSuffix("/20270115T080000.000Z-parktest-42.log"))
     }
 
@@ -73,6 +69,12 @@ import Testing
         #expect(status == number && text.hasSuffix("  The run was INTERRUPTED by signal \(number), so it has no result\n"))
     }
 
+    /// The run ends by itself while the signal still writes the last line on a slow disk.
+    @Test func c1_theEndOfTheRunDoesNotCutOffAnInterruption() throws {
+        let (text, status) = try endProbe(with: [], requests: 0)
+        #expect(status == SIGINT && text.hasSuffix("  The run was INTERRUPTED by signal 2, so it has no result\n"))
+    }
+
     /// After `nohup`, a closed terminal window must still end nothing.
     @Test func c1_anIgnoredSignalStaysIgnored() throws {
         let (text, status) = try endProbe(with: [SIGHUP, SIGKILL], through: "/usr/bin/nohup")
@@ -81,7 +83,7 @@ import Testing
 
     /// Starts a real process that asks an invented window to move 300 times and gets no answer to the last request.
     /// Gives its log, and the signal that ended it.
-    private func endProbe(with signals: [Int32], through starter: String? = nil) throws -> (text: String, status: Int32) {
+    private func endProbe(with signals: [Int32], through starter: String? = nil, requests: Int = 300) throws -> (text: String, status: Int32) {
         let program = try #require(Bundle(for: LogFileTests.self).executableURL).resolvingSymlinksInPath()
         var products = program
         while !FileManager.default.isExecutableFile(atPath: products.appending(path: "LogProbe").path) {
@@ -92,7 +94,7 @@ import Testing
         let (process, output) = (Process(), Pipe())
         let probe = products.appending(path: "LogProbe")
         process.executableURL = starter.map { URL(filePath: $0) } ?? probe
-        process.arguments = (starter == nil ? [] : [probe.path]) + [home.path, "300"]
+        process.arguments = (starter == nil ? [] : [probe.path]) + [home.path, "\(requests)"]
         // macOS gives this folder to a program instead of the real home folder.
         process.environment = ["CFFIXED_USER_HOME": home.path]
         process.standardOutput = output
@@ -104,12 +106,12 @@ import Testing
             if number != signals.last { Thread.sleep(forTimeInterval: 0.3) }
         }
         process.waitUntilExit()
-        #expect(answer == "waiting\n" && process.terminationReason == .uncaughtSignal)
+        #expect(answer == (requests > 0 ? "waiting\n" : "") && process.terminationReason == .uncaughtSignal)
 
         guard case .found(_, let data) = folder.last() else { throw CocoaError(.fileNoSuchFile) }
         let text = String(decoding: data, as: UTF8.self)
-        for number in 1...300 { #expect(text.contains("asked to move to (\(number), 0)")) }
-        #expect(text.components(separatedBy: "the request took").count - 1 == 299)
+        for number in 0...requests where number > 0 { #expect(text.contains("asked to move to (\(number), 0)")) }
+        #expect(text.components(separatedBy: "the request took").count - 1 == max(0, requests - 1))
         #expect(text.hasSuffix("\n") && !text.contains("Result"))
         return (text, process.terminationStatus)
     }
@@ -237,7 +239,7 @@ import Testing
     @Test func c6_deletesOnlyOldLogs() throws {
         try makeFolder()
         let old = (0..<60).map { LogFolder.name(tool: $0 % 2 == 0 ? "parktest" : "gather-windows", date: Date(timeIntervalSince1970: Double($0)), pid: 7) }
-        for name in old { try put(name, start(of: name)) }
+        for name in old { try put(name, start) }
         // The owner's, and some that only look similar.
         let others = [
             ".DS_Store", "notes.log", "19700101T000000.000Z-parktest-7.log.bak", "19700101T000000.000Z-parktest-7.txt",
@@ -246,7 +248,8 @@ import Testing
             // The name is right, but not what is in it.
             "19700101T000000.500Z-parktest-7.log",
         ]
-        for name in others { try put(name) }
+        // Even with the first line that a log had before it got its marker.
+        for name in others { try put(name, "parktest notes, process 7, started by hand\n") }
         // Not files, although the names fit.
         let outside = root.appending(path: "outside.log")
         try Data("keep".utf8).write(to: outside)
@@ -271,7 +274,7 @@ import Testing
         }
         for second in 2..<51 {
             let name = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: Double(second)), pid: 7)
-            try put(name, start(of: name))
+            try put(name, start)
         }
         let log = log()
         log.write("new\n")
@@ -284,14 +287,14 @@ import Testing
         try makeFolder()
         for second in 0..<50 {
             let name = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1_900_000_000 + Double(second)), pid: 7)
-            try put(name, start(of: name))
+            try put(name, start)
         }
         let log = log()
-        log.write("new\n")
+        log.write(start)
         #expect(log.close() == nil)
         #expect(try names(folder).count == 50)
         #expect(FileManager.default.fileExists(atPath: log.path))
-        #expect(folder.last() == .found(path: log.path, text: Data("new\n".utf8)))
+        #expect(folder.last() == .found(path: log.path, text: Data(start.utf8)))
     }
 
     @Test func c6_followsNoLinkToAnotherFolder() throws {
@@ -316,13 +319,26 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [])
         try makeFolder()
         for (second, tool) in [(1, "parktest"), (2, "parktest"), (3, "gather-windows")] {
-            try put(LogFolder.name(tool: tool, date: Date(timeIntervalSince1970: Double(second)), pid: 7), "log \(second)")
+            try put(LogFolder.name(tool: tool, date: Date(timeIntervalSince1970: Double(second)), pid: 7), start + "log \(second)")
         }
         try put("zzz.log")
         let before = try names(folder)
         let answer = folder.last().answer(for: folder)
-        #expect(answer.text == "\(folder.path)/19700101T000003.000Z-gather-windows-7.log\n\nlog 3" && answer.status == 0)
+        #expect(answer.text == "\(folder.path)/19700101T000003.000Z-gather-windows-7.log\n\n\(start)log 3" && answer.status == 0)
         #expect(try names(folder) == before)
+    }
+
+    /// A file of the owner that has the name of a log can have a title in it.
+    @Test func printsNoFileWithoutTheMarker() throws {
+        try makeFolder()
+        let name = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1), pid: 7)
+        try put(name, start)
+        for (second, text) in [(2.0, "parktest notes, process 7, started by hand\n"), (3, ""), (4, " " + start)] {
+            try put(LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: second), pid: 7), text)
+        }
+        #expect(folder.last() == .found(path: folder.path + "/" + name, text: Data(start.utf8)))
+        try FileManager.default.removeItem(atPath: folder.path + "/" + name)
+        #expect(folder.last() == .none)
     }
 
     @Test func theFolderIsTheOneInTheREADME() {

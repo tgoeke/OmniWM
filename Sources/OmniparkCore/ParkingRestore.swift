@@ -138,12 +138,20 @@ public struct ParkingRestore {
         if !closed.isEmpty {
             mac.wait(limits.lastLookPause)
             // One that was back can have moved during the pause, and its saved place would be deleted too.
-            let back = open.filter { windows[$0].isBack }
+            let back = windows.indices.filter { windows[$0].isBack }
             for index in closed + back { look(at: index) }
             // These seem closed for the first time.
             for index in back where windows[index].state.isGone { windows[index].state = .noPlace }
         }
         for window in windows { mac.note(.ended(window.saved.number, window.isBack ? .back : window.state.asEnd)) }
+        // Otherwise a window can be back where it belonged before, and its saved place would be deleted.
+        guard isUnchanged(displays, like: saved), !mac.hasSlept(since: mark) else {
+            return ParkingReport(
+                lines: [
+                    "The displays changed or the Mac slept at the end, so the windows may not be in their place.",
+                    "The saved positions were kept. Run parktest restore again.",
+                ], status: 1)
+        }
         return report(windows, saved, displays)
     }
 

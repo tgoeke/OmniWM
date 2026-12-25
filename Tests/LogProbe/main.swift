@@ -4,7 +4,8 @@ import OmniparkCore
 import OmniparkMac
 
 // Usage: LogProbe HOME REQUESTS. Asks an invented window to move, writes the log in the folder HOME, and never gets
-// an answer to the last request. The test then ends it with a signal.
+// an answer to the last request. The test then ends it with a signal. With 0 requests, it sends itself Ctrl-C and ends
+// normally at the same time, and its disk is slow.
 let arguments = CommandLine.arguments
 guard arguments.count == 3, let requests = Int(arguments[2]), LogFolder.standard.path.hasPrefix(arguments[1]) else {
     print("wrong folder: \(LogFolder.standard.path)")
@@ -38,8 +39,25 @@ struct InventedMac: Mac {
     }
 }
 
+/// Needs longer for the last line than the run needs to end.
+struct SlowLog: LogWriter {
+    let file: LogFile
+    func write(_ text: String) { file.write(text) }
+    func catchUp() { file.catchUp() }
+    func close() -> String? {
+        usleep(300_000)
+        return file.close()
+    }
+}
+
 let file = LogFile(tool: "parktest", patience: .seconds(5))
-let log = RunLog("probe", pid: getpid(), to: file, start: Date())
+let log = RunLog("probe", pid: getpid(), to: SlowLog(file: file), start: Date())
 let interruptions = logInterruptions(in: log)
 let mac = LoggedMac(InventedMac(requests: requests, file: file), log: log, start: .now) { nil }
+if requests == 0 {
+    kill(getpid(), SIGINT)
+    while !log.wasInterrupted { usleep(1000) }
+    _ = log.end("one", status: 0)
+    exit(0)
+}
 for number in 1...requests { try mac.setPosition(CGPoint(x: number, y: 0), of: 1) }
