@@ -79,14 +79,21 @@ public struct Gather: Sendable {
         }
     }
 
+    private struct Listed {
+        var windows: [ListedWindow]
+        /// False if macOS refused to say of a window whether it is open.
+        var isComplete: Bool
+    }
+
     private func look(at mac: any MacReader, target: Display) -> (Findings, [Move], Seen) {
         let applications = mac.applications
         let answers = runTogether(applications, until: start + limits.reading) { try? mac.windows(of: $0) }
         let reported = answers.compactMapValues { $0 }
-        let listed = listedWindows(on: mac, until: lastAnswer)
+        let answer = listedWindows(on: mac, until: lastAnswer)
+        let listed = answer?.windows
 
         var findings = Findings()
-        findings.hasWindowList = listed != nil
+        findings.hasWindowList = answer?.isComplete ?? false
         findings.unchecked = applications.filter { application in
             guard reported[application] == nil, mac.isRunning(application) else { return false }
             // Many background helpers never answer, and have no window to lose.
@@ -130,28 +137,31 @@ public struct Gather: Sendable {
         if options.dryRun, !findings.leftBehind.isEmpty { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
         let deadline = lastAnswer
         findings.displaysChanged = runTogether([0], until: deadline) { _ in mac.displaysHaveChanged() }[0] ?? true
-        guard !findings.leftBehind.isEmpty, let listed = listedWindows(on: mac, until: deadline) else { return }
-        let list = WindowList(listed.filter { seen.lost.contains($0.number) }, reported: seen.reported)
+        // An incomplete list cannot show that a window came back.
+        guard !findings.leftBehind.isEmpty, let listed = listedWindows(on: mac, until: deadline), listed.isComplete
+        else { return }
+        let list = WindowList(listed.windows.filter { seen.lost.contains($0.number) }, reported: seen.reported)
         findings.leftBehind = LeftBehind(list, reported: seen.reported, displays: mac.displays)
     }
 
     private var lastAnswer: Instant { max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook) }
 
     /// Those on the screen, front to back, and then the open ones that macOS does not list there, because
-    /// they are wholly outside every display. Nil if macOS does not say everything.
-    private func listedWindows(on mac: any MacReader, until deadline: Instant) -> [ListedWindow]? {
-        let answer = runTogether([0], until: deadline) { _ -> [ListedWindow]? in
+    /// they are wholly outside every display. Nil if macOS gives no list.
+    private func listedWindows(on mac: any MacReader, until deadline: Instant) -> Listed? {
+        let answer = runTogether([0], until: deadline) { _ -> Listed? in
             guard let listed = mac.listedWindows(), var others = mac.offScreenWindows() else { return nil }
+            var isComplete = true
             let refused = refusedNumbers(others, on: mac)
             if !refused.isEmpty {
                 // A window that has just closed is gone now. For any other one, it is not known if it is lost.
-                guard let again = mac.offScreenWindows(), refused.isDisjoint(with: refusedNumbers(again, on: mac))
-                else { return nil }
-                others = again
+                let again = mac.offScreenWindows()
+                isComplete = again.map { refused.isDisjoint(with: refusedNumbers($0, on: mac)) } ?? false
+                others = again ?? others
             }
             let numbers = Set(listed.map(\.number))
-            return listed
-                + others.filter { $0.isOpenHere == true && !numbers.contains($0.window.number) }.map(\.window)
+            let beyond = others.filter { $0.isOpenHere == true && !numbers.contains($0.window.number) }
+            return Listed(windows: listed + beyond.map(\.window), isComplete: isComplete)
         }
         return answer[0] ?? nil
     }

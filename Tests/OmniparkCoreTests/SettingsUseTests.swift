@@ -100,7 +100,7 @@ import Testing
             """))
         let mac = FakeMac(listTakes: 0.5)
         let report = Gather(try GatherOptions(["--dry-run"]), limits: limits, start: .now - limits.whole).run(on: mac)
-        #expect(report.text.contains("macOS gave no window list") != arrives, "\(report.text)")
+        #expect(report.text.contains("macOS gave no complete window list") != arrives, "\(report.text)")
     }
 
     // MARK: 4

@@ -521,7 +521,7 @@ import Testing
     @Test func c15_saysWhenThereIsNoWindowList() throws {
         for mac in [FakeMac(givesList: false), FakeMac(givesOffScreenList: false)] {
             let report = try gather(on: mac)
-            #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
+            #expect(report.status == 1 && report.text.contains("macOS gave no complete window list"))
         }
     }
 
@@ -529,8 +529,19 @@ import Testing
         let mac = FakeMac()
         mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refused)
         let report = try gather(arguments, on: mac)
-        #expect(report.status == 1 && report.text.contains("macOS gave no window list"))
+        #expect(report.status == 1 && report.text.contains("macOS gave no complete window list"))
         #expect(!report.text.contains("No window is out of reach."))
+    }
+
+    @Test func c15_aRefusalDoesNotHideTheOtherWindows() throws {
+        let helper = app(4, "Helper", background: true)
+        let mac = FakeMac(applications: [notes, safari, helper], behaviors: [helper.pid: .frozen])
+        mac.add(notes, rect(9000, 0, 800, 600), reported: false, offScreen: .refused)
+        mac.add(safari, rect(9000, 0, 800, 600), reported: false, offScreen: .outsideEveryDisplay)
+        let report = try gather(on: mac)
+        #expect(report.status == 1 && report.text.contains("macOS gave no complete window list"))
+        #expect(report.text.contains("Safari does not report 1 window out of reach"), "\(report.text)")
+        #expect(!report.text.contains("Helper"), "\(report.text)")
     }
 
     @Test func c15_raisesNoAlarmForARefusalThatDoesNotMatter() throws {

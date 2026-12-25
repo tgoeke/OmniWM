@@ -190,8 +190,8 @@ import TestAppCore
                     + "\(try printable(others).sorted().joined(separator: ", ")). "
                     + "Wait for it or quit it, then run this again.")
         }
-        if run.output.contains("macOS gave no window list") {
-            throw CannotCheck(reason: "macOS gave gather-windows no window list.")
+        if run.output.contains("macOS gave no complete window list") {
+            throw CannotCheck(reason: "macOS gave gather-windows no complete window list.")
         }
     }
 

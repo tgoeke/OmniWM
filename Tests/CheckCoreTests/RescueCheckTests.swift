@@ -450,4 +450,15 @@ import Testing
             isMain: false, vendor: Screen.parkingVendor, product: Screen.parkingProduct)
         #expect([parking].areOutOfReach(CGRect(x: 100, y: 100, width: 300, height: 300)))
     }
+
+    /// The two programs share no code on purpose, so a changed wording would go unnoticed.
+    @Test func theWordingThatTheCheckLooksForIsWhatGatherWindowsSays() throws {
+        let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let said = try String(contentsOf: project.appending(path: "Sources/OmniparkCore/Report.swift"), encoding: .utf8)
+        let looked = try String(contentsOf: project.appending(path: "Sources/CheckCore/RescueCheck.swift"), encoding: .utf8)
+        for wording in ["macOS did not answer", "macOS gave no complete window list"] {
+            #expect(said.contains(wording) && looked.contains(wording), "\(wording)")
+        }
+    }
 }

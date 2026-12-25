@@ -95,7 +95,8 @@ public struct Report: Equatable, Sendable {
                     + "This command does not move dialogs or panels.")
         }
         if !findings.hasWindowList {
-            lines.append("macOS gave no window list, so windows that applications do not report could not be checked.")
+            lines.append(
+                "macOS gave no complete window list, so some windows that applications do not report could not be checked.")
         }
 
         let failed = findings.displaysChanged || !findings.misfit.isEmpty || !findings.unconfirmed.isEmpty
