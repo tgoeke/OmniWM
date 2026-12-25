@@ -99,9 +99,8 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         for window in windows {
             let frame = realFrame(of: window)
-            let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
             say("opened pid=\(getpid()) window=\(window.windowNumber) "
-                + "frame=\(numbers.joined(separator: ",")) state=\(state.rawValue)")
+                + "frame=\(frame.numbers) state=\(state.rawValue)")
         }
         guard state == options.state else {
             say("\(kind.name): macOS did not make the window \(options.state.rawValue)", to: STDERR_FILENO)

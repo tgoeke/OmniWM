@@ -95,6 +95,10 @@ import TestAppCore
         #expect(lines == ["macOS changed the return to 100,125,400,300", "moved back 1"])
     }
 
+    @Test func aHugePlaceIsNoProblem() {
+        #expect(CGRect(x: -1.4, y: 1e20, width: 800.6, height: 600).numbers == "-1,1e+20,801,600")
+    }
+
     @Test func flippingTwiceGivesTheSameFrame() {
         let flipped = home.flipped(mainDisplayHeight: 1890)
         #expect(flipped == CGRect(x: 100, y: 1490, width: 400, height: 300))

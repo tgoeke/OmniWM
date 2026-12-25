@@ -3,8 +3,8 @@ import Foundation
 import OmniparkSettings
 import TestAppCore
 
-/// Passes everything on to another Mac, and tells the log about it. It asks no application for anything, waits
-/// for nothing and changes no answer. What it reads by itself are clocks and the time of the last click or key press.
+/// Passes everything on to another Mac, and tells the log about it. It asks no application for anything and
+/// changes no answer. It waits only for the disk, for a limited time, after a request to move a window. What it reads by itself are clocks and the time of the last click or key press.
 @MainActor
 public final class LoggedParkingMac: ParkingMac {
     private let mac: any ParkingMac
@@ -12,10 +12,9 @@ public final class LoggedParkingMac: ParkingMac {
     private var windows: [Int: LoggedWindow] = [:]
     private var places: [Int: CGRect] = [:]
     private var wanted: [Int: CGRect] = [:]
+    /// The last ones that macOS listed.
     private var displays: [ConnectedDisplay]?
-    private var hasDisplays = false
-    /// The last ones that macOS could report.
-    private var lastDisplays: [ConnectedDisplay]?
+    private var areDisplaysListed = true
     private var input: Duration
     private var seenSpaces = 0
     private var hasNotedStop = false
@@ -107,8 +106,12 @@ public final class LoggedParkingMac: ParkingMac {
 
     private func ask(_ number: Int, _ request: RunRequest, _ change: () throws(NoAnswer) -> Void) throws(NoAnswer) {
         look()
-        // Before the request, so that the log has it even if parktest is killed while it waits for the answer.
+        // Before the request, so that the log has it even if parktest is killed while it waits for the answer. But
+        // nothing waits for the disk here, because parktest has just checked that it may still move the window.
         add(.asked(known(number), request, from: places[number]))
+        // Between two moves, so that the log keeps up. Not after a size, because a position follows at once.
+        defer { if case .position = request { log.catchUp() } }
+        if log.wasInterrupted { throw NoAnswer() }
         let start = mac.awake
         do throws(NoAnswer) { try change() } catch {
             add(.answered(known(number), after: mac.awake - start, isAnswered: false))
@@ -176,12 +179,19 @@ public final class LoggedParkingMac: ParkingMac {
         let readings = mac.readings()
         look()
         for reading in readings {
-            let now = reading.displays?.physical
-            defer { (displays, lastDisplays, hasDisplays) = (now, now ?? lastDisplays, true) }
-            // The first ones are those of the start.
-            guard hasDisplays, now?.places != displays?.places else { continue }
             let time = min(mac.awake, mac.awake - (mac.now - reading.time))
-            add(.displays(now, before: lastDisplays, earliest: earliest(for: time)), at: time)
+            // Compared in the same way as by the code that moves windows.
+            guard let now = reading.displays?.physical.recognizing((displays ?? []).map { ($0.key, $0.frame) })
+                .map({ $0.completed(from: displays ?? []) })
+            else {
+                if areDisplaysListed { add(.displaysNotListed, at: time) }
+                areDisplaysListed = false
+                continue
+            }
+            defer { (displays, areDisplaysListed) = (now, true) }
+            // The first ones are those of the start.
+            guard let displays, now.arrangement != displays.arrangement else { continue }
+            add(.displays(now, before: displays, earliest: earliest(for: time)), at: time)
         }
         add(.lookedAtDisplays)
         waits = []
@@ -251,10 +261,6 @@ public final class LoggedParkingMac: ParkingMac {
     public func quitTestApp() { mac.quitTestApp() }
     public func killTestApp() { mac.killTestApp() }
     public func forgetSavedPosition() -> Bool { mac.forgetSavedPosition() }
-}
-
-extension [ConnectedDisplay] {
-    fileprivate var places: [String: CGRect] { Dictionary(map { ($0.key, $0.frame) }, uniquingKeysWith: { first, _ in first }) }
 }
 
 extension RunLog {

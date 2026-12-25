@@ -319,7 +319,7 @@ extension DisplayStep {
 }
 
 extension ConnectedDisplay.State {
-    fileprivate var text: String {
+    var text: String {
         let scale = pixels == .zero ? "not reported" : "\(self.scale.text)x"
         let refresh = refreshRate > 0 ? "\(CGFloat(refreshRate).text) Hz" : "refresh rate not reported"
         return "\(frame.text), scale \(scale), \(refresh)\(isMirror ? ", mirrored" : "")"
@@ -341,7 +341,8 @@ extension Double {
 extension CGFloat {
     var text: String {
         let rounded = (self * 100).rounded() / 100
-        return rounded == rounded.rounded() ? "\(Int(rounded))" : "\(rounded)"
+        // An application can report any number, also one that is too large for an Int.
+        return Int(exactly: rounded).map(String.init) ?? "\(rounded)"
     }
 }
 

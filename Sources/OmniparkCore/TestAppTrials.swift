@@ -36,8 +36,7 @@ extension ParkingTest {
     private func startTestApp(
         _ kind: TestAppKind, at frame: CGRect, watching place: ParkingPlace? = nil, look: () -> Void = {}
     ) throws(Stop) -> Int? {
-        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
-        guard mac.startTestApp(kind, ["--frame", numbers.joined(separator: ",")]) else { return nil }
+        guard mac.startTestApp(kind, ["--frame", frame.numbers]) else { return nil }
         _ = try wait(within: limits.opening, watching: place) {
             look()
             return mac.testApp?.window != nil || mac.testApp?.end != nil

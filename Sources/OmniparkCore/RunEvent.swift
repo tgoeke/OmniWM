@@ -31,8 +31,10 @@ enum RunEvent: Sendable {
     case answers(pid: Int32, Bool)
     case input
     case stopRequested
-    /// Nil if macOS lists none. `before` are the last ones it did list. The change can have happened at any time since `earliest`.
-    case displays([ConnectedDisplay]?, before: [ConnectedDisplay]?, earliest: Duration)
+    /// The change can have happened at any time since `earliest`.
+    case displays([ConnectedDisplay], before: [ConnectedDisplay], earliest: Duration)
+    /// Which says nothing about whether they changed.
+    case displaysNotListed
     /// Every change of the displays until now is known.
     case lookedAtDisplays
     /// For `gather-windows`, which only notices that something changed.

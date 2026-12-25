@@ -35,16 +35,24 @@ import Testing
         try Data(text.utf8).write(to: URL(filePath: folder.path + "/" + name))
     }
 
+    /// The first line of a real log with this name.
+    private func start(of name: String) -> String {
+        let parts = name.split(separator: "-")
+        let tool = parts.dropFirst().dropLast().joined(separator: "-")
+        return "\(tool) --all, process \(parts.last?.prefix { $0 != "." } ?? ""), started today\n"
+    }
+
     private func mode(_ path: String) throws -> Int? {
         try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
     }
 
     // MARK: 1
 
-    @Test func c1_eachTextIsWrittenAtOnce() throws {
+    @Test func c1_eachTextIsWrittenOnceTheRunHasWaited() throws {
         let log = log()
         for (text, all) in [("one\n", "one\n"), ("two é\n", "one\ntwo é\n")] {
             log.write(text)
+            log.catchUp()
             #expect(try String(contentsOfFile: log.path, encoding: .utf8) == all)
         }
         #expect(log.close() == nil)
@@ -54,6 +62,26 @@ import Testing
 
     /// With a real process and a real `kill -9`, while an application does not answer.
     @Test func c1_aKilledRunLeavesEverythingUpToThatMoment() throws {
+        let (text, status) = try endProbe(with: [SIGKILL])
+        #expect(status == SIGKILL && text.hasSuffix("asked to move to (300, 0). Its place is not known\n"))
+    }
+
+    /// `restore` and `gather-windows` still end at once and with the same status, but the log says why.
+    @Test(arguments: [SIGINT, SIGTERM, SIGHUP, SIGQUIT])
+    func c1_anInterruptedRunHasALastLine(_ number: Int32) throws {
+        let (text, status) = try endProbe(with: [number])
+        #expect(status == number && text.hasSuffix("  The run was INTERRUPTED by signal \(number), so it has no result\n"))
+    }
+
+    /// After `nohup`, a closed terminal window must still end nothing.
+    @Test func c1_anIgnoredSignalStaysIgnored() throws {
+        let (text, status) = try endProbe(with: [SIGHUP, SIGKILL], through: "/usr/bin/nohup")
+        #expect(status == SIGKILL && !text.contains("INTERRUPTED"))
+    }
+
+    /// Starts a real process that asks an invented window to move 300 times and gets no answer to the last request.
+    /// Gives its log, and the signal that ended it.
+    private func endProbe(with signals: [Int32], through starter: String? = nil) throws -> (text: String, status: Int32) {
         let program = try #require(Bundle(for: LogFileTests.self).executableURL).resolvingSymlinksInPath()
         var products = program
         while !FileManager.default.isExecutableFile(atPath: products.appending(path: "LogProbe").path) {
@@ -62,14 +90,19 @@ import Testing
         }
         let home = root.resolvingSymlinksInPath()
         let (process, output) = (Process(), Pipe())
-        process.executableURL = products.appending(path: "LogProbe")
-        process.arguments = [home.path, "300"]
+        let probe = products.appending(path: "LogProbe")
+        process.executableURL = starter.map { URL(filePath: $0) } ?? probe
+        process.arguments = (starter == nil ? [] : [probe.path]) + [home.path, "300"]
         // macOS gives this folder to a program instead of the real home folder.
         process.environment = ["CFFIXED_USER_HOME": home.path]
         process.standardOutput = output
         try process.run()
         let answer = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
-        kill(process.processIdentifier, SIGKILL)
+        for number in signals {
+            kill(process.processIdentifier, number)
+            // Time for one that should do nothing.
+            if number != signals.last { Thread.sleep(forTimeInterval: 0.3) }
+        }
         process.waitUntilExit()
         #expect(answer == "waiting\n" && process.terminationReason == .uncaughtSignal)
 
@@ -78,6 +111,7 @@ import Testing
         for number in 1...300 { #expect(text.contains("asked to move to (\(number), 0)")) }
         #expect(text.components(separatedBy: "the request took").count - 1 == 299)
         #expect(text.hasSuffix("\n") && !text.contains("Result"))
+        return (text, process.terminationStatus)
     }
 
     // MARK: 4
@@ -87,6 +121,7 @@ import Testing
         #expect(chmod(folder.path, 0o777) == 0)
         let log = log()
         log.write("one\n")
+        log.catchUp()
         #expect(try mode(folder.path) == 0o700 && mode(log.path) == 0o600)
     }
 
@@ -103,12 +138,22 @@ import Testing
 
     @Test func c5_saysSoIfTheFolderIsReadOnly() throws {
         try makeFolder()
-        // Not only without the permission, which the log gives itself again.
         #expect(chflags(folder.path, UInt32(UF_IMMUTABLE)) == 0)
         defer { chflags(folder.path, 0) }
         let log = log()
         log.write("one\n")
         #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+    }
+
+    /// The owner took the permission away. The log must not give it back to itself.
+    @Test func c5_leavesAReadOnlyFolderAsItIs() throws {
+        try makeFolder()
+        #expect(chmod(folder.path, 0o500) == 0)
+        defer { chmod(folder.path, 0o700) }
+        let log = log()
+        log.write("one\n")
+        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(try mode(folder.path) == 0o500 && names(folder) == [])
     }
 
     /// After `room` bytes, as macOS does.
@@ -147,7 +192,10 @@ import Testing
             return Darwin.write(file, bytes, count)
         }
         let start = ContinuousClock.now
-        for number in 0..<1000 { log.write("\(number)\n") }
+        for number in 0..<1000 {
+            log.write("\(number)\n")
+            log.catchUp()
+        }
         #expect(ContinuousClock.now - start < .seconds(1))
         #expect(log.close()?.hasPrefix("There is no log of this run") == true)
         #expect(ContinuousClock.now - start < .milliseconds(1500))
@@ -157,11 +205,29 @@ import Testing
         #expect(try String(contentsOfFile: log.path, encoding: .utf8) == (0..<1000).map { "\($0)\n" }.joined())
     }
 
+    /// A request to a window comes right after this.
+    @Test func c5_writingWaitsForNothing() {
+        let answer = DispatchSemaphore(value: 0)
+        let log = log { file, bytes, count in
+            answer.wait()
+            answer.signal()
+            return Darwin.write(file, bytes, count)
+        }
+        let start = ContinuousClock.now
+        log.write("one\n")
+        #expect(ContinuousClock.now - start < .seconds(1))
+        answer.signal()
+        #expect(log.close() == nil)
+    }
+
     /// Ordinary writing must take no time worth mentioning, because every request waits for it.
     @Test func c5_writingIsQuick() {
         let log = log()
         let start = ContinuousClock.now
-        for number in 0..<2000 { log.write("line \(number) with about as much text as an ordinary one has\n") }
+        for number in 0..<2000 {
+            log.write("line \(number) with about as much text as an ordinary one has\n")
+            log.catchUp()
+        }
         #expect(ContinuousClock.now - start < .seconds(2))
         #expect(log.close() == nil)
     }
@@ -171,12 +237,14 @@ import Testing
     @Test func c6_deletesOnlyOldLogs() throws {
         try makeFolder()
         let old = (0..<60).map { LogFolder.name(tool: $0 % 2 == 0 ? "parktest" : "gather-windows", date: Date(timeIntervalSince1970: Double($0)), pid: 7) }
-        for name in old { try put(name) }
+        for name in old { try put(name, start(of: name)) }
         // The owner's, and some that only look similar.
         let others = [
             ".DS_Store", "notes.log", "19700101T000000.000Z-parktest-7.log.bak", "19700101T000000.000Z-parktest-7.txt",
             "x19700101T000000.000Z-parktest-7.log", "19700101T000000.000Z-omnirec-7.log", "19700101T000000.000Z-parktest-.log",
             "19700101T000000.000Z-parktest-7.log\n",
+            // The name is right, but not what is in it.
+            "19700101T000000.500Z-parktest-7.log",
         ]
         for name in others { try put(name) }
         // Not files, although the names fit.
@@ -194,15 +262,36 @@ import Testing
         #expect(try Data(contentsOf: outside) == Data("keep".utf8))
     }
 
+    /// `RunLog` writes the first line, and the folder must know it again.
+    @Test func c6_deletesWhatARunWrote() throws {
+        for (second, tool) in [(0.0, "parktest"), (1, "gather-windows")] {
+            let file = LogFile(
+                tool: tool, patience: .seconds(5), in: folder, date: Date(timeIntervalSince1970: second), pid: 42, write: Darwin.write)
+            #expect(RunLog("\(tool) --all", pid: 42, to: file, start: Date()).finish("x", status: 0) == nil)
+        }
+        for second in 2..<51 {
+            let name = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: Double(second)), pid: 7)
+            try put(name, start(of: name))
+        }
+        let log = log()
+        log.write("new\n")
+        #expect(log.close() == nil)
+        #expect(try names(folder).count == 50 && names(folder).allSatisfy { !$0.hasSuffix("-42.log") || log.path.hasSuffix($0) })
+    }
+
     /// The clock was set back, so the log of this run seems to be the oldest.
     @Test func c6_neverDeletesTheLogOfThisRun() throws {
         try makeFolder()
-        for second in 0..<50 { try put(LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1_900_000_000 + Double(second)), pid: 7)) }
+        for second in 0..<50 {
+            let name = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1_900_000_000 + Double(second)), pid: 7)
+            try put(name, start(of: name))
+        }
         let log = log()
         log.write("new\n")
         #expect(log.close() == nil)
         #expect(try names(folder).count == 50)
         #expect(FileManager.default.fileExists(atPath: log.path))
+        #expect(folder.last() == .found(path: log.path, text: Data("new\n".utf8)))
     }
 
     @Test func c6_followsNoLinkToAnotherFolder() throws {
@@ -226,7 +315,7 @@ import Testing
         #expect(folder.last().answer(for: folder).status == 0)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [])
         try makeFolder()
-        for (second, tool) in [(1, "parktest"), (3, "gather-windows"), (2, "parktest")] {
+        for (second, tool) in [(1, "parktest"), (2, "parktest"), (3, "gather-windows")] {
             try put(LogFolder.name(tool: tool, date: Date(timeIntervalSince1970: Double(second)), pid: 7), "log \(second)")
         }
         try put("zzz.log")

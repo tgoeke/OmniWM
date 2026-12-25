@@ -46,7 +46,6 @@ public struct FightRules: Sendable {
         returned(to: frame)
         let line = "moved back \(count)"
         guard ownLanding != nil else { return [line] }
-        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
-        return ["macOS changed the return to \(numbers.joined(separator: ","))", line]
+        return ["macOS changed the return to \(frame.numbers)", line]
     }
 }

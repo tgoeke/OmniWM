@@ -31,6 +31,8 @@ struct KnownCases: Sendable {
         /// The first click or key press since then.
         var input: Duration?
         var trouble: Trouble?
+        /// The same, once it was asked to go back although it was seen somewhere else.
+        var undone: Trouble?
         /// It was seen somewhere else, and nobody had asked for that.
         var moved: (time: Duration, place: CGRect)?
         /// The last request to return it.
@@ -71,6 +73,7 @@ struct KnownCases: Sendable {
     private var shifts: [(before: CGRect, after: CGRect)] = []
     private var answering: [Int32: Bool] = [:]
     private var lookStart: Duration?
+    /// In the whole run, which can watch more than once.
     private var longestLook = Duration.zero
     private var looked = 0
     /// Each case only once for each window.
@@ -98,14 +101,14 @@ struct KnownCases: Sendable {
             }
         case .notReported(let window): change(window) { $0.isUnreadable = true }
         case .answers(let pid, let answers): answering[pid] = answers
-        case .place(let window, let place?): saw(window, at: place, time)
+        case .place(let window, let place?): return saw(window, at: place, time)
         case .place(let window, nil):
             let input = lastInput
             change(window) { $0.note(Trouble.minimized, at: time, input) }
         case .reported(let window, let place, let isShown):
             change(window) { ($0.reported, $0.isUnreadable) = (time, false) }
             // macOS gives no place for a minimized window, but its application does.
-            if !isShown { saw(window, at: place, time) }
+            if !isShown { return saw(window, at: place, time) }
         case .input:
             lastInput = time
             for id in histories.keys {
@@ -113,6 +116,7 @@ struct KnownCases: Sendable {
                 histories[id]?.input = time
             }
         case .sleep(let duration): noteTrouble("the Mac slept", at: time, isOver: duration != nil)
+        case .displaysNotListed: noteTrouble("macOS did not list the displays", at: time, isOver: true)
         case .displays(let now, let before, let earliest): return displaysChanged(from: before, to: now, at: time, earliest)
         case .lookedAtDisplays: pairs = []
         case .space(let earliest): return spaceChanged(at: time, earliest)
@@ -121,10 +125,7 @@ struct KnownCases: Sendable {
             guard let start = lookStart else { return [] }
             if time - start > longestLook { (longestLook, looked) = (time - start, windows) }
             lookStart = nil
-        case .watchEnded:
-            defer { (longestLook, lookStart) = (.zero, nil) }
-            guard longestLook > slowLook else { return [] }
-            return name(6, "the watch for late moves was slow. The longest look at all \(looked) windows took \(longestLook.logText)")
+        case .watchEnded: lookStart = nil
         case .ended(let window, let end): change(window) { $0.end = end }
         }
         return []
@@ -158,7 +159,15 @@ struct KnownCases: Sendable {
                     + "\(moved.place.logText) at about the time of a click or a key press. So it was left there. If you did "
                     + "not move it, its application or macOS did", for: history.window)
         }
-        for history in all { lines += nameSmall(history) }
+        for history in all {
+            if let undone = history.undone {
+                lines += nameUndone(undone, "then asked to go back, but was not seen there", for: history.window)
+            }
+            lines += nameSmall(history)
+        }
+        if longestLook > slowLook {
+            lines += name(6, "the watch for late moves was slow. The longest look at all \(looked) windows took \(longestLook.logText)")
+        }
         return lines
     }
 
@@ -174,18 +183,12 @@ struct KnownCases: Sendable {
         guard isReturn else {
             if case .position(let point) = change { history.hidden = point }
             history.forgetPlace()
-            (history.request, history.pair, history.sizeAsked, history.small) = (nil, nil, nil, nil)
+            (history.request, history.pair, history.sizeAsked, history.small, history.undone) = (nil, nil, nil, nil, nil)
             return []
         }
 
-        var lines: [String] = []
-        if let trouble = history.trouble, let seen = trouble.seen {
-            lines += name(
-                3, isCertain: false, "\(window.label), moved to \(seen.logText) shortly before \(trouble.text), "
-                    + "\(trouble.delay.logText) after a click or a key press, and was then moved back. You may have "
-                    + "dragged it there", for: window)
-        }
-        lines += nameSmall(history)
+        if let trouble = history.trouble, trouble.seen != nil { history.undone = trouble }
+        var lines = nameSmall(history)
         if history.small != nil { (history.sizeAsked, history.small) = (nil, nil) }
         if case .size(let size) = change {
             // On the way to its own size, it can be asked for another one first.
@@ -205,6 +208,14 @@ struct KnownCases: Sendable {
         return lines
     }
 
+    private mutating func nameUndone(_ trouble: Trouble, _ end: String, for window: LoggedWindow) -> [String] {
+        guard let seen = trouble.seen else { return [] }
+        return name(
+            3, isCertain: false, "\(window.label), moved to \(seen.logText) shortly before \(trouble.text), "
+                + "\(trouble.delay.logText) after a click or a key press, and was \(end). You may have dragged it there",
+            for: window)
+    }
+
     private mutating func nameSmall(_ history: History) -> [String] {
         guard let size = history.sizeAsked, let small = history.small else { return [] }
         return name(
@@ -214,8 +225,9 @@ struct KnownCases: Sendable {
 
     // MARK: Places
 
-    private mutating func saw(_ window: LoggedWindow, at place: CGRect, _ time: Duration) {
+    private mutating func saw(_ window: LoggedWindow, at place: CGRect, _ time: Duration) -> [String] {
         let shifts = shifts
+        var undone: Trouble?
         change(window) { history in
             if let size = history.sizeAsked {
                 let isSmall = size.width - place.width > 1 || size.height - place.height > 1
@@ -224,6 +236,9 @@ struct KnownCases: Sendable {
             if history.wanted?.isWithinOnePoint(of: place) == true {
                 history.forgetPlace()
                 history.settled = (time, place)
+                // It took its size, so a later change of it is something else.
+                (history.sizeAsked, history.small) = (nil, nil)
+                (undone, history.undone) = (history.undone, nil)
             } else if let settled = history.settled {
                 // Where it belongs can have changed since, or it moved together with its display.
                 let isLeft = place.isWithinOnePoint(of: settled.place) || shifts.contains { shift in
@@ -239,6 +254,7 @@ struct KnownCases: Sendable {
                 }
             }
         }
+        return undone.map { nameUndone($0, "then moved back", for: window) } ?? []
     }
 
     /// Once it is over, macOS can have moved any window. So a click after it says nothing about those that were
@@ -253,10 +269,10 @@ struct KnownCases: Sendable {
     // MARK: Displays and Spaces
 
     private mutating func displaysChanged(
-        from earlier: [ConnectedDisplay]?, to now: [ConnectedDisplay]?, at time: Duration, _ earliest: Duration
+        from earlier: [ConnectedDisplay], to now: [ConnectedDisplay], at time: Duration, _ earliest: Duration
     ) -> [String] {
-        for display in now ?? [] {
-            guard let before = earlier?.first(where: { $0.key == display.key }), before.frame != display.frame else { continue }
+        for display in now {
+            guard let before = earlier.first(where: { $0.key == display.key }), before.frame != display.frame else { continue }
             shifts.append((before.frame, display.frame))
         }
         noteTrouble("the displays changed", at: time, isOver: true)
@@ -281,7 +297,9 @@ struct KnownCases: Sendable {
     }
 
     private mutating func nameSpace(_ window: LoggedWindow) -> [String] {
-        name(
+        // The windows of parktest itself need no answer from another application, and it always finds them.
+        guard window.pid != ownPid else { return [] }
+        return name(
             4, isCertain: false, "\(window.label): macOS changed to another Space between two requests to return it, and "
                 + "the second was still sent. The window may have been on the Space that was left", for: window)
     }

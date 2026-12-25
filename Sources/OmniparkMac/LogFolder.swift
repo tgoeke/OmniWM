@@ -38,7 +38,8 @@ public struct LogFolder: Sendable {
         for folder in [(parent as NSString).deletingLastPathComponent, parent, path] { mkdir(folder, 0o700) }
         guard let folder = open() else { return nil }
         var about = stat()
-        guard fstat(folder, &about) == 0, about.st_uid == geteuid(), fchmod(folder, 0o700) == 0 else {
+        // Closed to others, but one that the owner made read-only stays so.
+        guard fstat(folder, &about) == 0, about.st_uid == geteuid(), fchmod(folder, about.st_mode & 0o700) == 0 else {
             close(folder)
             return nil
         }
@@ -51,7 +52,8 @@ public struct LogFolder: Sendable {
         return folder >= 0 ? folder : nil
     }
 
-    /// Newest first. Only files that look like a log and belong to this account. Nil if macOS does not list them.
+    /// Newest first. The clock can have been set back, so the names do not decide. macOS numbers the files of a disk
+    /// in the order in which they were made. Only files that look like a log and belong to this account. Nil if macOS does not list them.
     private static func logs(in folder: Int32) -> [String]? {
         // Reading moves a position, which a copy of the descriptor would share.
         let own = openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
@@ -61,7 +63,7 @@ public struct LogFolder: Sendable {
             return nil
         }
         defer { closedir(list) }
-        var names: [String] = []
+        var logs: [(name: String, number: UInt64)] = []
         while let entry = readdir(list) {
             let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
                 pointer.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
@@ -70,14 +72,28 @@ public struct LogFolder: Sendable {
             guard isLogName(name), fstatat(folder, name, &about, AT_SYMLINK_NOFOLLOW) == 0,
                 about.st_mode & S_IFMT == S_IFREG, about.st_uid == geteuid()
             else { continue }
-            names.append(name)
+            logs.append((name, about.st_ino))
         }
-        return names.sorted(by: >)
+        return logs.sorted { $0.number > $1.number }.map(\.name)
     }
 
-    /// Keeps the newest ones, and always the one of this run, even if the clock was changed.
+    /// Keeps the newest ones, and always the one of this run.
     static func deleteOldLogs(in folder: Int32, except own: String) {
-        for name in (logs(in: folder) ?? []).filter({ $0 != own }).dropFirst(mostLogs - 1) { unlinkat(folder, name, 0) }
+        let logs = (logs(in: folder) ?? []).filter { $0 != own && startsLikeALog($0, in: folder) }
+        for name in logs.dropFirst(mostLogs - 1) { unlinkat(folder, name, 0) }
+    }
+
+    /// Whether the first line is the one that `RunLog` writes for this command and process. A file of the owner can
+    /// have the name of a log.
+    private static func startsLikeALog(_ name: String, in folder: Int32) -> Bool {
+        guard let parts = name.wholeMatch(of: /.*Z-(.+)-([0-9]+)\.log/)?.output else { return false }
+        let file = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard file >= 0 else { return false }
+        defer { close(file) }
+        var bytes = [UInt8](repeating: 0, count: 200)
+        let count = read(file, &bytes, bytes.count)
+        let line = String(decoding: bytes.prefix(max(0, count)), as: UTF8.self).prefix { $0 != "\n" }
+        return line.hasPrefix(parts.1) && line.contains(", process \(parts.2), started ")
     }
 
     /// Changes nothing, and does not make the folder.
