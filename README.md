@@ -2,7 +2,7 @@
 
 Small tools for windows that are out of reach, and the test applications used to check them. There are the rescue command, `gather-windows`, the parking test, `parktest`, the check command, `omnipark-check`, and the test applications.
 
-Needs macOS 27 on Apple silicon and Xcode 27.3. Nothing is downloaded or installed. License: MIT.
+Needs macOS 27 on Apple silicon and Xcode 27.3. Building downloads and installs nothing. License: MIT.
 
 The first versions of `gather-windows` and `parktest` were deleted on December 24, 2026, because they were written without approved stories. Do not restore or copy them from the Git history.
 
@@ -106,6 +106,26 @@ The times in the rest of this document are the defaults.
 | `testApps.longestRun` | 4200 s | 3900 to 86400 s, whole numbers only | After this time a test application closes itself |
 
 `OmniparkSettings` has the list, and reads and checks the file. A test fails if this table differs from the code, or if a fixed wait is added to it.
+
+## Install and Remove
+
+`gather-windows` and `parktest` are installed together, because `parktest` needs `gather-windows` in the same folder:
+
+```sh
+xcrun swift build -c release
+mkdir -p ~/.local/bin
+cp .build/release/gather-windows .build/release/parktest ~/.local/bin/
+```
+
+That folder must be in your `PATH`. Repeat this after an update. Nothing starts at login or stays running.
+
+To remove them, first run `parktest restore` if a test was killed. Then:
+
+```sh
+rm ~/.local/bin/gather-windows ~/.local/bin/parktest
+```
+
+They can leave two things behind, both optional to delete: your settings in `~/.config/omnipark`, and saved window positions in `~/Library/Application Support/omnipark`.
 
 ## Rescue Command
 
