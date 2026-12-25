@@ -11,6 +11,7 @@ struct ParkingLimits: Sendable {
     let goingBack: Duration
     let arriving: Duration
     let returning: Duration
+    let movingLate: Duration
     let ownWindows: Duration
     let pause: Duration
     let returnPause: Duration
@@ -39,6 +40,7 @@ struct ParkingLimits: Sendable {
         goingBack = settings.time(.parkingDisplaysGoBack)
         arriving = settings.time(.parkingWindowArrives)
         returning = settings.time(.parkingWindowsReturn)
+        movingLate = settings.time(.parkingWindowsMoveLate)
         ownWindows = settings.time(.parkingOwnWindowsAppear)
         pause = settings.time(.parkingPauseBetweenLooks)
         returnPause = settings.time(.parkingPauseBetweenReturns)
@@ -105,8 +107,10 @@ struct TestedWindow: Sendable {
     var target: CGRect
     /// Whether its application answered a request to return. Until then, it can still carry out the one to hide.
     var wasAskedBack = false
-    /// Set for a window that macOS moved when the parking display went, although it had not been hidden.
+    /// Set for a window that moved while the parking display was added or removed, although it was not hidden.
     var wasDisplaced = false
+    /// Where it was right after the parking display was added.
+    var displacedTo: CGRect?
     var final: CGRect?
     var hasReturned = false
     /// Only for a window that did not return, or that macOS moved because of the parking display.
@@ -149,6 +153,8 @@ public final class ParkingTest {
     /// When `parktest` began to add or remove its display.
     private var stepStart = Duration.zero
     private var wasCreated = false
+    /// Then the owner may have moved a window that was not hidden, so it is saved but not returned.
+    private var wasUsedWhileAdding = false
     /// Only until its numbers are verified. The ID can change during sleep.
     private var newParkingID: UInt32?
     private var isVerified = false
@@ -220,7 +226,11 @@ public final class ParkingTest {
             }
             windows = chosen.map { TestedWindow(window: $0, home: home(of: $0.frame, among: displays), target: $0.frame) }
             guard savePositions(displays) else { throw .notSaved }
-            try addDisplay(at: place)
+            do throws(Stop) { try addDisplay(at: place) } catch {
+                noteDisplacedByAdding()
+                throw error
+            }
+            noteDisplacedByAdding()
             switch (trial, testWindow) {
             case (.testApp(.fighter), let window?): try fight(window, at: place)
             case (.testApp, let window?): try reopen(window, at: place)
@@ -242,20 +252,24 @@ public final class ParkingTest {
         returnWindows(movedWindows)
         let sleepBefore = knownSleep
         closeTestApp()
+        // A slow application can have moved its window since the display was added.
+        noteDisplaced(Array(windows.indices))
         // One that was not hidden yet counts too, as long as nobody has moved it.
-        let backBefore = windows.indices.filter {
-            windows[$0].parkedAt == nil
-                ? mac.frame(of: windows[$0].window.number)?.isWithinOnePoint(of: windows[$0].window.frame) == true
-                : isBack($0)
+        let backBefore = windows.indices.filter { index in
+            guard windows[index].parkedAt == nil else { return isBack(index) }
+            guard let frame = mac.frame(of: windows[index].window.number) else { return false }
+            return [windows[index].window.frame, windows[index].displacedTo].contains { $0?.isWithinOnePoint(of: frame) == true }
         }
         let arrangementBefore = expected
         let isGone = removeDisplay()
         waitAfterSleep()
+        noteDisplaced(backBefore)
         // macOS can have moved windows that were back already.
         if knownSleep != sleepBefore {
             returnWindows(movedWindows)
         } else {
             returnAgain(backBefore, on: arrangementBefore)
+            watchForLateMoves(of: backBefore, on: arrangementBefore, since: sleepBefore)
         }
         lookAgain()
         let end = last.physical
@@ -724,21 +738,75 @@ public final class ParkingTest {
         }
     }
 
-    /// When the parking display goes, macOS moves a window that is not wholly on one display onto one.
+    /// Right after the display was added, or could not be. macOS moves only a window that is not wholly on one
+    /// display. Any other one was moved by somebody else, or goes back with its display.
+    private func noteDisplacedByAdding() {
+        guard wasCreated else { return }
+        wasUsedWhileAdding = wasUsed
+        for index in windows.indices {
+            windows[index].displacedTo = displacedPlace(of: index)
+            windows[index].wasDisplaced = windows[index].displacedTo != nil
+        }
+    }
+
+    /// Also after a click or a key press. The window is then not returned, but its place stays saved.
+    private func noteDisplaced(_ chosen: [Int]) {
+        guard wasCreated else { return }
+        for index in chosen where windows[index].parkedAt == nil && displacedPlace(of: index) != nil {
+            windows[index].wasDisplaced = true
+        }
+    }
+
+    /// Nil for a window in its original place, and for one that was wholly on one display.
+    private func displacedPlace(of index: Int) -> CGRect? {
+        let original = windows[index].window.frame
+        guard let frame = mac.frame(of: windows[index].window.number), !frame.isWithinOnePoint(of: original),
+            !watch.start.contains(where: { $0.frame.contains(original) })
+        else { return nil }
+        return frame
+    }
+
+    /// When the parking display comes or goes, macOS moves a window that is not wholly on one display onto one.
     /// A change of the displays, a click or a key press means that the owner may have moved it instead.
-    private func returnAgain(_ backBefore: [Int], on arrangement: Arrangement) {
-        guard isCurrent, !wasUsed, expected == arrangement, last.physical.arrangement == arrangement else { return }
+    @discardableResult
+    private func returnAgain(_ backBefore: [Int], on arrangement: Arrangement) -> Bool {
+        guard isCurrent, !wasUsed, expected == arrangement, last.physical.arrangement == arrangement else { return false }
+        // A display can have gone before any window was hidden.
+        chooseTargets(for: Array(windows.indices), on: last.physical)
         let displaced = backBefore.filter { index in
             // One that was not hidden belongs in its original place and nowhere else.
-            guard windows[index].parkedAt != nil || windows[index].target == windows[index].window.frame else { return false }
+            // While macOS changes to another Space, a window seems to be somewhere else.
+            guard windows[index].parkedAt != nil
+                || windows[index].target == windows[index].window.frame && state(of: windows[index]).isOpen
+                    && !(windows[index].displacedTo != nil && wasUsedWhileAdding)
+            else { return false }
             // Without a place, it was closed, minimized or hidden meanwhile.
             return mac.frame(of: windows[index].window.number).map { !$0.isWithinOnePoint(of: windows[index].target) } ?? false
         }
-        guard !displaced.isEmpty else { return }
+        guard !displaced.isEmpty else { return false }
         let names = Set(displaced.map { windows[$0].window.application }).sorted().joined(separator: ", ")
-        mac.say("macOS moved windows when the parking display was removed. Returning them again: \(names).")
+        mac.say("macOS moved windows because of the parking display. Returning them again: \(names).")
         for index in displaced { windows[index].wasDisplaced = true }
         returnWindows(displaced) { !wasUsed }
+        return true
+    }
+
+    /// The window of a slow application can move seconds after the others, for example while a game is in front.
+    private func watchForLateMoves(of backBefore: [Int], on arrangement: Arrangement, since sleep: SleepMark) {
+        let physical = last.physical
+        let edge = backBefore.filter { index in !physical.contains { $0.frame.contains(windows[index].target) } }
+        guard wasCreated, !edge.isEmpty else { return }
+        mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
+        var end = mac.awake + limits.movingLate
+        // For a window that never stays.
+        let latest = end + limits.returning
+        while mac.awake < min(end, latest), !hasSlept, knownSleep == sleep {
+            mac.wait(limits.returnPause)
+            observe()
+            if returnAgain(edge, on: arrangement) { end = mac.awake + limits.movingLate }
+        }
+        if hasSlept { waitAfterSleep() }
+        noteDisplaced(backBefore)
     }
 
     private var movedWindows: [Int] { windows.indices.filter { windows[$0].parkedAt != nil } }
@@ -797,10 +865,15 @@ public final class ParkingTest {
             windows[index].final = end.frame ?? mac.frame(of: windows[index].window.number)
             windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
             guard wasCreated, !windows[index].hasReturned else { continue }
-            if windows[index].parkedAt != nil || windows[index].wasDisplaced || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
+            if windows[index].parkedAt != nil || isStillDisplaced(index) || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
                 windows[index].end = end
             }
         }
+    }
+
+    /// One on another Space can be in its place although its application does not list it.
+    private func isStillDisplaced(_ index: Int) -> Bool {
+        windows[index].wasDisplaced && windows[index].final?.isWithinOnePoint(of: windows[index].window.frame) != true
     }
 
     /// The original place counts even if the display moved after the return, as long as that display still shows

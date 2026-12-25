@@ -11,6 +11,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case parkingDisplaysGoBack = "parking.displaysGoBack"
     case parkingWindowArrives = "parking.windowArrives"
     case parkingWindowsReturn = "parking.windowsReturn"
+    case parkingWindowsMoveLate = "parking.windowsMoveLate"
     case parkingFightTime = "parking.fightTime"
     case parkingFightMoves = "parking.fightMoves"
     case parkingTestAppOpens = "parking.testAppOpens"
@@ -92,6 +93,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(1, 0.25...10, "For a window to arrive after a move. After that, it was refused or comes too late")
         case .parkingWindowsReturn:
             Definition(10, 2...120, "For all windows to return, if an application does not answer")
+        case .parkingWindowsMoveLate:
+            Definition(6, 0.5...60, "After the parking display is gone, for macOS to move windows that reach past an edge")
         case .parkingFightTime:
             Definition(10, 1...300, "The longest fight in fights-back")
         case .parkingFightMoves:

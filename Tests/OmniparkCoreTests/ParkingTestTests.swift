@@ -797,6 +797,125 @@ import Testing
         #expect((mac.saved == nil) == canReturn, "\(report.text)")
     }
 
+    /// As seen with a game: macOS moves a window when the display is added, and the test stops before it hides one.
+    @Test(arguments: [true, false])
+    func c15_dealsWithAWindowThatMovedWhenTheDisplayWasAdded(_ isInput: Bool) throws {
+        mac.add(1, notes, rect(300, 300, 700, 500))
+        mac.add(8, safari, rect(3377, 632, 1692, 1489))
+        mac.onCreate = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440)
+            if isInput { mac.lastInput = mac.awake }
+            mac.move(3, to: CGPoint(x: -4080, y: -1890))
+        }
+        mac.onRemove = { [mac] in mac.move(3, to: CGPoint(x: -2160, y: -1890)) }
+        let report = try run(.apps(nil, putBack: isInput))
+        #expect(report.text.contains("not tested"), "\(report.text)")
+        if isInput {
+            // The owner may have moved it, so it stays there and can be restored.
+            #expect(mac.frame(of: 8)?.origin == CGPoint(x: 3360, y: 440))
+            #expect(mac.saved != nil && report.text.contains("Not every window returned to its place: Safari"), "\(report.text)")
+        } else {
+            #expect(mac.frame(of: 8)?.origin == CGPoint(x: 3377, y: 632))
+            #expect(mac.saved == nil, "\(report.text)")
+        }
+    }
+
+    /// As seen with a game in front: macOS moved the window of Finder 3.5 seconds after the others.
+    @Test(arguments: [false, true])
+    func c15_returnsAWindowThatMacOSMovesLate(_ isInput: Bool) throws {
+        mac.add(1, notes, rect(-2301, 624, 1680, 930))
+        mac.onRemove = { [mac] in
+            mac.after(.milliseconds(4500)) {
+                mac.windowsByNumber[1]?.frame.origin = CGPoint(x: -2160, y: 624)
+                if isInput { mac.lastInput = mac.awake }
+            }
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.frame(of: 1)?.origin.x == (isInput ? -2160 : -2301), "\(report.text)")
+        #expect((mac.saved != nil) == isInput, "\(report.text)")
+        #expect(report.text.contains("Not every window returned to its place: Notes") == isInput, "\(report.text)")
+    }
+
+    /// Its application was still slow when the display was added, and the test stopped before its turn.
+    @Test func c15_savesAWindowThatMovedLateAfterTheAdding() throws {
+        stopAfterTheFirstOfTwo()
+        mac.onMove = { [mac] _ in
+            mac.stopWasRequested = true
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440)
+        }
+        mac.windowsByNumber[8]?.frame = rect(3377, 632, 1692, 1489)
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.status != 0 && mac.saved != nil, "\(report.text)")
+        #expect(report.text.contains("Not every window returned to its place: Safari"), "\(report.text)")
+    }
+
+    @Test func c15_stopsWatchingAWindowThatNeverStays() throws {
+        mac.add(1, notes, rect(-2301, 624, 1680, 930))
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[1]?.frame.origin = CGPoint(x: -2160, y: 624)
+            mac.ignoresMoves = [1]
+        }
+        let start = mac.awake
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.status == 1 && mac.saved != nil, "\(report.text)")
+        #expect(mac.awake - start < .seconds(90))
+    }
+
+    /// The test stops after the first window. The second one reaches past an edge and is moved by macOS.
+    private func stopAfterTheFirstOfTwo() {
+        mac.add(1, notes, rect(300, 300, 700, 500))
+        mac.add(8, safari, rect(3365, 632, 1680, 1489))
+        mac.onMove = { [mac] _ in mac.stopWasRequested = true }
+    }
+
+    @Test func c15_savesAWindowThatMovedAtTheRemovalDespiteInput() throws {
+        stopAfterTheFirstOfTwo()
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440)
+            mac.lastInput = mac.awake
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.frame(of: 8)?.origin == CGPoint(x: 3360, y: 440) && mac.saved != nil, "\(report.text)")
+        #expect(report.text.contains("Not every window returned to its place: Safari"), "\(report.text)")
+    }
+
+    @Test func c15_leavesADisplacedWindowThatTheOwnerMovedLater() throws {
+        stopAfterTheFirstOfTwo()
+        mac.onCreate = { [mac] in mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440) }
+        mac.onMove = { [mac] _ in
+            mac.stopWasRequested = true
+            mac.lastInput = mac.awake
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 100, y: 100)
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.frame(of: 8)?.origin == CGPoint(x: 100, y: 100) && mac.saved != nil, "\(report.text)")
+    }
+
+    @Test func c15_movesNoDisplacedWindowWhoseDisplayIsGone() throws {
+        mac.add(8, safari, rect(3377, 632, 1692, 1489))
+        mac.onCreate = { [mac] in
+            mac.displays.removeAll { $0.id == 4 }
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 500, y: 100)
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.movedWindows.isEmpty && mac.frame(of: 8)?.origin == CGPoint(x: 500, y: 100), "\(report.text)")
+    }
+
+    /// While macOS changes to another Space, its windows seem to slide away.
+    @Test func c15_isNotMisledByAChangeOfSpaces() throws {
+        mac.add(1, notes, rect(-300, 300, 700, 500))
+        mac.onCreate = { [mac] in
+            mac.windowsByNumber[1]?.frame.origin.x = -900
+            mac.stopWasRequested = true
+        }
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[1]?.frame.origin.x = -300
+            mac.windowsByNumber[1]?.isReported = false
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.movedWindows.isEmpty && mac.saved == nil, "\(report.text)")
+    }
+
     /// Its place would now be another one, but `parktest` never moved it.
     @Test func c15_leavesAWindowThatWasNotHiddenIfItsDisplayIsGone() throws {
         mac.add(1, notes, rect(300, 300, 700, 500))
