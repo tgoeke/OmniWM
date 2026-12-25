@@ -16,9 +16,7 @@ import Testing
         #expect(mac.creations <= 1)
         #expect(mac.actions.count { $0 == .remove } == mac.creations)
         if let removal = mac.actions.firstIndex(of: .remove) {
-            for number in mac.movedWindows {
-                #expect(mac.actions[..<removal].count { if case .position(number, _) = $0 { true } else { false } } >= 2)
-            }
+            #expect(mac.stranded.isEmpty)
             #expect(mac.actions[removal...].allSatisfy {
                 switch $0 {
                 case .remove, .origins, .closeWindows: true
@@ -259,7 +257,7 @@ import Testing
         #expect(report.lines[1].contains("U32J59x: at (-2160, 0)"))
         #expect(report.lines[2].contains("At the start: at (-2160, -1890), 2160 x 3840 points, scale 1x, 60 Hz"))
         #expect(report.text.contains("Correct the display settings in System Settings"))
-        #expect(!report.text.contains("--put-back"))
+        #expect(report.text.contains("run the test again with --put-back"))
         #expect(report.text.contains("it has not gone back"))
     }
 
@@ -309,6 +307,133 @@ import Testing
         ])
         #expect(report.text.contains("then it went back by itself"))
         #expect(!report.text.contains("put back") && !report.text.contains("put-back"))
+    }
+
+    /// After a failed put-back, somebody else may be moving the display.
+    @Test func c7_doesNotTryAgainDuringTheRemoval() throws {
+        mac.placing = { [mac] _, origins in
+            mac.move(4, to: CGPoint(x: 3360, y: -1000))
+            return origins.filter { $0.key == FakeParkingMac.parkingID }
+        }
+        _ = try run(.own(putBack: true))
+        #expect(mac.origins.count == 2)
+    }
+
+    /// The owner moves a display while the parking display is added, placed or removed. macOS does not say
+    /// who did it, but it says that the mouse was used.
+    @Test(arguments: [DisplayStep.adding, .placing, .removing])
+    func c7_neverUndoesAMoveDuringAStepIfTheMouseWasUsed(_ step: DisplayStep) throws {
+        let chosen = CGPoint(x: 3360, y: -500)
+        let move = { [mac] in mac.after(.milliseconds(300)) { mac.moveByHand(4, to: chosen) } }
+        switch step {
+        case .adding: mac.onCreate = move
+        case .placing: mac.placing = { attempt, origins in
+            if attempt == 1 { move() }
+            return origins
+        }
+        default: mac.onRemove = move
+        }
+        let report = try run(.own(putBack: true))
+        #expect(mac.displays.first { $0.id == 4 }?.frame.origin == chosen)
+        #expect(mac.origins.allSatisfy { Set($0.keys) == [FakeParkingMac.parkingID] })
+        #expect(report.status == 1 && report.lines[0].contains("NOT the same"))
+        #expect(report.text.contains("while the mouse or the keyboard was used") == (step != .removing))
+    }
+
+    /// The key that started the command, or Ctrl-C before the windows returned.
+    @Test func c7_inputBeforeTheStepDoesNotCount() throws {
+        mac.lastInput = .zero
+        mac.at(.seconds(10)) { [mac] in (mac.lastInput, mac.stopWasRequested) = (mac.awake, true) }
+        mac.onCreate = { [mac] in mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
+        mac.onRemove = { [mac] in mac.move(2, to: CGPoint(x: 10, y: -1890)) }
+        _ = try run(.own(putBack: true))
+        #expect(mac.origins.count == 2 && mac.displays == deskDisplays)
+    }
+
+    // MARK: 7, with two displays that have the same identifier
+
+    /// Displays 3 and 4 look the same to macOS.
+    private func addLookalikes() {
+        for index in mac.displays.indices where mac.displays[index].id >= 3 { mac.displays[index].key = "same" }
+    }
+
+    @Test func c7_neverPutsALookalikeBack() throws {
+        addLookalikes()
+        mac.onCreate = { [mac] in
+            // macOS lists them in another order too.
+            mac.displays.swapAt(2, 3)
+            mac.move(4, to: CGPoint(x: 3360, y: -1000))
+        }
+        let report = try run(.own(putBack: true))
+        #expect(mac.origins.isEmpty && mac.movedWindows.isEmpty && report.status == 1)
+    }
+
+    @Test func c10_everyLookalikeHasItsOwnKey() {
+        let shown = [
+            display(1, "A", rect(0, 0, 100, 100)), display(2, "B", rect(0, 0, 100, 100), mirror: true),
+            display(3, "C", rect(100, 0, 100, 100)), display(4, "D", rect(200, 0, 100, 100)),
+        ].map { display in
+            var display = display
+            if display.id < 4 { display.key = "same" }
+            return display
+        }
+        let apart = shown.tellingApart(shown.sharedKeys)
+        #expect(Set(apart.map(\.key)).count == 4 && apart[3].key == "key 4")
+        #expect(apart.map(\.key.sharedKey) == ["same", "same", "same", nil])
+    }
+
+    @Test func c10_anotherOrderOfLookalikesIsNoChange() throws {
+        addLookalikes()
+        mac.at(.seconds(10)) { [mac] in mac.displays.swapAt(2, 3) }
+        #expect(try run().status == 0)
+    }
+
+    /// The other one stays where it is, and must not get the window.
+    @Test func c10_aLookalikeDoesNotGetTheWindow() throws {
+        addAppWindows()
+        addLookalikes()
+        mac.at(.seconds(10)) { [mac] in mac.displays.removeAll { $0.id == 3 } }
+        _ = try runApps("Notes", "Safari")
+        #expect(mac.frame(of: 1) == rect(0, 30, 800, 600) && mac.frame(of: 3) == rect(3500, 200, 900, 700))
+    }
+
+    /// Connects a display with the identifier of the LG Ultra HD to its right, and lists it first.
+    private func connectTwin() {
+        var twin = display(5, "LG Ultra HD", rect(5052, -1079, 1692, 3008), scale: 2)
+        twin.key = "key 4"
+        mac.displays.insert(twin, at: 0)
+    }
+
+    @Test func c10_aNewLookalikeDoesNotReplaceTheFirst() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { connectTwin() }
+        let report = try runApps("Safari")
+        #expect(mac.frame(of: 3) == rect(3500, 200, 900, 700) && mac.saved == nil)
+        #expect(!report.text.contains("LG Ultra HD: not connected"))
+        #expect(report.lines.count { $0 == "  LG Ultra HD: was not connected at the start" } == 1)
+        #expect(report.lines.contains("  LG Ultra HD: yes"))
+    }
+
+    /// The owner had moved the first one, so its window follows it.
+    @Test func c10_aNewLookalikeDoesNotReplaceTheFirstInItsNewPlace() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { [mac] in
+            mac.move(4, to: CGPoint(x: 3360, y: -1000))
+            mac.after(.milliseconds(100)) { connectTwin() }
+        }
+        _ = try runApps("Safari")
+        #expect(mac.frame(of: 3) == rect(3500, 279, 900, 700))
+    }
+
+    /// For a moment only, as could happen after waking.
+    @Test func c10_aDisplayThatIsListedTwiceKeepsItsWindow() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { [mac] in
+            mac.sleep(for: .seconds(60)) { mac.displays.append(mac.displays[3]) }
+            mac.after(.seconds(1)) { mac.displays.remove(at: mac.displays.lastIndex { $0.id == 4 }!) }
+        }
+        #expect(try runApps("Safari").status == 0)
+        #expect(mac.frame(of: 3) == rect(3500, 200, 900, 700))
     }
 
     @Test func c7_neverMovesAMirror() throws {
@@ -406,6 +531,28 @@ import Testing
         let report = try run()
         #expect(report.status == 0)
         #expect(mac.movedWindows.count == 4)
+    }
+
+    /// Right after the placing, a display leaves, and macOS lists no display for a while or not any more.
+    @Test(arguments: [true, false])
+    func c2_hidesNothingWithoutAReading(_ isShort: Bool) throws {
+        mac.at(.milliseconds(2750)) { [mac] in
+            #expect(mac.actions.contains(.position(500, CGPoint(x: 5052, y: 1959))))
+            mac.cannotListDisplays = true
+            if isShort { mac.after(.seconds(3)) { mac.cannotListDisplays = false } }
+        }
+        mac.onMove = { [mac] number in
+            // The first window arrives late, so the displays fail before the second one is hidden.
+            guard number == 500, !mac.cannotListDisplays, mac.now < .seconds(3) else { return }
+            mac.windowsByNumber[500]?.frame.origin.x += 40
+        }
+        let report = try run()
+        let hidings = zip(mac.actions, mac.actionTimes).filter { action, _ in
+            if case .position(_, let point) = action { point.x >= 5052 } else { false }
+        }.map(\.1)
+        #expect(!hidings.contains { $0 > .milliseconds(2750) && $0 < .milliseconds(5750) })
+        #expect(hidings.count == (isShort ? 4 : 1))
+        #expect(report.lines[0].contains("did not list the displays") != isShort)
     }
 
     @Test func c8_noticesAMoveWithoutAResolution() throws {
@@ -636,6 +783,27 @@ import Testing
         #expect(report.lines[0].contains("Safari"))
         #expect(mac.now < .seconds(50))
         #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600))
+    }
+
+    /// The application answers, but moves nothing for the first five seconds.
+    @Test func c10_theDisplayStaysUntilASlowWindowIsBack() throws {
+        addAppWindows()
+        mac.at(.seconds(10)) { [mac] in
+            mac.stopWasRequested = true
+            mac.ignoresMoves = [1]
+            mac.after(.seconds(5)) { mac.ignoresMoves = [] }
+        }
+        mac.onRemove = { [mac] in #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600)) }
+        #expect(try runApps("Notes", "Safari").status == 2)
+        #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600))
+    }
+
+    /// Half of the window was on a display that has left.
+    @Test func c12_aWindowThatWasOnTwoDisplaysGoesWhollyIntoView() throws {
+        mac.add(1, notes, rect(-200, 100, 500, 400))
+        mac.at(.seconds(10)) { [mac] in mac.displays.removeAll { $0.id == 3 } }
+        _ = try runApps("Notes")
+        #expect(mac.frame(of: 1) == rect(0, 30, 500, 400))
     }
 
     @Test func c12_reportsAWindowThatWasClosed() throws {

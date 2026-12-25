@@ -4,8 +4,6 @@ import TestAppCore
 
 @MainActor
 final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private static let savedFrameName = "OmniparkTestReopener"
-
     private let kind: TestAppKind
     private let options: Options
     private let settings: Settings
@@ -38,7 +36,7 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard kind == .reopener else { return }
-        window.saveFrame(usingName: Self.savedFrameName)
+        window.saveFrame(usingName: TestAppKind.savedFrameName)
         UserDefaults.standard.synchronize()
     }
 
@@ -71,9 +69,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         window.setFrame(appKitFrame(options.frame), display: false)
         if kind == .reopener {
-            let found = window.setFrameUsingName(Self.savedFrameName)
+            let found = window.setFrameUsingName(TestAppKind.savedFrameName)
             say(found ? "asked for the remembered position" : "no position is remembered")
-            window.setFrameAutosaveName(Self.savedFrameName)
+            window.setFrameAutosaveName(TestAppKind.savedFrameName)
         }
     }
 

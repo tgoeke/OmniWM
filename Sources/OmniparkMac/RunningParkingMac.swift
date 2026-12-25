@@ -53,7 +53,15 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     // MARK: Before a test
 
     public func lock() -> LockResult { FileLock.parktestPath.map { FileLock(path: $0).result } ?? .failed }
-    public var applications: [Application] { mac.applications }
+    /// Read once, but the owner can hide or show one at any time.
+    public var applications: [Application] {
+        mac.applications.map { application in
+            var application = application
+            application.isHidden =
+                NSRunningApplication(processIdentifier: application.pid)?.isHidden ?? application.isHidden
+            return application
+        }
+    }
     public var isTrusted: Bool { mac.isTrusted }
     public var terminalName: String? { mac.terminalName }
     public var canNumberWindows: Bool { canNumberAccessibilityWindows }
@@ -87,6 +95,13 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public var awake: Duration { DisplayReader.awake }
     public var stopWasRequested: Bool { stop.wasMade }
 
+    /// Without moves of the pointer alone, because those change no display.
+    public var lastInput: Duration? {
+        let types = [CGEventType.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .otherMouseDown, .keyDown]
+        let ago = types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()
+        return ago.map { awake - Duration(inSeconds: $0) }
+    }
+
     /// Handles events meanwhile, because AppKit and the display changes depend on them.
     public func wait(_ duration: Duration) {
         // Not a Date, because the clock can be changed meanwhile.
@@ -101,7 +116,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         }
     }
 
-    public func say(_ text: String) { OmniparkMac.say(text, to: STDOUT_FILENO) }
+    public func say(_ text: String) { sayLater(text, to: STDOUT_FILENO) }
 
     // MARK: Displays
 
@@ -166,9 +181,16 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
 
     /// Straight from the window list. Only this window is looked up, and its title is not read.
     public func frame(of window: Int) -> CGRect? {
-        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window)) as? [NSDictionary]
-        guard let bounds = list?.first?[kCGWindowBounds] as? NSDictionary else { return nil }
+        guard let bounds = listEntry(of: window)?[kCGWindowBounds] as? NSDictionary else { return nil }
         return CGRect(dictionaryRepresentation: bounds)
+    }
+
+    public func owner(of window: Int) -> Int32? { listEntry(of: window)?[kCGWindowOwnerPID] as? Int32 }
+
+    /// Nil too for a number that no window can have.
+    private func listEntry(of window: Int) -> NSDictionary? {
+        guard let number = CGWindowID(exactly: window), number != kCGNullWindowID else { return nil }
+        return (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [NSDictionary])?.first
     }
 
     public func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer) {
@@ -206,12 +228,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public func killTestApp() { testProcess?.kill() }
 
     public func forgetSavedPosition() -> Bool {
-        let domain = TestAppKind.reopener.bundleID
-        // The application saved it from another process.
-        CFPreferencesAppSynchronize(domain as CFString)
-        UserDefaults.standard.removePersistentDomain(forName: domain)
-        CFPreferencesAppSynchronize(domain as CFString)
-        return UserDefaults.standard.persistentDomain(forName: domain)?.isEmpty ?? true
+        forgetPreference(TestAppKind.savedFrameKey, of: TestAppKind.reopener.bundleID)
     }
 
     /// Works the same in both directions.
@@ -219,6 +236,30 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         frame.fromAppKit(mainDisplayHeight: CGDisplayBounds(CGMainDisplayID()).height)
     }
 }
+
+/// Deletes one preference of an application, and leaves its others alone. False if it is still there.
+func forgetPreference(_ key: String, of domain: String) -> Bool {
+    let (key, domain) = (key as CFString, domain as CFString)
+    func synchronize() { CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) }
+    func value() -> CFPropertyList? {
+        CFPreferencesCopyValue(key, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+    // The application saved it from another process.
+    synchronize()
+    guard value() != nil else { return true }
+    CFPreferencesSetValue(key, nil, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    synchronize()
+    return value() == nil
+}
+
+private let printer = DispatchQueue(label: "omnipark.printer")
+
+/// Returns at once. A pipe that nobody reads can hold up a writer for good, and that must not keep the
+/// windows from returning.
+func sayLater(_ text: String, to descriptor: Int32) { printer.async { say(text, to: descriptor) } }
+
+/// For the result, once nothing is left to do. Waits until everything has been written.
+public func sayLast(_ text: String, to descriptor: Int32) { printer.sync { say(text, to: descriptor) } }
 
 /// Never fails, even if nobody reads the output or the terminal window is closed.
 public func say(_ text: String, to descriptor: Int32) {

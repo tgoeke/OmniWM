@@ -42,6 +42,39 @@ import Testing
         for source in sources { source.cancel() }
     }
 
+    /// A pipe that is full, because its reader does not read, must not hold up the return of the windows.
+    @Test func outputThatNobodyReadsHoldsUpNothing() throws {
+        let pipe = Pipe()
+        let (reader, writer) = (pipe.fileHandleForReading, pipe.fileHandleForWriting)
+        let long = String(repeating: "x", count: 200_000)
+        let start = ContinuousClock.now
+        sayLater(long, to: writer.fileDescriptor)
+        sayLater("second", to: writer.fileDescriptor)
+        #expect(ContinuousClock.now - start < .seconds(2))
+        // The result waits for a reader and comes last.
+        let isPrinted = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            sayLast("result", to: writer.fileDescriptor)
+            try? writer.close()
+            isPrinted.signal()
+        }
+        #expect(isPrinted.wait(timeout: .now() + 0.1) == .timedOut)
+        #expect(try reader.readToEnd() == Data((long + "\nsecond\nresult\n").utf8))
+        #expect(isPrinted.wait(timeout: .now() + 5) == .success)
+    }
+
+    /// In a file of its own, not in the preferences of this account.
+    @Test func forgetsThePositionAndNothingElse() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID()).plist")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let saved: NSDictionary = [TestAppKind.savedFrameKey: "1 2 3 4", "AppleLanguages": ["nl"]]
+        try saved.write(to: file)
+        let domain = file.deletingPathExtension().path
+        #expect(forgetPreference(TestAppKind.savedFrameKey, of: domain))
+        #expect(NSDictionary(contentsOf: file) == ["AppleLanguages": ["nl"]])
+        #expect(forgetPreference(TestAppKind.savedFrameKey, of: domain))
+    }
+
     /// Ctrl-C, an ordinary `kill` and a closed terminal window.
     @Test func theUsualSignalsAskToStop() throws {
         for number in [SIGINT, SIGTERM, SIGHUP] {

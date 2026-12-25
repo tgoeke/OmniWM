@@ -10,10 +10,12 @@ struct Fight: Equatable, Sendable {
         var returned: Duration?
         /// Test Fighter counted a return, but the window was never seen away from its place.
         var wasTooShort = false
-        /// The window did not move, and Test Fighter counted nothing.
-        var wasRefused = false
+        /// The window did not move in time, and Test Fighter counted nothing. It was refused, or it came later.
+        var wasMissed = false
+        /// Not certain, because the move before was missed and can have arrived now.
+        var mayBeEarlier = false
 
-        var isOver: Bool { returned != nil || wasTooShort || wasRefused }
+        var isOver: Bool { returned != nil || wasTooShort || wasMissed }
     }
 
     let start: Duration
@@ -45,8 +47,8 @@ struct Fight: Equatable, Sendable {
     var end: Duration { start + longest }
     func mayMove(at now: Duration) -> Bool { moves.count < mostMoves && now < end }
 
-    var refused: Int { moves.count(where: \.wasRefused) }
-    var carriedOut: Int { moves.count { $0.arrived != nil || $0.wasTooShort } }
+    var missed: Int { moves.count(where: \.wasMissed) }
+    var arrived: Int { moves.count { $0.arrived != nil || $0.wasTooShort } }
     var returns: Int { moves.count { $0.returned != nil || $0.wasTooShort } }
 
     /// Call just before each move. The number that Test Fighter prints can arrive a moment after
@@ -54,7 +56,7 @@ struct Fight: Equatable, Sendable {
     mutating func begin(from frame: CGRect, count: Int, at now: Duration) {
         origin = frame
         countBefore = max(count, countAtStart + returns)
-        moves.append(Move(asked: now))
+        moves.append(Move(asked: now, mayBeEarlier: moves.last?.wasMissed == true))
     }
 
     /// Call with each new look at the window. True once it is clear what happened to the move.
@@ -72,7 +74,7 @@ struct Fight: Equatable, Sendable {
         } else if wasCounted {
             move.wasTooShort = true
         } else if now - move.asked >= arriving {
-            move.wasRefused = true
+            move.wasMissed = true
         }
         moves.append(move)
         return move.isOver

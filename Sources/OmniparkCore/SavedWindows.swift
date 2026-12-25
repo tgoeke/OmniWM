@@ -60,6 +60,8 @@ struct SavedWindows: Codable, Equatable, Sendable {
         guard let saved = try? decoder.decode(SavedWindows.self, from: data),
             saved.version == Self.currentVersion, !saved.displays.isEmpty, !saved.windows.isEmpty,
             (saved.displays.map(\.frame) + saved.windows.map(\.frame)).allSatisfy(\.isUsable),
+            // As macOS numbers windows. Any other number would stop the program.
+            saved.windows.allSatisfy({ CGWindowID(exactly: $0.number).map { $0 > 0 } ?? false }),
             Set(saved.windows.map(\.number)).count == saved.windows.count
         else { return nil }
         self = saved

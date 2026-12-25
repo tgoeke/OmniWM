@@ -87,9 +87,9 @@ public enum Setting: String, CaseIterable, Sendable {
         case .parkingDisplaysSettle:
             Definition(1, 0.5...10, "How long displays must be unchanged after the parking display was changed")
         case .parkingDisplaysGoBack:
-            Definition(5, 1...120, "For macOS to return the physical displays by itself")
+            Definition(5, 1...120, "For macOS to return the physical displays by itself, or to list the displays again")
         case .parkingWindowArrives:
-            Definition(1, 0.25...10, "For a window to arrive after a move. After that, macOS refused it")
+            Definition(1, 0.25...10, "For a window to arrive after a move. After that, it was refused or comes too late")
         case .parkingWindowsReturn:
             Definition(10, 2...120, "For all windows to return, if an application does not answer")
         case .parkingFightTime:
