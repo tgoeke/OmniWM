@@ -56,8 +56,12 @@ public protocol ParkingMac: AnyObject {
     /// When somebody last clicked or pressed a key, in the time of `awake`. Nil if macOS does not say.
     /// Only the moment is read, never which key it was.
     var lastInput: Duration? { get }
+    /// When macOS changed to another Space since the start, in the time of `awake`. Only for the log.
+    var spaceChanges: [Duration] { get }
     func wait(_ duration: Duration)
     func say(_ text: String)
+    /// Only for the log. See `LoggedParkingMac`.
+    func note(_ note: RunNote)
 
     /// Every state of the displays since the last call, oldest first. The last one is from now.
     func readings() -> [DisplayReading]
@@ -104,6 +108,8 @@ public protocol ParkingMac: AnyObject {
 }
 
 extension ParkingMac {
+    public func note(_ note: RunNote) {}
+
     /// Why this program may not start. The lock is kept until the program ends.
     func lockProblem() -> String? {
         switch lock() {

@@ -480,7 +480,7 @@ import Testing
     }
 
     /// No type in the libraries can hold a title, so the check is that the code never asks for one or saves anything.
-    @Test func c14_neverReadsATitleOrWritesAFile() throws {
+    @Test func c14_neverReadsATitleOrWritesAnotherFile() throws {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "Sources")
         let forbidden = [
@@ -488,10 +488,14 @@ import Testing
             "kAXDescription", "FileManager", "FileHandle", "UserDefaults", "write(to", "fopen", "NSLog", "Logger",
             "print(", "O_CREAT", "O_WRONLY", "O_RDWR", "rename(", "mkdir(", ".write(", "createDirectory",
         ]
-        // The only file that is saved: positions, for parktest restore. The lock file stays empty.
+        // The saved positions, for parktest restore, and the logs. The lock file stays empty.
         let mayWrite = [
             "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "rename(", "mkdir(", ".write("],
             "FileLock.swift": ["O_CREAT", "O_RDWR"],
+            // It only passes the text on to LogFile.
+            "RunLog.swift": [".write("],
+            "LogFile.swift": ["O_CREAT", "O_WRONLY"],
+            "LogFolder.swift": ["mkdir(", "FileHandle"],
         ]
         // These save nothing. The first two delete what Test Reopener saved, and check that it is gone.
         let harmless = [

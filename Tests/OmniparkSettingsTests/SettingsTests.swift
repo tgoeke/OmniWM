@@ -30,7 +30,7 @@ import Testing
             .parkingLongestWaitAfterSleep: 120, .parkingDisplayAppears: 10, .parkingDisplayDisappears: 15,
             .parkingDisplaysSettle: 1, .parkingDisplaysGoBack: 5, .parkingWindowArrives: 1, .parkingWindowsReturn: 10,
             // Added later.
-            .parkingWindowsMoveLate: 6, .parkingRequest: 5,
+            .parkingWindowsMoveLate: 6, .parkingRequest: 5, .parkingLog: 0.5, .rescueLog: 0.2,
             .parkingFightTime: 10, .parkingFightMoves: 10, .parkingTestAppOpens: 10, .parkingTestAppQuits: 5,
             .parkingTestAppCloses: 2, .parkingTestAppRests: 1, .parkingTestAppLastOutput: 0.2,
             .parkingOwnWindowsAppear: 0.5, .parkingPauseBetweenLooks: 0.05, .parkingPauseBetweenTrialLooks: 0.02,

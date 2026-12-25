@@ -74,6 +74,7 @@ final class FakeParkingMac: ParkingMac {
     var now = Duration.zero
     var stopWasRequested = false
     var lastInput: Duration?
+    var spaceChanges: [Duration] = []
     /// Applications that do not answer until a time.
     var frozenUntil: [Int32: Duration] = [:]
     /// Only requests to move these get no answer.
@@ -197,6 +198,12 @@ final class FakeParkingMac: ParkingMac {
     /// Announces the change, as macOS does.
     func change(_ id: UInt32, _ edit: (inout ConnectedDisplay) -> Void) {
         for index in displays.indices where displays[index].id == id { edit(&displays[index]) }
+        unread.append(DisplayReading(time: now, displays: displays))
+    }
+
+    /// Announces that the display is gone.
+    func unplug(_ id: UInt32) {
+        displays.removeAll { $0.id == id }
         unread.append(DisplayReading(time: now, displays: displays))
     }
 

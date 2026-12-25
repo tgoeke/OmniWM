@@ -25,6 +25,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case parkingPauseBetweenTrialLooks = "parking.pauseBetweenTrialLooks"
     case parkingPauseBetweenReturns = "parking.pauseBetweenReturns"
     case parkingPauseBeforeLastLook = "parking.pauseBeforeLastLook"
+    case parkingLog = "parking.log"
 
     case rescueRequest = "rescue.request"
     case rescueReading = "rescue.reading"
@@ -33,6 +34,7 @@ public enum Setting: String, CaseIterable, Sendable {
     case rescuePauseBeforeLastLook = "rescue.pauseBeforeLastLook"
     case rescueLastWindowList = "rescue.lastWindowList"
     case rescueMacOSDoesNotAnswer = "rescue.macOSDoesNotAnswer"
+    case rescueLog = "rescue.log"
 
     case checkRescueTime = "check.rescueTime"
     case checkTimeFrozen = "check.timeFrozen"
@@ -122,6 +124,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(0.2, 0.05...1, "Between two attempts to return windows")
         case .parkingPauseBeforeLastLook:
             Definition(0.4, 0.05...1, "Before the last look at returned windows, because some change a moment later")
+        case .parkingLog:
+            Definition(0.5, 0.05...5, "The longest that writing the log may hold up a run in all, and once more at its end")
 
         case .rescueRequest:
             Definition(1, 0.1...5, "For an application to answer one request. omnipark-check uses it too")
@@ -137,6 +141,8 @@ public enum Setting: String, CaseIterable, Sendable {
             Definition(0.5, 0.1...5, "The least time for a window list from macOS, even if the rest is used up")
         case .rescueMacOSDoesNotAnswer:
             Definition(9.5, 2...27, "From the start until the command gives up because macOS itself does not answer")
+        case .rescueLog:
+            Definition(0.2, 0.01...1, "The longest that writing the log may hold up a rescue in all, and once more at its end")
 
         case .checkRescueTime:
             Definition(10, 2.5...28, "The longest time that a rescue may take")

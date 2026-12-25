@@ -20,6 +20,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     private let saved = SavedFolder.standard
     public private(set) var sleeps = 0
     public private(set) var isAsleep = false
+    public private(set) var spaceChanges: [Duration] = []
 
     public init(stop: StopRequest, settings: Settings) {
         mac = RunningMac(request: settings.time(.parkingRequest))
@@ -33,6 +34,8 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(spaceDidChange), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
     }
 
     public var isScreenAsleep: Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
@@ -43,6 +46,8 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     }
 
     @objc private func didWake() { isAsleep = false }
+
+    @objc private func spaceDidChange() { spaceChanges.append(awake) }
 
     /// Someone chose Quit, or is logging out. The windows must return first.
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -96,12 +101,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
     public var awake: Duration { DisplayReader.awake }
     public var stopWasRequested: Bool { stop.wasMade }
 
-    /// Without moves of the pointer alone, because those change no display.
-    public var lastInput: Duration? {
-        let types = [CGEventType.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .otherMouseDown, .keyDown]
-        let ago = types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min()
-        return ago.map { awake - Duration(inSeconds: $0) }
-    }
+    public var lastInput: Duration? { timeSinceLastInput().map { awake - $0 } }
 
     /// Handles events meanwhile, because AppKit and the display changes depend on them.
     public func wait(_ duration: Duration) {

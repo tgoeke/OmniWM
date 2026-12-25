@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs `parktest log` in a temporary home folder, and makes sure that a dry run leaves no log. It moves no window:
+# without-windows.sh lets no program reach one. `make build` builds the programs first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+read -r -a flags <<< "${SWIFT_FLAGS:-}"
+programs="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"
+home="$(mktemp -d)"
+trap 'rm -rf "$home"' EXIT
+guard=Scripts/without-windows.sh
+# macOS gives this folder to a program instead of the real home folder.
+export CFFIXED_USER_HOME="$home"
+logs="$home/Library/Logs/omnipark"
+
+fail() {
+    echo "FAILED: $1" >&2
+    exit 1
+}
+
+[[ "$("$guard" "$programs/parktest" log)" == "There is no log in $logs" ]] || fail "parktest log without a log"
+"$guard" "$programs/gather-windows" --dry-run > /dev/null 2>&1 || true
+[[ -z "$(ls -A "$home")" ]] || fail "a file was created"
+
+mkdir -p "$logs" "$home/.config/omnipark"
+echo "the older one" > "$logs/20261225T100000.000Z-parktest-5.log"
+echo "the last one" > "$logs/20261225T100001.000Z-gather-windows-4.log"
+echo "not a log" > "$logs/zzz.log"
+# A mistake in the settings does not matter here.
+echo "nonsense" > "$home/.config/omnipark/settings.json"
+before="$(ls -lT "$logs")"
+output="$("$guard" "$programs/parktest" log)" || fail "parktest log: status $?"
+[[ "$output" == "$logs/20261225T100001.000Z-gather-windows-4.log"*"the last one" ]] || fail "parktest log printed: $output"
+[[ "$(ls -lT "$logs")" == "$before" ]] || fail "parktest log changed something"
+
+echo "parktest log prints the last log and changes nothing"

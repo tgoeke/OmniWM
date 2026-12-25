@@ -85,6 +85,7 @@ public struct ParkingRestore {
     // MARK: Returning
 
     private func restore(_ saved: SavedWindows) -> ParkingReport {
+        for window in saved.windows { mac.note(.known(window.number, application: window.application, pid: window.pid)) }
         mac.say("Waiting until the displays are steady.")
         var end = mac.awake + limits.waking
         // macOS says nothing about when it removed the parking display, so the time counts from now at the earliest.
@@ -135,6 +136,7 @@ public struct ParkingRestore {
         let closed = open.filter { windows[$0].state.isGone }
         if !closed.isEmpty { mac.wait(limits.lastLookPause) }
         for index in closed { look(at: index) }
+        for window in windows { mac.note(.ended(window.saved.number, window.isBack ? .back : window.state.asEnd)) }
         return report(windows, saved, displays)
     }
 
@@ -261,11 +263,14 @@ public struct ParkingRestore {
         }
         guard !edge.isEmpty, start < end else { return true }
         mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
+        defer { mac.note(.watchEnded) }
         while mac.awake < end, !mac.hasSlept(since: mark) {
             mac.wait(limits.returnPause)
             guard isUnchanged(displays, like: saved) else { return false }
             // Every window, because the displays can change after the owner moved one.
+            mac.note(.lookBegan)
             let misplaced = windows.indices.filter { look(at: &windows[$0]) == false && !windows[$0].isTaken }
+            mac.note(.lookEnded(windows: windows.count))
             if edge.contains(where: misplaced.contains) {
                 moveOnce(&windows, edge, since: mark) { mac.lastInput.map { $0 < start } ?? true }
             }
@@ -282,6 +287,7 @@ public struct ParkingRestore {
         for index in windows.indices {
             let original = windows[index].saved.frame
             windows[index].target = placement.place(original.size)
+            defer { if let target = windows[index].target { mac.note(.wanted(windows[index].saved.number, target)) } }
             guard let home = windows[index].home, let now = displays.first(where: { $0.key == home.key })
             else { continue }
             let place = original.following(home.frame, to: now.frame)

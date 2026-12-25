@@ -1,7 +1,7 @@
 import Foundation
 import OmniparkCore
 
-/// The only place where a library writes a file: the saved positions, in a private folder.
+/// Writes the saved positions, in a private folder. Only `LogFile` writes anything else.
 struct SavedFolder {
     static let standard = SavedFolder(path: URL.applicationSupportDirectory.path + "/omnipark")
 

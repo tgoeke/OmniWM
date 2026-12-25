@@ -1,0 +1,242 @@
+import Dispatch
+import Foundation
+import OmniparkCore
+import Synchronization
+import Testing
+
+@testable import OmniparkMac
+
+/// The criteria are those of story S1.10. Everything is written to a temporary folder.
+@Suite final class LogFileTests {
+    private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-log-\(UUID())")
+    private var folder: LogFolder { LogFolder(path: root.path + "/Library/Logs/omnipark") }
+
+    init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    private func log(
+        at seconds: Double = 0, patience: Duration = .seconds(5),
+        write: @escaping LogFile.Write = Darwin.write
+    ) -> LogFile {
+        LogFile(
+            tool: "parktest", patience: patience, in: folder, date: Date(timeIntervalSince1970: 1_800_000_000 + seconds),
+            pid: 42, write: write)
+    }
+
+    private func names(_ folder: LogFolder) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    private func makeFolder() throws {
+        try FileManager.default.createDirectory(atPath: folder.path, withIntermediateDirectories: true)
+    }
+
+    private func put(_ name: String, _ text: String = "old") throws {
+        try Data(text.utf8).write(to: URL(filePath: folder.path + "/" + name))
+    }
+
+    private func mode(_ path: String) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+    }
+
+    // MARK: 1
+
+    @Test func c1_eachTextIsWrittenAtOnce() throws {
+        let log = log()
+        for (text, all) in [("one\n", "one\n"), ("two é\n", "one\ntwo é\n")] {
+            log.write(text)
+            #expect(try String(contentsOfFile: log.path, encoding: .utf8) == all)
+        }
+        #expect(log.close() == nil)
+        #expect(folder.last() == .found(path: log.path, text: Data("one\ntwo é\n".utf8)))
+        #expect(log.path.hasSuffix("/20270115T080000.000Z-parktest-42.log"))
+    }
+
+    /// With a real process and a real `kill -9`, while an application does not answer.
+    @Test func c1_aKilledRunLeavesEverythingUpToThatMoment() throws {
+        let program = try #require(Bundle(for: LogFileTests.self).executableURL).resolvingSymlinksInPath()
+        var products = program
+        while !FileManager.default.isExecutableFile(atPath: products.appending(path: "LogProbe").path) {
+            products.deleteLastPathComponent()
+            try #require(products.path != "/")
+        }
+        let home = root.resolvingSymlinksInPath()
+        let (process, output) = (Process(), Pipe())
+        process.executableURL = products.appending(path: "LogProbe")
+        process.arguments = [home.path, "300"]
+        // macOS gives this folder to a program instead of the real home folder.
+        process.environment = ["CFFIXED_USER_HOME": home.path]
+        process.standardOutput = output
+        try process.run()
+        let answer = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        kill(process.processIdentifier, SIGKILL)
+        process.waitUntilExit()
+        #expect(answer == "waiting\n" && process.terminationReason == .uncaughtSignal)
+
+        guard case .found(_, let data) = folder.last() else { throw CocoaError(.fileNoSuchFile) }
+        let text = String(decoding: data, as: UTF8.self)
+        for number in 1...300 { #expect(text.contains("asked to move to (\(number), 0)")) }
+        #expect(text.components(separatedBy: "the request took").count - 1 == 299)
+        #expect(text.hasSuffix("\n") && !text.contains("Result"))
+    }
+
+    // MARK: 4
+
+    @Test func c4_onlyTheOwnerCanReadIt() throws {
+        try makeFolder()
+        #expect(chmod(folder.path, 0o777) == 0)
+        let log = log()
+        log.write("one\n")
+        #expect(try mode(folder.path) == 0o700 && mode(log.path) == 0o600)
+    }
+
+    // MARK: 5
+
+    @Test func c5_saysSoIfTheFolderCannotBeWritten() throws {
+        // A file is in the way of the folder.
+        try Data().write(to: root.appending(path: "Library"))
+        let log = log()
+        log.write("one\n")
+        #expect(log.close() == "There is no log of this run, because it could not be written in \(folder.path)")
+        #expect(folder.last() != .found(path: log.path, text: Data()))
+    }
+
+    @Test func c5_saysSoIfTheFolderIsReadOnly() throws {
+        try makeFolder()
+        // Not only without the permission, which the log gives itself again.
+        #expect(chflags(folder.path, UInt32(UF_IMMUTABLE)) == 0)
+        defer { chflags(folder.path, 0) }
+        let log = log()
+        log.write("one\n")
+        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+    }
+
+    /// After `room` bytes, as macOS does.
+    private func fullDisk(room: Int) -> LogFile.Write {
+        let left = Atomic(room)
+        return { file, bytes, count in
+            let now = left.load(ordering: .relaxed)
+            guard now > 0 else {
+                errno = ENOSPC
+                return -1
+            }
+            let written = Darwin.write(file, bytes, min(now, count))
+            left.store(now - written, ordering: .relaxed)
+            return written
+        }
+    }
+
+    @Test func c5_aFullDiskStopsNothing() throws {
+        let part = log(write: fullDisk(room: 6))
+        for text in ["one\n", "two\n", "three\n"] { part.write(text) }
+        #expect(part.close() == "The log of this run is not complete: \(part.path)")
+        #expect(try String(contentsOfFile: part.path, encoding: .utf8) == "one\ntw")
+        // Nothing at all fits, so no empty log is left.
+        let none = log(at: 1, write: fullDisk(room: 0))
+        none.write("one\n")
+        #expect(none.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(try names(folder).count == 1)
+    }
+
+    /// The disk does not answer at all. The whole run is held up only once, however much it writes.
+    @Test func c5_aSlowDiskHoldsUpARunOnlyForAMoment() throws {
+        let answer = DispatchSemaphore(value: 0)
+        let log = log(patience: .milliseconds(200)) { file, bytes, count in
+            answer.wait()
+            answer.signal()
+            return Darwin.write(file, bytes, count)
+        }
+        let start = ContinuousClock.now
+        for number in 0..<1000 { log.write("\(number)\n") }
+        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(log.close()?.hasPrefix("There is no log of this run") == true)
+        #expect(ContinuousClock.now - start < .milliseconds(1500))
+        answer.signal()
+        // The disk is back. Nothing was lost or written in another order.
+        #expect(log.close() == nil)
+        #expect(try String(contentsOfFile: log.path, encoding: .utf8) == (0..<1000).map { "\($0)\n" }.joined())
+    }
+
+    /// Ordinary writing must take no time worth mentioning, because every request waits for it.
+    @Test func c5_writingIsQuick() {
+        let log = log()
+        let start = ContinuousClock.now
+        for number in 0..<2000 { log.write("line \(number) with about as much text as an ordinary one has\n") }
+        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(log.close() == nil)
+    }
+
+    // MARK: 6
+
+    @Test func c6_deletesOnlyOldLogs() throws {
+        try makeFolder()
+        let old = (0..<60).map { LogFolder.name(tool: $0 % 2 == 0 ? "parktest" : "gather-windows", date: Date(timeIntervalSince1970: Double($0)), pid: 7) }
+        for name in old { try put(name) }
+        // The owner's, and some that only look similar.
+        let others = [
+            ".DS_Store", "notes.log", "19700101T000000.000Z-parktest-7.log.bak", "19700101T000000.000Z-parktest-7.txt",
+            "x19700101T000000.000Z-parktest-7.log", "19700101T000000.000Z-omnirec-7.log", "19700101T000000.000Z-parktest-.log",
+            "19700101T000000.000Z-parktest-7.log\n",
+        ]
+        for name in others { try put(name) }
+        // Not files, although the names fit.
+        let outside = root.appending(path: "outside.log")
+        try Data("keep".utf8).write(to: outside)
+        let (link, directory) = ("19700101T000000.000Z-parktest-8.log", "19700101T000000.000Z-parktest-9.log")
+        try FileManager.default.createSymbolicLink(atPath: folder.path + "/" + link, withDestinationPath: outside.path)
+        try FileManager.default.createDirectory(atPath: folder.path + "/" + directory, withIntermediateDirectories: false)
+
+        let log = log()
+        log.write("new\n")
+        #expect(log.close() == nil)
+        let own = (log.path as NSString).lastPathComponent
+        #expect(try names(folder) == (old.suffix(49) + others + [link, directory, own]).sorted())
+        #expect(try Data(contentsOf: outside) == Data("keep".utf8))
+    }
+
+    /// The clock was set back, so the log of this run seems to be the oldest.
+    @Test func c6_neverDeletesTheLogOfThisRun() throws {
+        try makeFolder()
+        for second in 0..<50 { try put(LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1_900_000_000 + Double(second)), pid: 7)) }
+        let log = log()
+        log.write("new\n")
+        #expect(log.close() == nil)
+        #expect(try names(folder).count == 50)
+        #expect(FileManager.default.fileExists(atPath: log.path))
+    }
+
+    @Test func c6_followsNoLinkToAnotherFolder() throws {
+        let other = root.appending(path: "other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        let old = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 0), pid: 7)
+        try Data("old".utf8).write(to: other.appending(path: old))
+        try FileManager.default.createDirectory(atPath: root.path + "/Library/Logs", withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: other.path)
+        let log = log()
+        log.write("one\n")
+        #expect(log.close()?.hasPrefix("There is no log") == true)
+        #expect(folder.last() == .unreadable(path: folder.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: other.path) == [old])
+    }
+
+    // MARK: parktest log
+
+    @Test func printsTheNewestLogAndChangesNothing() throws {
+        #expect(folder.last() == .none)
+        #expect(folder.last().answer(for: folder).status == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [])
+        try makeFolder()
+        for (second, tool) in [(1, "parktest"), (3, "gather-windows"), (2, "parktest")] {
+            try put(LogFolder.name(tool: tool, date: Date(timeIntervalSince1970: Double(second)), pid: 7), "log \(second)")
+        }
+        try put("zzz.log")
+        let before = try names(folder)
+        let answer = folder.last().answer(for: folder)
+        #expect(answer.text == "\(folder.path)/19700101T000003.000Z-gather-windows-7.log\n\nlog 3" && answer.status == 0)
+        #expect(try names(folder) == before)
+    }
+
+    @Test func theFolderIsTheOneInTheREADME() {
+        #expect(LogFolder.standard.path == URL.homeDirectory.path + "/Library/Logs/omnipark")
+    }
+}
