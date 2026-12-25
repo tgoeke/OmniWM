@@ -160,6 +160,7 @@ struct KnownLines {
             + "|not certain, {|it is \(place)}, but {its application did not answer the request to return it, so it can "
             + "still move|macOS did not confirm that a display shows it there}. \(start)"
             + "|no, {|it is \(place)}. It was back, and was then moved during a click or a key press. \(start)"
+            + "|no, {|it is \(place)}. It moved away by itself # time{|s} after it was back. \(start)"
             + "|no, {it is \(place)|it was closed}. \(start)"
             + "|yes, \(place){|, but its display changed, so this can be another place on that display}. \(start)"
             + "|its display changed, so it is now \(place). Its original place is not saved any more. \(start)"

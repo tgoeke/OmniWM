@@ -86,6 +86,25 @@ import Testing
         #expect(unknown(report(windows)) == [])
     }
 
+    /// The check reads the line of a window that keeps moving itself, so this is what `parktest` really prints.
+    @Test(arguments: [1, 5])
+    func c8_knowsWhatParktestPrintsAboutAWindowThatMovesItself(times: Int) throws {
+        let line = String.leftInView("Mail (Beta)", times: times, at: place)
+        #expect(unknown([line]) == [])
+        let move = try #require(SelfMove(line))
+        #expect(move.application == "Mail (Beta)" && move.frame == place)
+
+        let window = ChosenWindow(number: 1, pid: 1, application: "Mail (Beta)", frame: .zero)
+        var tested = TestedWindow(window: window, home: display("Main", 0), target: .zero)
+        (tested.parkedAt, tested.wasAskedBack, tested.end, tested.final) = (.zero, true, .open(place), place)
+        for time in 0..<times {
+            _ = tested.selfMoves.see(.zero, at: .seconds(2 * time), target: .zero, most: times)
+            _ = tested.selfMoves.see(place, at: .seconds(2 * time + 1), target: .zero, most: times)
+        }
+        let lines = report([tested])
+        #expect(lines.contains { $0.contains("It moved away by itself \(times) time") } && unknown(lines) == [])
+    }
+
     @Test func c8_knowsWhatParktestPrintsAboutTheDisplaysAndTheEnd() {
         let stops: [Stop] = [
             .notSaved, .slept, .unsteadyAfterSleep(waited: .seconds(120)), .requested, .displaysMoved,
