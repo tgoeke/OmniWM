@@ -93,6 +93,8 @@ final class Children: Sendable {
     /// How often somebody pressed Ctrl-C or asked in a similar way.
     var signalCount: Int { state.withLock(\.signals) }
 
+    func has(_ pid: Int32) -> Bool { state.withLock { $0.children.contains { $0.pid == pid } } }
+
     func noteSignal() { state.withLock { $0.signals += 1 } }
 
     func start(_ program: URL, _ arguments: [String], endsItself: Bool = false) throws -> Child {
@@ -121,9 +123,11 @@ final class Children: Sendable {
 
 /// Stops the children on Ctrl-C and similar requests. If this command crashes or is killed,
 /// the test applications notice and close themselves. Another signal waits until the first one is dealt with, or it
-/// would find no children and end this command while `parktest` still returns the windows.
+/// would find no children and end this command while `parktest` still returns the windows. `waitFirst` can keep
+/// the children running for a time.
 func stopOnSignals(
-    _ children: Children, signals: [Int32] = [SIGINT, SIGTERM, SIGHUP], then end: @escaping @Sendable () -> Void
+    _ children: Children, signals: [Int32] = [SIGINT, SIGTERM, SIGHUP], waitFirst: @escaping @Sendable () -> Void = {},
+    then end: @escaping @Sendable () -> Void
 ) -> [any DispatchSourceSignal] {
     let queue = DispatchQueue(label: "signals", qos: .userInitiated)
     // Another one, because stopping can take long, and each signal must be noticed at once.
@@ -135,11 +139,25 @@ func stopOnSignals(
         source.setEventHandler {
             children.noteSignal()
             stopping.async {
+                waitFirst()
                 children.stopAll(forGood: true)
                 end()
             }
         }
         source.resume()
         return source
+    }
+}
+
+/// Waits for a `parktest` that somebody started by hand, because it still has to return the windows. `running` gives
+/// every `parktest`. Calls `stillRuns` at once and for every further signal.
+func waitForOthers(_ children: Children, pause: Duration, running: () -> Set<Int32>?, stillRuns: () -> Void) {
+    var signals = 0
+    while running()?.contains(where: { !children.has($0) }) == true {
+        if children.signalCount > signals {
+            signals = children.signalCount
+            stillRuns()
+        }
+        Thread.sleep(forTimeInterval: pause.inSeconds)
     }
 }

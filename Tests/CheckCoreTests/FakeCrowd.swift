@@ -106,14 +106,16 @@ enum CrowdFault: CaseIterable, Sendable {
         silent.contains(pid) ? nil
             : Dictionary(uniqueKeysWithValues: (list ?? []).filter { $0.pid == pid && !notOrdinary.contains($0.number) }.map { ($0.number, $0.frame) })
     }
-    func reportedWindows(of pid: Int32) -> Set<Int>? { [] }
+    /// Nil if the application does not answer.
+    var reported: [Int32: Set<Int>?] = [:]
+    func reportedWindows(of pid: Int32) -> Set<Int>? { reported[pid] ?? [] }
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? { nil }
     func isStillFrozen(_ window: Int) -> Bool { false }
     func close(_ windows: [Int]) {}
     func say(_ text: String) { said.append(text) }
 
     func closeAll() {
-        steps.append("close")
+        start("close")
         list?.removeAll(where: \.isTest)
     }
 

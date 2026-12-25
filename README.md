@@ -402,7 +402,7 @@ It opens nothing and ends with `2` for the same reasons as `rescue`, and if `par
 
 About ten minutes in all. Do not use the Mac during a run. The screens may blink.
 
-1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise.
+1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
 2. In this folder, build everything:
 
    ```sh
@@ -422,12 +422,12 @@ About ten minutes in all. Do not use the Mac during a run. The screens may blink
 Go on only if the run with 200 windows passed. The test windows close themselves 70 minutes after they opened, so do this soon.
 
 1. Open two more windows of **the same terminal application**, and go to this folder in both. Put both wholly on one display, like every other window of the terminal application. Leave the first one alone. The windows of the terminal application stay in view.
-2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until every other window has disappeared.
+2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until the first window says "All 200 test windows are hidden". If it does not within five minutes, stop as described below.
 3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other. Wait until the first window says "The crash was seen". If it does not within ten seconds, go on, and criterion 4 will not be run.
 4. In the third window, run `.build/release/parktest restore; echo "Exit status $?"`. Expect every window back in its place and exit status `0`. If it is not `0`, run the same command once more, and keep both outputs.
 5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
 
-**If something goes wrong:** press Ctrl-C in the first window. If a window is missing, run `.build/release/parktest restore`, then `.build/release/gather-windows`, and then `.build/release/parktest plan` to see the displays. Run `restore` before you press Ctrl-C if you want the test windows to return too.
+**To stop early, or if something goes wrong:** press Ctrl-C in the second window first, where `parktest` runs, and wait until your windows are back and it has ended. Only then press Ctrl-C in the first window. If you press it there too early, the check says that `parktest` still runs, and keeps the test windows open until it has ended. If a window is missing, run `.build/release/parktest restore`, then `.build/release/gather-windows`, and then `.build/release/parktest plan` to see the displays. Run `restore` before you press Ctrl-C if you want the test windows to return too.
 
 ### Check Another Command
 
