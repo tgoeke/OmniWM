@@ -70,7 +70,11 @@ public final class LoggedMac: Mac {
     private func ask(_ window: Int, _ request: RunRequest, _ change: () throws(NoAnswer) -> Void) throws(NoAnswer) {
         noteInput()
         let from = state.withLock { $0.places[window] }
+        // Nothing waits for the disk here, because the run has just checked that it may still move the window.
         add(.asked(known(window), request, from: from))
+        // Between two moves, so that the log keeps up. Not after a size, because a position follows at once.
+        defer { if case .position = request { log.catchUp() } }
+        if log.wasInterrupted { throw NoAnswer() }
         let start = now
         do throws(NoAnswer) { try change() } catch {
             add(.answered(known(window), after: now - start, isAnswered: false))

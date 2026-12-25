@@ -10,12 +10,21 @@ import Testing
 final class MemoryLog: LogWriter {
     private let all = Mutex("")
     private let problem: String?
+    /// The last line at each moment when the run waited for the log.
+    private let waits = Mutex<[String]>([])
 
     init(problem: String? = nil) { self.problem = problem }
 
     var text: String { all.withLock { $0 } }
     var lines: [String] { text.split(separator: "\n").map(String.init) }
     func write(_ text: String) { all.withLock { $0 += text } }
+    func catchUp() { waits.withLock { $0.append(lines.last ?? "") } }
+    /// Whether the run waited only after each of so many requests was answered.
+    func waitedOnlyAfterAnswers(_ count: Int) -> Bool {
+        waits.withLock { waits in
+            waits.count == count && waits.allSatisfy { $0.contains(": the request took") || $0.contains(": NO ANSWER after") }
+        }
+    }
     func close() -> String? { problem }
 }
 
@@ -52,7 +61,7 @@ final class MemoryLog: LogWriter {
         }
         scenario.prepare(mac)
         let command = scenario.killedAt == nil ? scenario.command : .restore
-        let runLog = RunLog(try #require(command.logTitle), of: Settings(), pid: 4242, to: log, start: Date())
+        let runLog = RunLog(try #require(command.logTitle), of: Settings(), pid: mac.pid, to: log, start: Date())
         let logged: any ParkingMac = isLogged ? LoggedParkingMac(mac, log: runLog) : mac
         let report = command == .restore
             ? ParkingRestore(on: logged, settings: SettingsFile(path: "/no/such/file")).run()
@@ -78,7 +87,7 @@ final class MemoryLog: LogWriter {
         }
         let outcome = try run(scenario)
         let text = outcome.log.text
-        #expect(text.hasPrefix("parktest apps --apps, process 4242, started "))
+        #expect(text.hasPrefix("parktest apps --apps, process 0, started "))
         #expect(text.contains("Result, with exit status 0:\n\(outcome.report.text)\n"))
         for message in outcome.mac.messages { #expect(text.contains("Printed: \(message)")) }
         #expect(outcome.log.lines.count { $0.contains(": asked to ") } == outcome.mac.requestCount)
@@ -105,6 +114,53 @@ final class MemoryLog: LogWriter {
         try logged.setPosition(CGPoint(x: 10, y: 20), of: 1)
         #expect(before.last?.hasSuffix("asked to move to (10, 20). Its place is not known") == true)
         #expect(log.lines.last?.contains("the request took") == true)
+    }
+
+    /// The checks before a request must not get old while the disk is slow.
+    @Test(arguments: ordinary)
+    func c5_waitsForTheDiskOnlyAfterAnAnswer(_ scenario: Scenario) throws {
+        let outcome = try run(scenario)
+        // A size is always followed by a position, without another check.
+        let positions = outcome.mac.actions.count { if case .position = $0 { true } else { false } }
+        #expect(positions > 0 && outcome.log.waitedOnlyAfterAnswers(positions))
+    }
+
+    /// `restore` and `gather-windows` end at once. See `LogFileTests` for the signal.
+    @Test func c1_nothingIsAskedAfterAnInterruption() throws {
+        let (parking, rescue) = (FakeParkingMac(), FakeMac())
+        parking.add(1, notes, inside)
+        rescue.add(notes, inView)
+        let log = MemoryLog()
+        let runLog = RunLog("x", pid: 1, to: log, start: Date())
+        runLog.interrupt(signal: 2)
+        #expect(throws: NoAnswer.self) { try LoggedParkingMac(parking, log: runLog).setPosition(.zero, of: 1) }
+        #expect(throws: NoAnswer.self) { try LoggedMac(rescue, log: runLog, start: .now) { nil }.setPosition(.zero, of: 0) }
+        #expect(parking.requestCount == 0 && rescue.requests.isEmpty)
+        #expect(runLog.finish("one", status: 0) == nil)
+        #expect(log.lines.count == 2 && log.lines[1].hasSuffix("  The run was INTERRUPTED by signal 2, so it has no result"))
+    }
+
+    /// Any application can report such a place.
+    @Test func c5_aHugeCoordinateStopsNoRescue() throws {
+        let mac = FakeMac()
+        mac.add(notes, rect(1e20, 200, 800, 600))
+        let log = MemoryLog()
+        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now) { nil }
+        var limits = Limits(Settings())
+        limits.settle = .zero
+        #expect(Gather(GatherOptions(), limits: limits, start: .now).run(on: logged).status == 0)
+        #expect(log.text.contains("It was last seen at (1e+20, 200), 800 x 600 points"))
+        #expect([CGFloat.infinity, -.infinity, .nan, 1e300, -0.0, 1.5].map(\.text) == ["inf", "-inf", "nan", "1e+300", "0", "1.5"])
+    }
+
+    @Test func c1_gatherWindowsLogsAMissingAnswer() throws {
+        let mac = FakeMac(behaviors: [1: .givesNoAnswerWhenMoved])
+        mac.add(notes, lost)
+        let log = MemoryLog()
+        let logged = LoggedMac(mac, log: RunLog("x", pid: 1, to: log, start: Date()), start: .now) { nil }
+        #expect(Gather(GatherOptions(), limits: Limits(Settings()), start: .now).run(on: logged).status == 1)
+        #expect(log.lines.count { $0.contains("Notes, window 1000: NO ANSWER after 0.") } == 1)
+        #expect(!log.text.contains("the request took"))
     }
 
     @Test func c1_hasTheResultAfterCtrlC() throws {
@@ -141,6 +197,7 @@ final class MemoryLog: LogWriter {
         #expect(requests.count == mac.requests.count && requests.allSatisfy { $0.contains("Notes, window 1000: asked to ") })
         #expect(requests.first?.hasSuffix("It was last seen at (5051, 200), 800 x 600 points") == true)
         #expect(log.lines.count { $0.contains("the request took") } == mac.requests.count)
+        #expect(log.waitedOnlyAfterAnswers(mac.requests.count { if case .position = $0 { true } else { false } }))
         #expect(log.text.contains("Notes, window 1000: it is at (0, 30), 400 x 300 points"))
         #expect(log.text.contains("  A click or a key press\n"))
         #expect(log.text.hasSuffix("Result, with exit status \(report.status):\n\(report.text)\n"))
@@ -238,7 +295,7 @@ final class MemoryLog: LogWriter {
 
     /// Safari is slow to return, and Notes is back. The owner drags that, and then its display moves.
     @Test func c2_case3BeforeADisplayChange() throws {
-        let outcome = try run(slowReturn { mac in
+        let outcome = try run(Self.slowReturn { mac in
             mac.lastInput = mac.awake
             mac.windowsByNumber[1]?.frame.origin = Self.dragged
             mac.move(3, to: CGPoint(x: -2160, y: -1800))
@@ -250,7 +307,7 @@ final class MemoryLog: LogWriter {
     }
 
     @Test func c2_case3BeforeAMinimize() throws {
-        let outcome = try run(slowReturn { mac in
+        let outcome = try run(Self.slowReturn { mac in
             mac.lastInput = mac.awake
             mac.windowsByNumber[1]?.frame.origin = Self.dragged
             mac.windowsByNumber[1]?.kind = .minimized
@@ -261,9 +318,27 @@ final class MemoryLog: LogWriter {
             ["shortly before it was minimized or hidden", "was then moved back"], outcome)
     }
 
+    /// The same as before a sleep, but the application refuses to take its window back.
+    @Test func c2_case3SaysIfTheWindowDidNotGoBack() throws {
+        let outcome = try run(Self.slowReturn { mac in
+            mac.lastInput = mac.awake
+            mac.windowsByNumber[1]?.frame.origin = Self.dragged
+            mac.move(3, to: CGPoint(x: -2160, y: -1800))
+            mac.ignoresMoves = [1, 3]
+            mac.at(.seconds(17)) { [mac] in mac.ignoresMoves = [1] }
+        })
+        #expect(outcome.mac.frame(of: 1)?.origin == Self.dragged, "\(outcome.report.text)")
+        expectOnly(
+            "KNOWN CASE 3 could have happened: Notes, window 1, moved to (-1900, 500)",
+            ["shortly before the displays changed", "was then asked to go back, but was not seen there"], outcome)
+        #expect(!outcome.log.text.contains("moved back"))
+    }
+
     /// Runs `change` when Notes is back and Safari is not.
-    private func slowReturn(_ change: @escaping @MainActor @Sendable (FakeParkingMac) -> Void) -> Scenario {
-        Scenario(name: "") { mac in
+    private nonisolated static func slowReturn(
+        _ name: String = "", _ change: @escaping @MainActor @Sendable (FakeParkingMac) -> Void
+    ) -> Scenario {
+        Scenario(name: name) { mac in
             mac.add(1, notes, Self.edge)
             mac.add(3, safari, Self.inside)
             mac.at(.seconds(10)) { [mac] in
@@ -279,12 +354,15 @@ final class MemoryLog: LogWriter {
     }
 
     /// The window does not arrive at once. Meanwhile something changes, and then it gets the second request.
-    private func changeDuringReturn(_ change: @escaping @MainActor @Sendable (FakeParkingMac) -> Void) -> Scenario {
-        Scenario(name: "") { mac in
+    private nonisolated static func changeDuringReturn(
+        _ name: String = "", _ command: ParkingCommand = .apps(nil, putBack: false), window: Int = 1,
+        _ change: @escaping @MainActor @Sendable (FakeParkingMac) -> Void
+    ) -> Scenario {
+        Scenario(name: name, command: command) { mac in
             mac.add(1, notes, Self.inside)
             mac.at(.seconds(10)) { [mac] in
                 mac.stopWasRequested = true
-                mac.ignoresMoves = [1]
+                mac.ignoresMoves = [window]
                 mac.onMove = { [mac] _ in
                     mac.onMove = { _ in }
                     mac.after(.milliseconds(320)) {
@@ -297,13 +375,50 @@ final class MemoryLog: LogWriter {
     }
 
     @Test func c2_case4ADisplayChangesBetweenTwoRequests() throws {
-        let outcome = try run(changeDuringReturn { $0.unplug(2) })
+        let outcome = try run(Self.changeDuringReturn { $0.unplug(2) })
         expectOnly("KNOWN CASE 4: Notes, window 1: the displays changed between two requests", ["the second was still sent"], outcome)
         #expect(outcome.report.text.contains("not listed by macOS"))
     }
 
+    /// `parktest` calls that a change of the displays too, although each one stays in its place.
+    @Test func c2_case4ARefreshRateChangesBetweenTwoRequests() throws {
+        let outcome = try run(Self.changeDuringReturn { $0.change(2) { $0.state.refreshRate = 30 } })
+        #expect(outcome.log.lines.contains { $0.contains("The displays changed: ") && $0.contains("scale 2x, 30 Hz") })
+        expectOnly("KNOWN CASE 4: Notes, window 1: the displays changed between two requests", ["the second was still sent"], outcome)
+    }
+
+    /// Two requests for a window, then a look at the displays, and then something about the displays.
+    private func afterTwoRequests(looksBefore: Int = 0, _ change: (FakeParkingMac) -> Void) throws -> MemoryLog {
+        let (mac, log) = (FakeParkingMac(), MemoryLog())
+        mac.add(1, notes, inside)
+        let logged = LoggedParkingMac(mac, log: RunLog("x", of: Settings(), pid: mac.pid, to: log, start: Date()))
+        _ = logged.readings()
+        logged.note(.known(1, application: "Notes", pid: 1))
+        logged.note(.wanted(1, inside))
+        for _ in 0..<2 {
+            mac.now += .milliseconds(1)
+            try logged.setPosition(inside.origin, of: 1)
+        }
+        for _ in 0..<looksBefore { _ = logged.readings() }
+        mac.now += .milliseconds(1)
+        change(mac)
+        _ = logged.readings()
+        return log
+    }
+
+    @Test func c3_onlyADisplayThatChangedRightThenIsACase4() throws {
+        let changed = try afterTwoRequests { $0.unplug(2) }
+        #expect(changed.text.contains("KNOWN CASE 4"))
+        // macOS did not answer, which says nothing about the displays.
+        let unlisted = try afterTwoRequests { $0.cannotListDisplays = true }
+        #expect(unlisted.text.contains("macOS did not list the displays") && !unlisted.text.contains("KNOWN CASE"))
+        // The look before shows that nothing had changed before the second request.
+        let later = try afterTwoRequests(looksBefore: 1) { $0.unplug(2) }
+        #expect(!later.text.contains("KNOWN CASE"))
+    }
+
     @Test func c2_case4TheSpaceChangesBetweenTwoRequests() throws {
-        let outcome = try run(changeDuringReturn { $0.spaceChanges.append($0.awake) })
+        let outcome = try run(Self.changeDuringReturn { $0.spaceChanges.append($0.awake) })
         #expect(outcome.report.status == 2, "\(outcome.report.text)")
         expectOnly(
             "KNOWN CASE 4 could have happened: Notes, window 1: macOS changed to another Space between two requests",
@@ -375,6 +490,23 @@ final class MemoryLog: LogWriter {
         expectOnly("KNOWN CASE 6: the watch for late moves was slow", ["all 200 windows took 1.000 seconds"], outcome)
     }
 
+    /// Sleep ends the first watch, and a look in the second one takes longer.
+    @Test func c2_case6GivesTheLongestLookOfTheWholeRun() throws {
+        let outcome = try run(Scenario(name: "") { mac in
+            mac.add(1, notes, Self.edge)
+            mac.add(3, safari, Self.inside)
+            mac.onRemove = { [mac] in
+                mac.onLook = { [mac] _ in mac.now += .milliseconds(400) }
+                mac.after(.seconds(5)) {
+                    mac.sleep(for: .seconds(30))
+                    mac.onLook = { [mac] _ in mac.now += .milliseconds(800) }
+                }
+            }
+        })
+        #expect(outcome.log.lines.count { $0.contains("Watched for late moves") } == 2, "\(outcome.log.text)")
+        expectOnly("KNOWN CASE 6: the watch for late moves was slow", ["all 2 windows took 1.600 seconds"], outcome)
+    }
+
     @Test func c2_case6InRestore() throws {
         let outcome = try run(Scenario(name: "", killedAt: .seconds(10)) { mac in
             mac.onSay = { [mac] text in
@@ -390,6 +522,63 @@ final class MemoryLog: LogWriter {
         Scenario(name: "own", command: .own(putBack: false)) { _ in },
         Scenario(name: "fights-back", command: .fightsBack(putBack: false)) { mac in
             mac.after(.seconds(5)) { [mac] in mac.spaceChanges.append(mac.awake) }
+        },
+        Scenario(name: "own, and the owner drags a test window", command: .own(putBack: false)) { mac in
+            mac.onRemove = { [mac] in
+                mac.after(.milliseconds(200)) {
+                    mac.lastInput = mac.awake
+                    mac.windowsByNumber[500]?.frame.origin = dragged
+                }
+            }
+        },
+        changeDuringReturn("own, and the Space changes between two requests", .own(putBack: false), window: 500) {
+            $0.spaceChanges.append($0.awake)
+        },
+        Scenario(name: "restore, and the application lists the window after the Space changed", killedAt: .seconds(10)) { mac in
+            mac.ignoresMoves = [3]
+            mac.onMove = { [mac] number in
+                guard number == 3 else { return }
+                mac.onMove = { _ in }
+                mac.after(.milliseconds(320)) {
+                    mac.spaceChanges.append(mac.awake)
+                    mac.ignoresMoves = []
+                }
+            }
+        },
+        Scenario(name: "an application moves its window, and the owner clicks later") { mac in
+            mac.add(1, notes, edge)
+            mac.add(2, notes, inside)
+            mac.onRemove = { [mac] in
+                mac.after(.seconds(2)) { mac.windowsByNumber[2]?.frame.origin = CGPoint(x: 3400, y: 900) }
+                mac.after(.seconds(4)) { mac.lastInput = mac.awake }
+            }
+        },
+        slowReturn("a slow application hides its window late, and a display changes") { mac in
+            let hidden = mac.actions.lazy.compactMap { if case .position(1, let place) = $0 { place } else { nil } }.first
+            mac.lastInput = mac.awake
+            mac.windowsByNumber[1]?.frame.origin = hidden ?? .zero
+            mac.move(3, to: CGPoint(x: -2160, y: -1800))
+        },
+        Scenario(name: "one window is stuck, and another refuses to move") { mac in
+            mac.add(1, notes, inside)
+            mac.add(2, notes, inside)
+            mac.at(.seconds(10)) { [mac] in
+                mac.stopWasRequested = true
+                (mac.stuckWindows, mac.ignoresMoves) = ([1], [2])
+            }
+        },
+        Scenario(name: "a size that is corrected, and the application changes it later") { mac in
+            mac.add(1, notes, edge)
+            mac.at(.seconds(10)) { [mac] in
+                mac.stopWasRequested = true
+                mac.onMove = { [mac] _ in
+                    mac.onMove = { _ in }
+                    mac.windowsByNumber[1]?.frame.size = CGSize(width: 450, height: 350)
+                }
+            }
+            mac.onRemove = { [mac] in
+                mac.after(.seconds(3)) { mac.windowsByNumber[1]?.frame.size = CGSize(width: 800, height: 500) }
+            }
         },
         Scenario(name: "reopens", command: .reopens(putBack: false)) { _ in },
         Scenario(name: "windows of two applications") { mac in
@@ -522,7 +711,9 @@ final class MemoryLog: LogWriter {
         let outcome = try run(scenario)
         // The title of the windows of `parktest own`.
         #expect(!outcome.log.text.contains("parktest: test window"))
-        let inputs = outcome.log.lines.filter { $0.contains("click or a key press") && !$0.contains("Printed: ") }
+        // The printed result can speak of a click too.
+        let events = outcome.log.lines.prefix { !$0.hasPrefix("Result, with exit status") }
+        let inputs = events.filter { $0.contains("click or a key press") && !$0.contains("Printed: ") }
         for line in inputs { #expect(line.wholeMatch(of: /[0-9]{2}:[0-9]{2}:[0-9]{2}  A click or a key press/) != nil, "\(line)") }
         // Not every key by itself.
         #expect(Set(inputs).count == inputs.count)

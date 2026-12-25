@@ -16,6 +16,8 @@ final class FakeMac: Mac {
         case neverAnswers
         /// Answers questions, then gets stuck at the first move until `thaw()`.
         case stuckWhenMoved
+        /// Refuses each request to move, without an answer.
+        case givesNoAnswerWhenMoved
         case ignoresMoves
         /// Is back where it was at the next look but one.
         case movesBack
@@ -292,6 +294,7 @@ final class FakeMac: Mac {
             return self.behavior(of: state.windows[window])
         }
         if behavior == .stuckWhenMoved { ice.wait() }
+        if behavior == .givesNoAnswerWhenMoved { throw NoAnswer() }
         defer {
             let change = state.withLock { state in
                 defer { state.afterFirstMove = nil }

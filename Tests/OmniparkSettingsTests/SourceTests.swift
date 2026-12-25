@@ -130,6 +130,25 @@ import Testing
         #expect(FixedWaits.find(in: code) == [], "\(code)")
     }
 
+    // MARK: The logs
+
+    /// The logs of story S1.10 depend on these lines, and no test can run them, because they reach real windows.
+    @Test func bothProgramsUseTheLoggedMac() throws {
+        func program(_ name: String) throws -> String {
+            let source = try #require(try sources().first { $0.name == name + "/main.swift" })
+            return FixedWaits.withoutCommentsAndTexts(source.text)
+        }
+        let rescue = try program("gather-windows")
+        #expect(rescue.contains("let logged = log.map { LoggedMac(mac, log: $0,"))
+        #expect(rescue.matches(of: /\bon: ([^)]*)/).map(\.output.1) == ["logged ?? mac"])
+        #expect(rescue.contains("let interruptions = log.map { logInterruptions(in: $0) }"))
+        let parking = try program("parktest")
+        #expect(parking.contains("let mac: any ParkingMac = log.map { LoggedParkingMac(running, log: $0) } ?? running"))
+        let macs = parking.matches(of: /\bon: (\w+)/).map(\.output.1)
+        #expect(macs.count == 3 && Set(macs) == ["mac"])
+        #expect(parking.contains(/withExtendedLifetime\(log\.map \{ logInterruptions\(in: \$0\) \}\) \{\s*finish\(ParkingRestore\(/))
+    }
+
     // MARK: The README
 
     @Test func theREADMEListsEverySetting() throws {

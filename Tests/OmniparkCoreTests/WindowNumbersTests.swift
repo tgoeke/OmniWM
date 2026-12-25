@@ -82,6 +82,26 @@ import Testing
         #expect(count == 2)
     }
 
+    /// The second slow refusal is enough, and one more question could take as long again.
+    @Test mutating func asksNothingMoreAfterTheLastSlowRefusal() {
+        var now = Duration.zero
+        var count = 0
+        #expect(throws: NoAnswer.self) {
+            try numbers.find(
+                1, among: Array(0..<30),
+                ask: { (_) throws(NoAnswer) in
+                    now += .seconds(5)
+                    throw NoAnswer()
+                }, now: { now }, slow: .seconds(5),
+                answers: {
+                    now += .seconds(4)
+                    count += 1
+                    return true
+                })
+        }
+        #expect(count == 1 && now == .seconds(14))
+    }
+
     @Test mutating func findsAWindowThatAnswersAgain() throws {
         for _ in 0..<3 { #expect(throws: NoAnswer.self) { try find(100, silent: [0]) } }
         #expect(try find(100) == 0)

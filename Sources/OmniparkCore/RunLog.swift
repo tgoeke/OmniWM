@@ -1,15 +1,19 @@
 import CoreGraphics
 import Foundation
+import OmniparkSettings
 import Synchronization
 
-/// Where a log goes. It never fails, and holds up the run only for a short time.
+/// Where a log goes. It never fails.
 public protocol LogWriter: Sendable {
+    /// Takes the text and returns at once.
     func write(_ text: String)
+    /// Waits until everything is written, but holds up the run only for a short time.
+    func catchUp()
     /// Says in one line what is missing. Nil if everything was written.
     func close() -> String?
 }
 
-/// The log of one run: takes events, writes each at once, and names the known cases among them.
+/// The log of one run: takes events, hands each on at once, and names the known cases among them.
 /// Nothing here can change what a run does.
 public final class RunLog: Sendable {
     private struct State: Sendable {
@@ -22,6 +26,7 @@ public final class RunLog: Sendable {
         var looks: [Duration] = []
         var lookStart = Duration.zero
         var isFinished = false
+        var wasInterrupted = false
     }
 
     private let writer: any LogWriter
@@ -51,6 +56,24 @@ public final class RunLog: Sendable {
             for line in state.cases?.note(event, at: time) ?? [] { write("\(clock(wall, exact: true))  \(line)") }
         }
     }
+
+    /// Only for the moment after an application has answered. Before a request, the checks of the run would get old.
+    func catchUp() { writer.catchUp() }
+
+    /// For a signal that ends the program at once. Nothing is asked of any window from then on.
+    public func interrupt(signal: Int32) {
+        let isFirst = state.withLock { state in
+            guard !state.isFinished else { return false }
+            (state.isFinished, state.wasInterrupted) = (true, true)
+            let time = Duration(inSeconds: Date().timeIntervalSince(start))
+            write("\(clock(time, exact: true))  The run was INTERRUPTED by signal \(signal), so it has no result")
+            return true
+        }
+        if isFirst { _ = writer.close() }
+    }
+
+    /// The program ends in a moment.
+    var wasInterrupted: Bool { state.withLock { $0.wasInterrupted } }
 
     /// Only the first call counts. Gives one line if there is no complete log.
     public func finish(_ result: String, status: Int32) -> String? {
@@ -102,8 +125,9 @@ public final class RunLog: Sendable {
         case .input: return "A click or a key press"
         case .stopRequested: return "Asked to stop"
         case .displays(let displays, _, _):
-            guard let displays, !displays.isEmpty else { return "macOS lists no display" }
-            return "The displays changed: " + displays.map { "\($0.name) \($0.frame.text)" }.joined(separator: "; ")
+            guard !displays.isEmpty else { return "macOS lists no display" }
+            return "The displays changed: " + displays.map { "\($0.name) \($0.state.text)" }.joined(separator: "; ")
+        case .displaysNotListed: return "macOS did not list the displays"
         case .displaysDiffer: return "The displays changed, or macOS did not list them"
         case .space: return "macOS changed to another Space"
         case .sleep(let duration): return duration.map { "The Mac slept for \($0.text)" } ?? "macOS announced sleep"

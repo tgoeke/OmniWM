@@ -48,7 +48,9 @@ let mac: any ParkingMac = log.map { LoggedParkingMac(running, log: $0) } ?? runn
 
 if command == .restore {
     // Ctrl-C ends this at once. The saved positions stay, so it can be run again.
-    finish(ParkingRestore(on: mac, settings: file).run())
+    withExtendedLifetime(log.map { logInterruptions(in: $0) }) {
+        finish(ParkingRestore(on: mac, settings: file).run())
+    }
 }
 guard let test = ParkingTest(command, on: mac, settings: file.settings) else {
     let plan = ParkingReport.plan(on: mac)

@@ -7,6 +7,11 @@ extension CGRect {
         CGRect(x: minX, y: mainDisplayHeight - maxY, width: width, height: height)
     }
 
+    /// Whole numbers with commas, as in the output and the options of the test applications.
+    public var numbers: String {
+        [minX, minY, width, height].map { Int(exactly: $0.rounded()).map(String.init) ?? "\($0)" }.joined(separator: ",")
+    }
+
     public func isClose(to other: CGRect) -> Bool {
         abs(minX - other.minX) <= 1 && abs(minY - other.minY) <= 1
             && abs(width - other.width) <= 1 && abs(height - other.height) <= 1

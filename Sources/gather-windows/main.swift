@@ -34,6 +34,8 @@ let log = options.dryRun
     : RunLog(
         options.logTitle, pid: getpid(), to: LogFile(tool: "gather-windows", patience: file.settings.time(.rescueLog)),
         start: Date())
+/// Ctrl-C ends this at once, but the log says so.
+let interruptions = log.map { logInterruptions(in: $0) }
 /// The result, once the rescue is over.
 let finished = Mutex<Report?>(nil)
 
