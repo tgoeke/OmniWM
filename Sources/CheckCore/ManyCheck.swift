@@ -37,6 +37,10 @@ enum ManyCriterion: Int, Judged {
     private var displays: [DisplayState] = []
     /// The owner's windows, before anything ran.
     private var start: [Window] = []
+    /// Windows of the owner that kept moving themselves after `parktest` had returned them, where they were then.
+    private var movedThemselves: [Window] = []
+    /// Somebody started `parktest` by hand for the crash test, so that they can have moved themselves again.
+    private var wasRunByHand = false
     private var tests: Set<Int> = []
     /// Where the test windows are on the displays.
     private var places: [Int: CGPoint] = [:]
@@ -538,7 +542,7 @@ enum ManyCriterion: Int, Judged {
         // Even after Ctrl-C, the windows must be back.
         desk.wait(settings.time(.checkPauseAfterRescue))
         look()
-        try judgeReturn(before.filter { wanted.contains($0.number) }, watch)
+        try judgeReturn(before.filter { wanted.contains($0.number) }, watch, sort(result.run).known)
         try confirmNotStopped()
         try judgeHiding(result.run, watch, before)
         results.finish(.hide)
@@ -571,15 +575,35 @@ enum ManyCriterion: Int, Judged {
             + "parktest restore."
     }
 
-    private func judgeReturn(_ wanted: [Window], _ watch: HideWatch) throws(CannotCheck) {
+    private func judgeReturn(_ wanted: [Window], _ watch: HideWatch, _ said: [String]) throws(CannotCheck) {
         let after = try desk.allWindows()
         // Ctrl-C closes the test windows, so they prove nothing then. Any other window is judged at the end.
+        let returning = wanted.filter { watch.hidden.contains($0.number) && (!$0.isTest || !desk.wasStopped) }
+        var moves = said.compactMap(SelfMove.init)
+        for old in returning where !old.isTest {
+            guard let new = after.first(where: { $0.number == old.number && $0.pid == old.pid }),
+                !new.frame.isWithinOnePoint(of: old.frame), isWhollyInView(new),
+                let move = moves.firstIndex(where: { $0.isAbout(new) })
+            else { continue }
+            // One line is about one window.
+            moves.remove(at: move)
+            movedThemselves.append(new)
+        }
         let changes = Self.changes(
-            wanted.filter { watch.hidden.contains($0.number) && (!$0.isTest || !desk.wasStopped) }, after,
+            returning.filter { old in !movedThemselves.contains { $0.number == old.number } }, after,
             evenGoneSmallOnes: true)
         guard !changes.isEmpty else { return }
         results.failed(.hide, "\(changes.count) \(changes.count == 1 ? "window" : "windows") did not return")
         results.notes += ["Did not return to within 1 point:"] + changes.map { "  \($0)" }
+    }
+
+    private func isWhollyInView(_ window: Window) -> Bool {
+        window.isOnScreen && window.canBeSeen && window.frame.isWhollyOn(desk.physicalDisplays)
+    }
+
+    private static func text(movedFrom old: [Window], to new: [Window]) -> String {
+        changes(old.filter { old in new.contains { $0.number == old.number } }, new)
+            .map { "; \($0), moved itself, and is in view" }.joined()
     }
 
     private func judgeHiding(_ run: Run, _ watch: HideWatch, _ before: [Window]) throws(CannotCheck) {
@@ -604,13 +628,15 @@ enum ManyCriterion: Int, Judged {
             results.couldNotRun(
                 .hide, "the looks at the windows were too far apart to say whether they were hidden for \(time.plainText)")
         }
-        if watch.timeToHide == nil || watch.timeToReturn == nil {
+        let timeToReturn = watch.timeToReturn(without: Set(movedThemselves.map(\.number)))
+        if watch.timeToHide == nil || timeToReturn == nil {
             results.couldNotRun(.hide, "not every time could be measured")
         }
         func text(_ time: Duration?) -> String { time.map { Run.text($0.inSeconds) } ?? "a time that was not measured" }
         let summary = "\(watch.hidden.count) windows, \(watch.hidden.intersection(tests).count) of them test windows, hidden in "
-            + "\(text(watch.timeToHide)) and returned in \(text(watch.timeToReturn))"
-        report("\(summary), \(run.time) in all", of: "parktest", as: .hide)
+            + "\(text(watch.timeToHide)) and returned in \(text(timeToReturn))"
+        let moved = Self.text(movedFrom: before, to: movedThemselves)
+        report("\(summary), \(run.time) in all\(moved)", of: "parktest", as: .hide)
     }
 
     /// At once, and at the end too, also if the criterion failed.
@@ -663,6 +689,7 @@ enum ManyCriterion: Int, Judged {
             }
             desk.wait(settings.time(.checkPauseBetweenWindowLists))
         }
+        wasRunByHand = watch.mostHidden > 0
         judgeCrash(last, isCurrent: isLastCurrent, home: home, watch)
     }
 
@@ -709,10 +736,17 @@ enum ManyCriterion: Int, Judged {
         if desk.displayStates.contains(where: { $0.mode == nil }) {
             results.couldNotRun(.leave, "macOS did not give the resolution of every display")
         }
-        for change in Self.changes(start, windows) { results.failed(.leave, change) }
+        let excused = windows.filter { window in
+            isWhollyInView(window) && movedThemselves.contains {
+                $0.number == window.number && $0.pid == window.pid
+                    && (wasRunByHand || $0.frame.isWithinOnePoint(of: window.frame))
+            }
+        }
+        let others = start.filter { old in !excused.contains { $0.number == old.number } }
+        for change in Self.changes(others, windows) { results.failed(.leave, change) }
         results.measured(
             .leave, "no test window is left, the parking display is gone, and \(displays.count) displays and "
-                + "\(start.count) other windows are where they were")
+                + "\(others.count) other windows are where they were\(Self.text(movedFrom: start, to: excused))")
         if desk.parktestHasSavedPositions {
             results.notes.append("parktest still has saved positions. Run parktest restore.")
         }

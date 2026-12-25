@@ -151,6 +151,15 @@ import Testing
         #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
     }
 
+    @Test(arguments: [("Notes", true), ("Mail (Beta)", true), ("Private", false), ("Private Notes", false)])
+    func c8_knowsAWindowThatMovedItself(application: String, isKnown: Bool) throws {
+        let line = "\(application) moved its window back by itself 5 times, so it was left there. It is in view at (-10.5, 20), 300 x 200 points."
+        #expect(known.contains(line) == isKnown)
+        let move = try #require(SelfMove(line))
+        #expect(move.application == application && move.frame == place)
+        #expect(!known.contains(line + " Private") && SelfMove(line + " Private") == nil)
+    }
+
     @Test(arguments: [
         "Private budget draft", "Private did not answer.", "  Private: 2", "Notes did not answer. Private", " Notes: 2",
         "Not hidden, because they are not ordinary windows or could not be identified: Notes (1), Private (1).",
