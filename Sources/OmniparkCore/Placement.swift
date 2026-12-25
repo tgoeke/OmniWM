@@ -4,10 +4,34 @@ import CoreGraphics
 struct Placement {
     /// Leaves the title bar of the window behind in view.
     static let offset: CGFloat = 30
+    private static let titleBarHeight: CGFloat = 28
 
     let area: CGRect
     /// Since the places started again from the first one.
-    private var placed: [CGRect] = []
+    private var bars: [TitleBar] = []
+
+    /// The pieces of a title bar that no other window covers, if they are wide enough to click.
+    private struct TitleBar {
+        let frame: CGRect
+        var pieces: [ClosedRange<CGFloat>]
+
+        init(of window: CGRect) {
+            frame = window.divided(atDistance: titleBarHeight, from: .minYEdge).slice
+            pieces = [frame.minX...frame.maxX]
+        }
+
+        func covered(by window: CGRect) -> TitleBar {
+            guard window.covers(frame) else { return self }
+            let width = min(offset, frame.width)
+            var rest = self
+            // Pieces that are too small are dropped, so there are never many.
+            rest.pieces = pieces.flatMap { piece in
+                [(piece.lowerBound, min(piece.upperBound, window.minX)), (max(piece.lowerBound, window.maxX), piece.upperBound)]
+                    .compactMap { from, to in to > from && to - from >= width ? from...to : nil }
+            }
+            return rest
+        }
+    }
 
     init(area: CGRect) {
         self.area = area
@@ -16,33 +40,23 @@ struct Placement {
     mutating func place(_ size: CGSize) -> CGRect {
         let fitted = CGSize(width: min(size.width, area.width), height: min(size.height, area.height))
         let (across, down) = (area.width - fitted.width, area.height - fitted.height)
-        func frame(at step: Int) -> CGRect {
+        func frame(at distance: CGFloat) -> CGRect {
             // A window that is too high to go lower still goes to the side, and one that is too wide still goes
             // lower. Otherwise it could cover the ones before it completely.
-            let distance = CGFloat(step) * Self.offset
-            return CGRect(origin: area.origin, size: fitted).offsetBy(dx: min(distance, across), dy: min(distance, down))
+            CGRect(origin: area.origin, size: fitted).offsetBy(dx: min(distance, across), dy: min(distance, down))
         }
-        // A large window after smaller ones can have no room at its own step, but at an earlier one.
-        let room = Int(max(across, down) / Self.offset)
-        if let step = stride(from: min(placed.count, room), through: 0, by: -1).first(where: { leavesTitleBars(frame(at: $0)) }) {
-            placed.append(frame(at: step))
-        } else {
-            placed = [frame(at: 0)]
+        // A large window after smaller ones can have no room at its own step, but at an earlier one, or at the edge.
+        let furthest = min(CGFloat(bars.count) * Self.offset, max(across, down))
+        let steps = stride(from: 0, through: furthest, by: Self.offset).reversed() + [across, down].filter { $0 <= furthest }
+        for step in steps {
+            let next = frame(at: step)
+            let covered = bars.map { $0.covered(by: next) }
+            guard covered.allSatisfy({ !$0.pieces.isEmpty }) else { continue }
+            bars = covered + [TitleBar(of: next)]
+            return next
         }
-        return placed[placed.count - 1]
-    }
-
-    /// Whether a piece of each earlier title bar, wide enough to click, stays in view with another window in front.
-    private func leavesTitleBars(_ next: CGRect) -> Bool {
-        placed.indices.allSatisfy { index in
-            let bar = placed[index].divided(atDistance: Self.offset, from: .minYEdge).slice
-            var pieces = [(from: bar.minX, to: bar.maxX)]
-            for cover in placed[(index + 1)...] + [next] where cover.covers(bar) {
-                pieces = pieces.flatMap { piece in
-                    [(piece.from, min(piece.to, cover.minX)), (max(piece.from, cover.maxX), piece.to)]
-                }
-            }
-            return pieces.contains { $0.to - $0.from >= min(Self.offset, bar.width) }
-        }
+        let first = frame(at: 0)
+        bars = [TitleBar(of: first)]
+        return first
     }
 }

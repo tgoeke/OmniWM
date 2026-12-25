@@ -78,13 +78,21 @@ extension ParkingMac {
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,
     /// because the displays must be steady first. Says nothing about where the window is afterwards.
     /// `mayCorrect` is asked after each wait, because the owner can have hidden the window meanwhile.
+    /// `noticing` gets every wrong size that it saw.
     func put(
-        _ window: Int, at target: CGRect, limits: ParkingLimits, mayCorrect: () -> Bool = { true }
+        _ window: Int, at target: CGRect, limits: ParkingLimits, mayCorrect: () -> Bool = { true },
+        noticing: (CGSize) -> Void = { _ in }
     ) throws(NoAnswer) {
         let mark = sleepMark
+        func look() {
+            guard let size = frame(of: window)?.size, !size.isWithinOnePoint(of: target.size) else { return }
+            noticing(size)
+        }
+        look()
         try setPosition(target.origin, of: window)
         // A window in its place with another size is corrected at once, so that nobody sees it change later.
         _ = wait(for: window, limits: limits) { CGRect(origin: $0.origin, size: target.size).isWithinOnePoint(of: target) }
+        look()
         if let now = frame(of: window), !now.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
             // The size can change on the way to a display with another scale.
             try setSize(target.size, of: window)
@@ -94,12 +102,17 @@ extension ParkingMac {
         if let now = frame(of: window), !hasSlept(since: mark), let other = target.size.stepOnTheWay(from: now.size), mayCorrect() {
             // At the edge between two displays, macOS can accept the size and change nothing.
             // It takes another size, and then the right one.
+            // An application can refuse the right size and take the other one. Then the size from before was better.
+            let isCloser = { (size: CGSize) in now.size.distance(to: target.size) < size.distance(to: target.size) }
             try setSize(other, of: window)
             _ = wait(for: window, limits: limits) { $0.size != now.size }
             guard !hasSlept(since: mark), mayCorrect() else { return }
             try setSize(target.size, of: window)
             try setPosition(target.origin, of: window)
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
+            guard let last = frame(of: window), isCloser(last.size), !hasSlept(since: mark), mayCorrect() else { return }
+            try setSize(now.size, of: window)
+            try setPosition(target.origin, of: window)
         }
     }
 
@@ -115,6 +128,10 @@ extension ParkingMac {
 }
 
 extension CGSize {
+    func distance(to other: CGSize) -> CGFloat { max(abs(width - other.width), abs(height - other.height)) }
+
+    func isWithinOnePoint(of other: CGSize) -> Bool { distance(to: other) <= 1 }
+
     /// A size to ask for before this one. Where the other size is wrong, it is clearly smaller than this one and
     /// clearly different from the other. Nil if the other is right.
     func stepOnTheWay(from other: CGSize) -> CGSize? {

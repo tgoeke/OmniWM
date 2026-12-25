@@ -21,11 +21,7 @@ public final class RunningMac: Mac {
     /// Nil if macOS did not say.
     private let arrangement: [CGDirectDisplayID: CGRect]?
     private let elements = Mutex<[Element]>([])
-    /// A window that has no number is known too.
-    private struct Numbered { let number: Int? }
-    private let numbers = Mutex<[Int: Numbered]>([:])
-    /// How often a window did not say its number.
-    private let refusals = Mutex<[Int: Int]>([:])
+    private let numbers = Mutex(WindowNumbers())
 
     @MainActor
     public init(request: Duration) {
@@ -75,20 +71,15 @@ public final class RunningMac: Mac {
 
     /// Reads one window by its number, and no other one. Nil if the application does not list it.
     func window(numbered number: Int, of application: Application) throws(NoAnswer) -> AppWindow? {
-        var isAnyUnknown = false
-        for reference in try references(of: application) {
-            let id = knownID(of: reference)
-            do {
-                guard try knownNumber(of: id) == number else { continue }
-            } catch {
-                isAnyUnknown = true
-                continue
+        let ids = try references(of: application).map(knownID)
+        let id = try numbers.withLock { (numbers) throws(NoAnswer) in
+            try numbers.find(number, among: ids) { (id) throws(NoAnswer) in
+                try windowNumber(of: element(id))
+            } answers: {
+                answers(application.pid)
             }
-            return try look(at: id, inHiddenApplication: application.isHidden)
         }
-        // It could be the one that did not answer.
-        if isAnyUnknown { throw NoAnswer() }
-        return nil
+        return try id.flatMap { (id) throws(NoAnswer) in try look(at: id, inHiddenApplication: application.isHidden) }
     }
 
     /// The same window keeps its ID.
@@ -100,21 +91,6 @@ public final class RunningMac: Mac {
         return elements.withLock {
             $0.append(element)
             return $0.count - 1
-        }
-    }
-
-    /// Asked until it is known, but only twice of a window that does not answer, because it holds up the others.
-    private func knownNumber(of id: Int) throws(NoAnswer) -> Int? {
-        let known = numbers.withLock { $0[id] }
-        if let known { return known.number }
-        guard refusals.withLock({ $0[id, default: 0] }) < 2 else { throw NoAnswer() }
-        do {
-            let number = try windowNumber(of: element(id))
-            numbers.withLock { $0[id] = Numbered(number: number) }
-            return number
-        } catch {
-            refusals.withLock { $0[id, default: 0] += 1 }
-            throw error
         }
     }
 

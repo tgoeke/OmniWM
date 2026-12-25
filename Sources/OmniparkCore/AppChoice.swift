@@ -14,7 +14,7 @@ struct AppChoice {
     private(set) var problems: [String] = []
     /// The application of each window in view that `--all` cannot hide.
     private var leftOut: [String] = []
-    /// The application of each window that is partly in view, but out of reach.
+    /// The application of each window that is partly in view, but with no usable piece on any display.
     private var outOfReach: [String] = []
 
     @MainActor
@@ -32,7 +32,7 @@ struct AppChoice {
                 mac.say("Not hidden, because \(reason): \(counts.joined(separator: ", ")).")
             }
             say("they are not ordinary windows or could not be identified", leftOut)
-            say("they are almost completely out of view. gather-windows can bring them back", outOfReach)
+            say("no display shows a usable piece of them. gather-windows can bring them back", outOfReach)
             return
         }
         var chosen: [Application] = []

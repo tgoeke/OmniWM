@@ -708,6 +708,26 @@ import Testing
         #expect(try saved(crashed).windows.count == 21)
     }
 
+    @Test(.timeLimit(.minutes(1))) func c6_returnsManyWindows() throws {
+        for number in 10..<110 {
+            mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(number), 1400, 1700))
+        }
+        let before = (10..<110).map { mac.frame(of: $0) }
+        let crashed = try crashWithAll()
+        #expect((10..<110).map { crashed.frame(of: $0) } != before)
+        #expect(restore(crashed).status == 0)
+        #expect((10..<110).map { crashed.frame(of: $0) } == before && crashed.saved == nil)
+    }
+
+    /// Its application refuses the right size, so the one that it had is the best.
+    @Test func c6_makesNoWindowWorseIfItsSizeIsRefused() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame.size.width = safariPlace.width - 10
+        crashed.refusedSizes[3] = safariPlace.size
+        #expect(restore(crashed).status == 1)
+        #expect(crashed.frame(of: 3)?.width == safariPlace.width - 10 && crashed.saved != nil)
+    }
+
     @Test func c6_returnsASmallWindowAcrossTwoDisplays() throws {
         mac.windowsByNumber[1]?.frame = rect(3280, 200, 160, 600)
         let crashed = try crash()

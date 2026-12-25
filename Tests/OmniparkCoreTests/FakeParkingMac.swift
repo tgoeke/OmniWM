@@ -84,10 +84,14 @@ final class FakeParkingMac: ParkingMac {
     let requestTime = Settings().time(.parkingRequest)
     /// macOS accepts this size for the window and changes nothing, until the window has had another one.
     var ignoredSizes: [Int: CGSize] = [:]
+    /// The application of the window never accepts these.
+    var refusedSizes: [Int: CGSize] = [:]
     var onResize: (Int) -> Void = { _ in }
     /// Runs before the place of a window is read, and before the displays are.
     var onLook: (Int) -> Void = { _ in }
     var onReadings: () -> Void = {}
+    /// Runs before an application says that it answers.
+    var onAnswers: () -> Void = {}
     private var events: [(time: Duration, run: () -> Void)] = []
     private var unread: [DisplayReading] = []
     private var sharedKeys: Set<String> = []
@@ -226,6 +230,11 @@ final class FakeParkingMac: ParkingMac {
         Set(actions.compactMap { if case .position(let number, _) = $0 { number } else { nil } })
     }
 
+    /// Every request, so a repeated one counts again.
+    var requestCount: Int {
+        actions.count { if case .position = $0 { true } else if case .size = $0 { true } else { false } }
+    }
+
     // MARK: ParkingMac
 
     func lock() -> LockResult { lockResult }
@@ -347,7 +356,10 @@ final class FakeParkingMac: ParkingMac {
         return AppWindow(id: number, kind: window.kind, frame: window.frame)
     }
 
-    func answers(_ pid: Int32) -> Bool { (try? checkAnswer(pid)) != nil }
+    func answers(_ pid: Int32) -> Bool {
+        onAnswers()
+        return (try? checkAnswer(pid)) != nil
+    }
 
     private func giveNoAnswer() throws(NoAnswer) {
         now += requestTime
@@ -386,6 +398,7 @@ final class FakeParkingMac: ParkingMac {
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) {
         actions.append(.size(window, size))
         try checkAnswer(windowsByNumber[window]?.pid)
+        if refusedSizes[window] == size { return }
         if ignoredSizes[window] == size { return }
         ignoredSizes[window] = nil
         windowsByNumber[window]?.frame.size = size

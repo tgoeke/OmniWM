@@ -103,6 +103,30 @@ import Testing
         #expect(placement.place(CGSize(width: 60, height: 60)) == rect(0, 0, 60, 60))
     }
 
+    /// Only its last few points have room to go lower.
+    @Test func usesTheRoomThatIsLeft() {
+        var placement = Placement(area: rect(0, 0, 1000, 800))
+        for size in [CGSize(width: 400, height: 400), CGSize(width: 600, height: 800), CGSize(width: 960, height: 760)] {
+            _ = placement.place(size)
+        }
+        #expect(placement.place(CGSize(width: 1000, height: 741)).origin == CGPoint(x: 0, y: 59))
+    }
+
+    /// Each one covers a part of all title bars before it. The time and the memory must not multiply.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        CGSize(width: 1000, height: 800), CGSize(width: 1400, height: 1860), CGSize(width: 300, height: 200),
+        CGSize(width: 5000, height: 5000),
+    ])
+    func placesManyWindows(_ size: CGSize) {
+        let area = rect(0, 30, 3360, 1860)
+        var placement = Placement(area: area)
+        for index in 0..<300 {
+            // Of slightly different sizes, too.
+            let frame = placement.place(CGSize(width: size.width + CGFloat(index % 7) * 45, height: size.height))
+            #expect(area.contains(frame))
+        }
+    }
+
     @Test func makesALargeWindowJustFit() {
         var placement = Placement(area: rect(0, 30, 1000, 800))
         #expect(placement.place(CGSize(width: 1200, height: 500)) == rect(0, 30, 1000, 500))

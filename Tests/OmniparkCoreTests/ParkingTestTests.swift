@@ -170,7 +170,10 @@ import Testing
                 mac.after(.milliseconds(300)) { mac.windowsByNumber[number]?.frame.size.width = 500 }
             }
         }
-        #expect(try runApps("Notes").status == 0)
+        let report = try runApps("Notes")
+        #expect(mac.frame(of: 1) == rect(-2000, 0, 800, 600) && mac.saved == nil)
+        // It is right again, but its size did change because of the test.
+        #expect(report.status == 1 && report.text.contains("On the way back, its size was 500 x 600 points"), "\(report.text)")
     }
 
     @Test func c4_measuresAWindowThatDoesNotStayHidden() throws {
@@ -939,6 +942,20 @@ import Testing
         #expect((mac.saved == nil) == comesBack && report.status == (comesBack ? 0 : 1), "\(report.text)")
     }
 
+    /// The same, but its application does not answer meanwhile.
+    @Test func c15_asksForNoWindowWhoseApplicationIsSilent() throws {
+        moveOnRemoval()
+        var requestsBefore = 0
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[8]?.frame.origin.x = -2160
+            requestsBefore = mac.requestCount
+            mac.frozenUntil = [safari.pid: mac.now + .seconds(2)]
+            mac.after(.seconds(2)) { #expect(mac.requestCount == requestsBefore) }
+        }
+        let report = try runApps("Safari")
+        #expect(mac.frame(of: 8)?.minX == -1872 && report.status == 0 && mac.saved == nil, "\(report.text)")
+    }
+
     /// macOS moves the window at any moment, for example between two looks at it. It is returned or stays saved.
     @Test(arguments: 0..<30)
     func c15_neverForgetsAWindowThatMovesAtABadMoment(_ look: Int) throws {
@@ -970,10 +987,11 @@ import Testing
     }
 
     /// The owner drags a window that is back, at any moment before the display is removed.
-    @Test(arguments: 0..<30)
+    @Test(arguments: 0..<4)
     func c3_doesNotUndoADragBeforeTheRemoval(_ reading: Int) throws {
         addAppWindows()
         var (isReturning, readings) = (false, 0)
+        var actionsBefore: Int?
         mac.at(.seconds(10)) { [mac] in
             mac.stopWasRequested = true
             isReturning = true
@@ -985,12 +1003,138 @@ import Testing
                 mac.lastInput = mac.awake
                 mac.windowsByNumber[3]?.frame.origin = CGPoint(x: 3600, y: 300)
                 mac.now += .milliseconds(10)
+                actionsBefore = mac.actions.count
             }
             readings += 1
         }
         let report = try runApps("Notes", "Safari")
-        let removal = try #require(mac.actions.firstIndex(of: .remove))
-        #expect(!mac.actions[removal...].contains(.position(3, CGPoint(x: 3500, y: 200))), "\(report.text)")
+        // Otherwise this case tests nothing.
+        let before = try #require(actionsBefore)
+        #expect(!mac.actions[before...].contains(.position(3, CGPoint(x: 3500, y: 200))), "\(report.text)")
+        #expect(mac.frame(of: 3)?.origin == CGPoint(x: 3600, y: 300) && mac.saved != nil, "\(report.text)")
+    }
+
+    /// As many as an owner can have, and more. Each is wide, so that the places on the main display overlap.
+    @Test(.timeLimit(.minutes(1))) func c15_hidesAndReturnsManyWindows() throws {
+        for number in 1...100 {
+            mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(30 + number), 1400, 1700))
+        }
+        let before = (1...100).map { mac.frame(of: $0) }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(report.status == 0 && mac.saved == nil, "\(report.text)")
+        #expect((1...100).map { mac.frame(of: $0) } == before)
+        #expect(Set(mac.movedWindows).count == 100)
+    }
+
+    /// Every window is slow to refuse, and its application still answers other questions.
+    @Test func c12_manyStuckWindowsDoNotKeepTheDisplayForMinutes() throws {
+        for number in 1...20 { mac.add(number, safari, rect(200, Double(number * 30), 800, 600)) }
+        var stopped: Duration?
+        mac.at(.seconds(15)) { [mac] in
+            mac.stuckWindows = Set(1...20)
+            mac.stopWasRequested = true
+            stopped = mac.now
+        }
+        var removed: Duration?
+        mac.onRemove = { [mac] in removed = mac.now }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(try #require(removed) - #require(stopped) < .seconds(40))
+        #expect(report.status != 0 && mac.saved != nil)
+    }
+
+    /// The application is slow to say that it answers, and the owner takes the window meanwhile.
+    @Test func c12_asksForNoWindowThatWasTakenMeanwhile() throws {
+        for number in 1...3 { mac.add(number, safari, rect(-1872, Double(number * 100 - 600), 2160, 900)) }
+        var isRemoved = false
+        mac.onRemove = { [mac] in
+            isRemoved = true
+            for number in 1...3 { mac.windowsByNumber[number]?.frame.origin.x = -2160 }
+            mac.stuckWindows = [1, 2, 3]
+        }
+        var actionsBefore: Int?
+        mac.onAnswers = { [mac] in
+            guard isRemoved, actionsBefore == nil else { return }
+            mac.lastInput = mac.awake
+            actionsBefore = mac.requestCount
+        }
+        _ = try run(.apps(nil, putBack: false))
+        #expect(mac.requestCount == (try #require(actionsBefore)) && mac.saved != nil)
+    }
+
+    /// macOS moves the window that was not hidden when the last look has already begun.
+    @Test func c15_savesAWindowThatMovesDuringTheLastLook() throws {
+        stopAfterTheFirstOfTwo()
+        var looks = 0
+        var last: Int?
+        func count(_ number: Int) { if number == 8 { looks += 1 } }
+        mac.onLook = count
+        _ = try run(.apps(nil, putBack: false))
+        last = looks
+        // Once more, on a new Mac.
+        let again = FakeParkingMac()
+        again.add(1, notes, rect(300, 300, 700, 500))
+        again.add(8, safari, rect(3365, 632, 1680, 1489))
+        again.onMove = { _ in again.stopWasRequested = true }
+        looks = 0
+        again.onLook = { number in
+            count(number)
+            if number == 8, looks == last { again.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440) }
+        }
+        let report = try #require(ParkingTest(.apps(nil, putBack: false), on: again, settings: Settings())).run()
+        #expect(again.frame(of: 8)?.minX == 3360 && again.saved != nil, "\(report.text)")
+    }
+
+    /// The window has no place at one moment, is at home at the next, and moves seconds later.
+    @Test func c15_watchesAWindowWhosePlaceWasUnknown() throws {
+        stopAfterTheFirstOfTwo()
+        mac.onMove = { [mac] _ in
+            mac.stopWasRequested = true
+            mac.withoutPlace = [8]
+        }
+        mac.onRemove = { [mac] in
+            mac.withoutPlace = []
+            mac.after(.seconds(3)) { mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440) }
+        }
+        let report = try run(.apps(nil, putBack: false))
+        mac.wait(.seconds(10))
+        #expect(mac.frame(of: 8)?.minX == 3360 && mac.saved != nil, "\(report.text)")
+    }
+
+    /// The owner drags a window that is back, and then the Mac sleeps. A key wakes it.
+    @Test func c15_doesNotUndoADragBeforeSleep() throws {
+        mac.add(1, notes, rect(-2301, 624, 1680, 930))
+        var actionsBefore: Int?
+        mac.onRemove = { [mac] in
+            mac.after(.seconds(2)) {
+                mac.lastInput = mac.awake
+                mac.windowsByNumber[1]?.frame.origin = CGPoint(x: -1900, y: 500)
+                actionsBefore = mac.requestCount
+            }
+            mac.after(.seconds(3)) {
+                mac.sleep(for: .seconds(30))
+                mac.lastInput = mac.awake
+            }
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.requestCount == (try #require(actionsBefore)) && mac.saved != nil, "\(report.text)")
+        #expect(report.text.contains("It was back, and was then moved during a click or a key press"), "\(report.text)")
+    }
+
+    /// The display leaves while the window before it is on its way.
+    @Test func c15_movesNoWindowToADisplayThatIsGone() throws {
+        mac.add(1, notes, rect(-1872, -483, 2160, 1410))
+        mac.add(8, safari, rect(3365, 632, 1680, 1489))
+        mac.onMove = { [mac] number in
+            mac.stopWasRequested = true
+            if mac.actions.contains(.remove), number == 1 { mac.displays.removeAll { $0.id == 4 } }
+        }
+        mac.onRemove = { [mac] in
+            mac.windowsByNumber[1]?.frame.origin.x = -2160
+            mac.windowsByNumber[8]?.frame.origin = CGPoint(x: 3360, y: 440)
+        }
+        let report = try run(.apps(nil, putBack: false))
+        #expect(mac.actions.filter { $0 == .remove }.count == 1 && !mac.displays.contains { $0.id == 4 })
+        #expect(!mac.movedWindows.contains(8) && mac.saved != nil, "\(report.text)")
     }
 
     /// Its monitor is unplugged just before the window would be returned again.
@@ -1049,7 +1193,7 @@ import Testing
         mac.add(6, safari, rect(5000, 500, 800, 600))
         let report = try run(.apps(nil, putBack: false))
         #expect(report.status == 0 && mac.movedWindows == [1, 2, 3], "\(report.text)")
-        #expect(mac.messages.contains { $0.hasPrefix("Not hidden, because they are almost") && $0.hasSuffix(": Safari (1).") })
+        #expect(mac.messages.contains { $0.hasPrefix("Not hidden, because no display shows a usable piece") && $0.hasSuffix(": Safari (1).") })
     }
 
     /// Its place would now be another one, but `parktest` never moved it.

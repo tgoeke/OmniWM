@@ -168,7 +168,7 @@ public struct ParkingReport: Equatable, Sendable {
         isRefusal = false
         let areAllYes = results.shifts.allSatisfy(\.isOnlySleep) && didStay && lost.isEmpty && results.savedNote == nil && isFinal && hasRightName
             && leftovers.isEmpty
-            && results.windows.allSatisfy { $0.hiddenSince == nil || $0.didStay }
+            && results.windows.allSatisfy { ($0.hiddenSince == nil || $0.didStay) && $0.sizeOnReturn == nil }
         let isMeasured = results.appTrial?.isMeasured ?? true
         status = !areAllYes ? 1 : results.stop == nil && isMeasured ? 0 : 2
     }
@@ -256,6 +256,11 @@ extension TestedWindow {
 
     fileprivate var returnText: String {
         guard parkedAt != nil || end != nil else { return "not tested" }
+        guard let sizeOnReturn else { return placeText }
+        return "\(placeText). On the way back, its size was \(sizeOnReturn.text)"
+    }
+
+    private var placeText: String {
         let original = "At the start: \(window.frame.text), scale \(home.state.scale.text)x"
         guard hasReturned, let final else {
             let place = final.map { "it is \($0.text)" }
@@ -269,6 +274,8 @@ extension TestedWindow {
                     ? "its application did not answer the request to return it, so it can still move"
                     : "macOS did not confirm that a display shows it there"
                 return "not certain, \(place ?? ""), but \(doubt). \(original)"
+            case .open where wasTaken:
+                return "no, \(place ?? ""). It was back, and was then moved during a click or a key press. \(original)"
             case .open, .gone, nil: return "no, \(place ?? "it was closed"). \(original)"
             }
         }

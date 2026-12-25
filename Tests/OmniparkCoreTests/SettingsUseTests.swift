@@ -223,6 +223,51 @@ import Testing
         #expect((crashed.saved != nil) == isInput && report.status == (isInput ? 1 : 0), "\(report.text)")
     }
 
+    /// The window at an edge is on another Space for a moment, just when the late moves are waited for.
+    @Test func c4_restoreWatchesAWindowThatIsNotListed() throws {
+        mac.windowsByNumber[1]?.frame = rect(-2301, 624, 1680, 930)
+        let crashed = try crash()
+        crashed.onMove = { [crashed] _ in
+            crashed.windowsByNumber[1]?.isReported = false
+            // Not listed at the second look, and listed again at the last one.
+            crashed.after(.milliseconds(600)) { crashed.windowsByNumber[1]?.isReported = true }
+        }
+        crashed.at(.milliseconds(4500)) { [crashed] in
+            crashed.onMove = { _ in }
+            crashed.windowsByNumber[1]?.frame.origin = CGPoint(x: -2160, y: 624)
+        }
+        let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
+        crashed.wait(.seconds(10))
+        #expect(crashed.frame(of: 1)?.minX == -2301 || crashed.saved != nil, "\(report.text)")
+    }
+
+    /// The owner drags a window that is back, at any time in the seconds that `restore` takes. Then a display
+    /// changes for a moment, or not.
+    @Test(arguments: [1500, 1700, 1900, 2100, 2500, 4000], [true, false])
+    func c4_restoreDoesNotUndoADrag(_ milliseconds: Int, _ isDisplayChanged: Bool) throws {
+        mac.windowsByNumber[1]?.frame = rect(-2301, 624, 1680, 930)
+        let crashed = try crash()
+        var actionsBefore: Int?
+        func drag() {
+            guard crashed.frame(of: 1) == rect(-2301, 624, 1680, 930) else {
+                crashed.after(.milliseconds(50), drag)
+                return
+            }
+            crashed.lastInput = crashed.awake
+            crashed.windowsByNumber[1]?.frame.origin = CGPoint(x: -1900, y: 500)
+            actionsBefore = crashed.actions.count
+            guard isDisplayChanged else { return }
+            let displays = crashed.displays
+            crashed.after(.milliseconds(600)) { crashed.displays.removeAll { $0.id == 4 } }
+            crashed.after(.milliseconds(900)) { crashed.displays = displays }
+        }
+        crashed.at(.milliseconds(milliseconds), drag)
+        let report = ParkingRestore(on: crashed, settings: try file(#"{ "parking.steadyAfterSleep": 1 }"#)).run()
+        let before = try #require(actionsBefore)
+        #expect(!crashed.actions[before...].contains(.position(1, CGPoint(x: -2301, y: 624))), "\(report.text)")
+        #expect(crashed.frame(of: 1)?.minX == -1900 && crashed.saved != nil, "\(report.text)")
+    }
+
     @Test func c4_restoreStopsWaiting() throws {
         let crashed = try crash()
         for second in 0..<400 { crashed.at(.seconds(second)) { crashed.move(4, to: CGPoint(x: 3360, y: second % 2)) } }
