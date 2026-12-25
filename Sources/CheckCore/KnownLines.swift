@@ -141,6 +141,8 @@ struct KnownLines {
         "Not every window returned to its place: ^. Look for it, or run @",
         "The saved positions could not be deleted. Delete this file: @",
         "The saved positions could not be updated, so parktest restore would return every window again.",
+        "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run parktest "
+            + "restore to try again.",
         "The place of each window that is not back is still saved. Run parktest restore to try again.",
         "The parking display is still there. macOS should remove it when parktest ends, and a physical display can still "
             + "move then. Run parktest plan now to check the displays.",
