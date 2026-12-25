@@ -56,19 +56,28 @@ import TestAppCore
         #expect(await ends(probe, within: .seconds(3)))
     }
 
+    /// Otherwise the test would wait for ever for its number.
+    @Test func aProbeThatDoesNotStartIsNoticed() {
+        #expect(throws: CocoaError.self) { try startProbe("no-such-program", limit: 1, pause: 0.25) }
+    }
+
     /// A shell starts the probe, so that the shell can be killed without touching the test.
-    private func startProbe(limit: Int, pause: Double, input: Pipe = Pipe()) throws -> (Process, pid_t) {
+    private func startProbe(_ program: String = "WatchdogProbe", limit: Int, pause: Double, input: Pipe = Pipe()) throws -> (Process, pid_t) {
         let folder = Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent()
         let starter = Process()
         let output = Pipe()
         starter.executableURL = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Scripts/start-and-wait.sh").standardizedFileURL
-        starter.arguments = [folder.appending(path: "WatchdogProbe").path, "\(limit)", "\(pause)"]
+        starter.arguments = [folder.appending(path: program).path, "\(limit)", "\(pause)"]
         starter.standardInput = input
         starter.standardOutput = output
         try starter.run()
         let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
-        return (starter, try #require(pid_t(line.trimmingCharacters(in: .whitespacesAndNewlines))))
+        guard let probe = pid_t(line.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            starter.terminate()
+            throw CocoaError(.executableNotLoadable)
+        }
+        return (starter, probe)
     }
 
     private func isRunning(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }

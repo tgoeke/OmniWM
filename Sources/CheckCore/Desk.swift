@@ -39,9 +39,9 @@ public enum TestWindow: String, Sendable {
 
     /// Nil if macOS gives no list.
     func windows() -> [Window]?
-    /// Whether a window that is not on screen is minimized, or belongs to a hidden application or to one
-    /// without a Dock icon, whose helper windows can be anywhere.
-    func isHiddenOnPurpose(_ window: Window) -> Bool
+    /// False if a window that is not on screen is closed, minimized or in a hidden application, or belongs to an
+    /// application without a Dock icon, whose helper windows can be anywhere.
+    func isOpen(_ window: Window) -> Bool
     /// Opens a test window and returns its number once it is ready, or nil if that failed.
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int?
     func isStillFrozen(_ window: Int) -> Bool

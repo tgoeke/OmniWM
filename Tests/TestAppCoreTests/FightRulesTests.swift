@@ -80,6 +80,14 @@ import TestAppCore
         #expect(rules.count == 1)
     }
 
+    /// Something else put the window almost back during the pause.
+    @Test func countsAReturnOfOnePoint() {
+        var rules = FightRules(home: home)
+        _ = rules.shouldReturn(from: away)
+        let lines = rules.returned(from: home.offsetBy(dx: 1, dy: 0), to: home)
+        #expect(lines == ["moved back 1"])
+    }
+
     @Test func saysIfTheReturnEndedElsewhere() {
         var rules = FightRules(home: home)
         _ = rules.shouldReturn(from: away)

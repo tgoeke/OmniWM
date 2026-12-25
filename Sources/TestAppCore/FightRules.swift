@@ -35,7 +35,8 @@ public struct FightRules: Sendable {
 
     /// The same, but counts only if the window moved. Gives the lines to print.
     public mutating func returned(from before: CGRect, to frame: CGRect) -> [String] {
-        guard !frame.isClose(to: before) else {
+        // One point is a move too, for example if something else put it almost back during the pause.
+        guard frame != before else {
             isReturning = false
             // Something else can have put it back during the pause.
             if frame.isClose(to: home) { return [] }

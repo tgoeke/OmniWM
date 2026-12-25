@@ -18,6 +18,18 @@ guard arguments.count == 1, FileManager.default.fileExists(atPath: arguments[0])
 }
 let apps = URL(filePath: arguments[0])
 
+/// Held until this program ends for any reason. Two checks at once would mix up what Test Reopener remembered.
+let lock = {
+    var folder = [CChar](repeating: 0, count: Int(PATH_MAX))
+    confstr(_CS_DARWIN_USER_TEMP_DIR, &folder, folder.count)
+    let path = String(decoding: folder.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+    return open(path + "/omnipark-live-check.lock", O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+}()
+guard lock >= 0 else {
+    print("Another live check is running, or its lock could not be made. Nothing was opened")
+    exit(2)
+}
+
 var failures = 0
 var notChecked = 0
 var focusWasTaken = false
@@ -47,6 +59,12 @@ func wait(_ seconds: Double, until done: () -> Bool = { false }) -> Bool {
 }
 
 func isRunning(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
+
+func parent(of pid: pid_t) -> pid_t? {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout.size(ofValue: info))
+    return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? pid_t(info.pbi_ppid) : nil
+}
 
 func rectangle(_ entry: [String: Any]) -> CGRect? {
     (entry[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
@@ -106,7 +124,7 @@ final class Run {
             }
         }
         // Nothing may be moved, quit or killed on the word of a program that names another one.
-        if !throughShell, pid != process.processIdentifier { pid = 0 }
+        if (throughShell ? parent(of: pid) : pid) != process.processIdentifier { pid = 0 }
         if pid != 0, !wait(2, until: { application != nil || !isRunning(pid) }) { pid = 0 }
         if pid == 0 {
             close()
@@ -175,7 +193,8 @@ func with(_ word: String, _ options: [String] = [], _ body: (Run) throws -> Void
 
 struct OtherWindow {
     var frame: CGRect
-    /// In view, and neither invisible nor a small helper that comes and goes while someone works.
+    /// Neither invisible nor a small helper that comes and goes while someone works.
+    var looksReal: Bool
     var isInView: Bool
 }
 
@@ -192,9 +211,9 @@ func otherWindows() -> [Int: OtherWindow]? {
         guard application?.bundleIdentifier?.hasPrefix(idPrefix) != true else { continue }
         windows[number] = OtherWindow(
             frame: frame,
-            isInView: application?.activationPolicy == .regular && frame.width >= 100 && frame.height >= 50
-                && entry[kCGWindowIsOnscreen as String] as? Bool == true
-                && entry[kCGWindowAlpha as String] as? Double ?? 1 >= 0.1)
+            looksReal: application?.activationPolicy == .regular && frame.width >= 100 && frame.height >= 50
+                && entry[kCGWindowAlpha as String] as? Double ?? 1 >= 0.1,
+            isInView: entry[kCGWindowIsOnscreen as String] as? Bool == true)
     }
     return windows
 }
@@ -402,10 +421,13 @@ report(9, "no test application took the focus", !focusWasTaken)
 if let after = otherWindows() {
     let moved = before.filter { after[$0.key] != nil && !same(after[$0.key]?.frame, $0.value.frame) }.count
     report(9, "no other window moved", moved == 0, moved == 0 ? "" : "\(moved) moved. Did you move any yourself?")
-    let gone = before.filter { $0.value.isInView && after[$0.key]?.isInView != true }.count
+    // One that was minimized or hidden is gone if macOS does not list it any more.
+    let gone = before.filter { number, old in
+        old.looksReal && (after[number] == nil || old.isInView && after[number]?.isInView == false)
+    }.count
     report(
         9, "no other window was closed or hidden", gone == 0,
-        gone == 0 ? "" : "\(gone) no longer in view. Did you close or hide any yourself?")
+        gone == 0 ? "" : "\(gone) no longer there or in view. Did you close or hide any yourself?")
 } else {
     skip(9, "no other window moved, closed or was hidden", "macOS gave no window list")
 }

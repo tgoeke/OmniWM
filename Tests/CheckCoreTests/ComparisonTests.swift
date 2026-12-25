@@ -100,7 +100,7 @@ import Testing
         }
         func report(_ before: Window, _ after: Window, displaysBefore: [CGRect]) -> CheckReport {
             compare(
-                [before].withoutMenuBars(on: displaysBefore), [after].withoutMenuBars(on: [main, right]))
+                [before].markingMenuBars(on: displaysBefore), [after].markingMenuBars(on: [main, right]))
         }
         // A display came, and the menu bar went to it. Or macOS left one behind when a display went.
         for before in [strip(0, 0, 3360), strip(-2160, -1890, 2160)] {
@@ -112,12 +112,17 @@ import Testing
             (strip(0, 0, 80), strip(5, 0, 80)), (strip(0, 100, 3360), strip(0, 130, 3360)),
             (strip(0, 0, 3360, height: 600), strip(0, 9, 3360, height: 600)),
             (strip(0, 0, 3360, onScreen: true), strip(0, 9, 3360, onScreen: true)),
+            // A toolbar that was hidden or shown in between.
+            (strip(0, 0, 3360, height: 40), strip(0, 500, 3360, height: 40, onScreen: true)),
+            (strip(0, 500, 3360, height: 40, onScreen: true), strip(0, 0, 3360, height: 40)),
         ] { #expect(report(before, after, displaysBefore: [main, right]).status == 1) }
     }
 
     // MARK: Saved positions
 
     private let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
+
+    private var lockPath: String { "\(path).lock" }
 
     /// Runs `compare`, and gives the report or what went wrong.
     @MainActor private func compareSaved(
@@ -135,7 +140,7 @@ import Testing
     }
 
     @MainActor @Test func savedPositionsArePrivateAndDeleted() throws {
-        defer { unlink(path) }
+        defer { [path, lockPath].forEach { unlink($0) } }
         let saved = SavedPositions(path: path)
         let windows = [window(1, x: 0.1), window(2, isTest: true)]
         #expect(compareSaved(with: windows) == .failure(.nothingSaved))
@@ -152,22 +157,43 @@ import Testing
     }
 
     @MainActor @Test func savedPositionsAreKeptIfNothingWasCompared() throws {
-        defer { unlink(path) }
+        defer { [path, lockPath].forEach { unlink($0) } }
         try SavedPositions(path: path).save([window(1)])
         #expect(compareSaved(with: nil) == .failure(.noWindowList))
         #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
     }
 
     @MainActor @Test func savedPositionsAreKeptIfTheReportWasNotShown() throws {
-        defer { unlink(path) }
+        defer { [path, lockPath].forEach { unlink($0) } }
         try SavedPositions(path: path).save([window(1)])
         #expect(try compareSaved(with: [window(1, x: 5)], isShown: false).get().status == 1)
         #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
         #expect(compareSaved(with: []) == .failure(.nothingSaved))
     }
 
+    /// While one side holds the lock, the other must not touch the file.
+    @MainActor @Test func savingAndDeletingWaitForEachOther() async throws {
+        defer { [path, lockPath].forEach { unlink($0) } }
+        let saved = SavedPositions(path: path)
+        /// Holds the lock for a moment, and says whether the file was there at the end of it.
+        func holdTheLock() -> Task<Bool, Never> {
+            let lock = open(lockPath, O_RDWR | O_CREAT | O_EXLOCK, 0o600)
+            return Task.detached { [path] in
+                try? await Task.sleep(for: .milliseconds(300))
+                defer { close(lock) }
+                return FileManager.default.fileExists(atPath: path)
+            }
+        }
+        var isThere = holdTheLock()
+        try saved.save([window(1)])
+        #expect(await !isThere.value)
+        #expect(try compareSaved(with: [window(1)], during: { isThere = holdTheLock() }).get().status == 0)
+        #expect(await isThere.value)
+        #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
     @MainActor @Test func newerPositionsAreKept() throws {
-        defer { unlink(path) }
+        defer { [path, lockPath].forEach { unlink($0) } }
         let saved = SavedPositions(path: path)
         try saved.save([window(1)])
         #expect(try compareSaved(with: [window(1)], during: { try? saved.save([window(1, x: 5)]) }).get().status == 0)

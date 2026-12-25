@@ -52,6 +52,11 @@ import Testing
         #expect(!show("two", on: try #require(FileHandle(forReadingAtPath: "/dev/null"))))
     }
 
+    /// macOS keeps closed windows in its list, and only this tells them from lost ones.
+    @Test func thisMacOSSaysWhichWindowsAreOpen() {
+        #expect(isOrderedIn(0) == false)
+    }
+
     @Test func measuresTheTime() {
         #expect((0.2...3).contains(run("sleep 0.2").seconds))
     }

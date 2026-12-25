@@ -9,7 +9,8 @@ enum Fault: CaseIterable, Sendable {
     case movesNothing, movesATestWindowInReach, movesTheOwnersWindow, resizes, resizesByAPoint, movesUnderTheMenuBar
     case movesToTheWrongDisplay, leavesItOutOfView, closesTheOwnersWindow, hidesTheOwnersWindow
     case dryRunHidesTheOwnersWindow, dryRunShowsTheOwnersWindow
-    case dryRunListsNothing, dryRunCountsWrongly, dryRunListsNoNumber
+    case opensTheOwnersWindowAgain, dryRunOpensTheOwnersWindowAgain, dryRunUnminimizes
+    case dryRunListsNothing, dryRunCountsWrongly, dryRunListsNoNumber, dryRunListsAnotherNumberWithoutASpace
     case takesTooLong
     case dryRunSaysZeroWithALostWindow, saysZeroWithAFrozenApplication
     case realRunSaysOneWithNothingLost, saysOneAfterARescue
@@ -20,6 +21,7 @@ enum Fault: CaseIterable, Sendable {
     case dryRunMovesTheLostWindow, dryRunMovesAnother
     case unminimizes, movesTheHiddenWindow, doesNotCount, countsWrongly, closesATestWindow
     case mixesUpTheCounts, rescuesAMinimizedWindow, rescuesAHiddenWindow
+    case rescuesSkippedWindowsThatAreOutside
 }
 
 /// A desk with invented windows, and a stand-in for `gather-windows` that works or has one fault.
@@ -47,8 +49,8 @@ final class FakeDesk: Desk {
             number: 2, pid: 2, application: "Mail", isTest: false, isOnScreen: false,
             frame: CGRect(x: 900, y: 100, width: 800, height: 600)),
     ]
-    /// The numbers of windows that are minimized or belong to a hidden application.
-    var hiddenOnPurpose: Set<Int> = []
+    /// The numbers of windows that are closed, minimized or in a hidden application.
+    var notOpen: Set<Int> = []
     /// Called after each test window has opened, so between two runs.
     var afterOpening: (FakeDesk) -> Void = { _ in }
     /// Called before each run of the command.
@@ -76,7 +78,7 @@ final class FakeDesk: Desk {
     private var title = ""
 
     func windows() -> [Window]? { list }
-    func isHiddenOnPurpose(_ window: Window) -> Bool { hiddenOnPurpose.contains(window.number) }
+    func isOpen(_ window: Window) -> Bool { !notOpen.contains(window.number) }
 
     func open(_ kind: TestWindow, at frame: CGRect, title: String) -> Int? {
         guard kind != cannotOpen else { return nil }
@@ -147,6 +149,8 @@ final class FakeDesk: Desk {
             if fault == .dryRunMovesTheLostWindow { lost.forEach { move($0, to: CGPoint(x: 0, y: 30)) } }
             if fault == .dryRunMovesAnother { move(1, by: 5) }
             if fault == .dryRunShowsTheOwnersWindow { change(2) { $0.isOnScreen = true } }
+            if fault == .dryRunOpensTheOwnersWindowAgain { openAgain(2) }
+            if fault == .dryRunUnminimizes { change(first(.minimized)) { $0.isOnScreen = true } }
             if fault == .dryRunHidesTheOwnersWindow { change(1) { $0.isOnScreen = false } }
         } else {
             rescue(lost)
@@ -156,7 +160,8 @@ final class FakeDesk: Desk {
         let isListed = !lost.isEmpty && !(isDryRun && fault == .dryRunListsNothing)
         let count = !isDryRun ? "\(lost.count)" : fault == .dryRunCountsWrongly ? "\(lost.count + 1)"
             : fault == .dryRunListsNoNumber ? title : "\(lost.count)"
-        if isListed { lines += ["\(isDryRun ? "Would move" : "Moved"):", "  Omnipark Test Windows: \(count)"] }
+        let space = isDryRun && fault == .dryRunListsAnotherNumberWithoutASpace ? "1" : " "
+        if isListed { lines += ["\(isDryRun ? "Would move" : "Moved"):", "  Omnipark Test Windows:\(space)\(count)"] }
         if let alsoWouldMove { lines.append("  \(alsoWouldMove): 1") }
         if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
@@ -196,25 +201,36 @@ final class FakeDesk: Desk {
                 if fault == .resizesByAPoint { change(number) { $0.frame.size.height -= 1 } }
             }
         }
-        func first(_ kind: TestWindow) -> Int { kinds.filter { $0.value == kind }.keys.min() ?? 0 }
         switch fault {
         case .movesATestWindowInReach: move(first(.normal), by: 3)
         case .movesTheOwnersWindow: move(1, by: 3)
         case .closesTheOwnersWindow: list?.removeAll { $0.number == 1 }
+        case .opensTheOwnersWindowAgain: openAgain(2)
         case .hidesTheOwnersWindow: change(1) { $0.isOnScreen = false }
         case .unminimizes: change(first(.minimized)) { $0.isOnScreen = true }
         case .movesTheHiddenWindow: move(first(.hidden), by: 3)
         case .rescuesAMinimizedWindow: rescueSkipped(.minimized)
         case .rescuesAHiddenWindow: rescueSkipped(.hidden)
+        case .rescuesSkippedWindowsThatAreOutside: rescueSkipped(.minimized, beyond: 4500)
         case .closesATestWindow: list?.removeAll { $0.number == first(.normal) }
         default: break
         }
     }
 
     /// Only if it is out of reach, and without showing it.
-    private func rescueSkipped(_ kind: TestWindow) {
+    private func rescueSkipped(_ kind: TestWindow, beyond edge: CGFloat = 4400) {
         for number in kinds.filter({ $0.value == kind }).keys {
-            change(number) { if $0.frame.minX > 4400 { $0.frame.origin = CGPoint(x: 0, y: 30) } }
+            change(number) { if $0.frame.minX > edge { $0.frame.origin = CGPoint(x: 0, y: 30) } }
+        }
+    }
+
+    private func first(_ kind: TestWindow) -> Int { kinds.filter { $0.value == kind }.keys.min() ?? 0 }
+
+    /// Some applications show a hidden document in a new window at the same place.
+    private func openAgain(_ number: Int) {
+        change(number) {
+            $0.number += 50
+            $0.isOnScreen = true
         }
     }
 
