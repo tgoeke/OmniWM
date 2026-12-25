@@ -70,9 +70,12 @@ default:
     do {
         var status: Int32 = 0
         try savedPositions().compare(with: readWindows) { report in
-            print(report.lines.joined(separator: "\n"))
-            fflush(nil)
             status = report.status
+            let isShown = show(report.lines.joined(separator: "\n"))
+            if !isShown {
+                show("omnipark-check: the result could not be shown. The saved positions are kept", on: .standardError)
+            }
+            return isShown
         }
         exit(status)
     } catch .nothingSaved {

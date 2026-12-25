@@ -44,6 +44,14 @@ import Testing
         #expect(run("echo one").outputIsComplete)
     }
 
+    /// `compare` keeps the saved positions then.
+    @Test func noticesOutputThatCouldNotBeWritten() throws {
+        let pipe = Pipe()
+        #expect(show("one", on: pipe.fileHandleForWriting))
+        #expect(pipe.fileHandleForReading.availableData == Data("one\n".utf8))
+        #expect(!show("two", on: try #require(FileHandle(forReadingAtPath: "/dev/null"))))
+    }
+
     @Test func measuresTheTime() {
         #expect((0.2...3).contains(run("sleep 0.2").seconds))
     }

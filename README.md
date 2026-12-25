@@ -290,7 +290,7 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 
 `compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels and small windows are included. Menu bars and transparent windows are not. Windows smaller than 100 by 50 points that were opened, closed, hidden or shown are not listed, because small helper windows come and go all the time.
 
-`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list, the file is kept and you can run `compare` again. Both only read positions, and need no permission.
+`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list or the result cannot be written, the file is kept and you can run `compare` again. Both only read positions, and need no permission.
 
 | Exit Status | `rescue` | `compare` |
 | --- | --- | --- |

@@ -26,9 +26,9 @@ public struct SavedPositions {
         }
     }
 
-    /// Deletes the file only after the report was delivered, or if it can never be understood.
+    /// Deletes the file only if `deliver` says that the report was shown, or if it can never be understood.
     @MainActor public func compare(
-        with windows: () -> [Window]?, deliver: (CheckReport) -> Void
+        with windows: () -> [Window]?, deliver: (CheckReport) -> Bool
     ) throws(Problem) {
         let file = open(path, O_RDONLY)
         guard file >= 0 else { throw errno == ENOENT ? .nothingSaved : .unreadable }
@@ -40,8 +40,7 @@ public struct SavedPositions {
             throw .unreadable
         }
         guard let windows = windows() else { throw .noWindowList }
-        deliver(Comparison(before: saved, after: windows).report)
-        delete(ifStill: handle)
+        if deliver(Comparison(before: saved, after: windows).report) { delete(ifStill: handle) }
     }
 
     /// Another `save` can have replaced the file meanwhile. That one is kept.

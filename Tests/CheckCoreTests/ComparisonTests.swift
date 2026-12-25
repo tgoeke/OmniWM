@@ -89,19 +89,46 @@ import Testing
         #expect(compare(before, [window(1, x: 5, alpha: 0), window(4, x: 5, width: 0)]).lines.count == 1)
     }
 
+    /// The sizes are from a Mac with four displays.
+    @Test func menuBarsThatAreNotInViewAreLeftOut() {
+        let main = CGRect(x: 0, y: 0, width: 3360, height: 1890)
+        let right = CGRect(x: 3360, y: -1079, width: 1692, height: 3008)
+        func strip(_ x: Double, _ y: Double, _ width: Double, height: Double = 30, onScreen: Bool = false) -> Window {
+            var window = window(1, onScreen: onScreen)
+            window.frame = CGRect(x: x, y: y, width: width, height: height)
+            return window
+        }
+        func report(_ before: Window, _ after: Window, displaysBefore: [CGRect]) -> CheckReport {
+            compare(
+                [before].withoutMenuBars(on: displaysBefore), [after].withoutMenuBars(on: [main, right]))
+        }
+        // A display came, and the menu bar went to it. Or macOS left one behind when a display went.
+        for before in [strip(0, 0, 3360), strip(-2160, -1890, 2160)] {
+            #expect(report(before, strip(3360, -1079, 1692), displaysBefore: [main])
+                == CheckReport(lines: ["No window moved or changed size."], status: 0))
+        }
+        // Everything else still counts.
+        for (before, after) in [
+            (strip(0, 0, 80), strip(5, 0, 80)), (strip(0, 100, 3360), strip(0, 130, 3360)),
+            (strip(0, 0, 3360, height: 600), strip(0, 9, 3360, height: 600)),
+            (strip(0, 0, 3360, onScreen: true), strip(0, 9, 3360, onScreen: true)),
+        ] { #expect(report(before, after, displaysBefore: [main, right]).status == 1) }
+    }
+
     // MARK: Saved positions
 
     private let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
 
     /// Runs `compare`, and gives the report or what went wrong.
     @MainActor private func compareSaved(
-        with windows: [Window]?, during: () -> Void = {}
+        with windows: [Window]?, isShown: Bool = true, during: () -> Void = {}
     ) -> Result<CheckReport, SavedPositions.Problem> {
         var report: CheckReport?
         do {
             try SavedPositions(path: path).compare(with: { windows }) {
                 report = $0
                 during()
+                return isShown
             }
         } catch { return .failure(error) }
         return report.map { .success($0) } ?? .failure(.nothingSaved)
@@ -129,6 +156,14 @@ import Testing
         try SavedPositions(path: path).save([window(1)])
         #expect(compareSaved(with: nil) == .failure(.noWindowList))
         #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
+    }
+
+    @MainActor @Test func savedPositionsAreKeptIfTheReportWasNotShown() throws {
+        defer { unlink(path) }
+        try SavedPositions(path: path).save([window(1)])
+        #expect(try compareSaved(with: [window(1, x: 5)], isShown: false).get().status == 1)
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
+        #expect(compareSaved(with: []) == .failure(.nothingSaved))
     }
 
     @MainActor @Test func newerPositionsAreKept() throws {
