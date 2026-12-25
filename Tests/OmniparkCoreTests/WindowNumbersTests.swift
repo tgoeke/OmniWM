@@ -9,16 +9,20 @@ import Testing
 
     /// Window 3 has number 103, and so on.
     private mutating func find(
-        _ number: Int, among windows: Range<Int> = 0..<20, silent: Set<Int> = [], answers: Bool = true
+        _ number: Int, among windows: Range<Int> = 0..<20, silent: Set<Int> = [], quick: Bool = false, answers: Bool = true
     ) throws(NoAnswer) -> Int? {
         asked = []
         var asked: [Int] = []
         defer { self.asked = asked }
-        return try numbers.find(number, among: Array(windows)) { (window) throws(NoAnswer) in
-            asked.append(window)
-            if silent.contains(window) { throw NoAnswer() }
-            return 100 + window
-        } answers: { answers }
+        var now = Duration.zero
+        return try numbers.find(
+            number, among: Array(windows),
+            ask: { (window) throws(NoAnswer) in
+                asked.append(window)
+                guard silent.contains(window) else { return 100 + window }
+                if !quick { now += .seconds(5) }
+                throw NoAnswer()
+            }, now: { now }, slow: .seconds(5), answers: { answers })
     }
 
     @Test mutating func asksAWindowOnlyUntilItsNumberIsKnown() throws {
@@ -47,12 +51,18 @@ import Testing
             count += asked.count
         }
         #expect(count == 200)
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: .seconds(5))
         for _ in 0..<3 {
             #expect(!silent.contains(1))
-            silent.note(1, answers: true)
+            silent.note(1, after: .seconds(5), answers: true)
+            silent.note(2, after: .zero, answers: true)
         }
         #expect(silent.contains(1) && !silent.contains(2))
+    }
+
+    /// Refusals that come at once hold up nothing, so the search goes on to the last window.
+    @Test mutating func quickRefusalsDoNotEndTheSearch() throws {
+        #expect(try find(119, silent: Set(0..<19), quick: true) == 19)
     }
 
     @Test mutating func findsAWindowThatAnswersAgain() throws {

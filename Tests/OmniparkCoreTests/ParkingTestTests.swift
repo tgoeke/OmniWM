@@ -1108,6 +1108,28 @@ import Testing
         #expect(second.mac.frame(of: 1)?.minX == 100 && second.mac.saved != nil && second.report.status == 1)
     }
 
+    /// The owner moves a window that was never hidden, right after it was checked.
+    @Test func c15_forgetsAWindowThatWasNotHiddenAndThatTheOwnerMoved() throws {
+        func run(moveAt ask: Int?) throws -> (asks: Int, mac: FakeParkingMac) {
+            let mac = FakeParkingMac()
+            mac.add(1, notes, rect(-2000, 0, 800, 600))
+            mac.add(2, safari, rect(200, 200, 800, 600))
+            mac.add(3, safari, rect(3500, 200, 900, 700))
+            mac.onMove = { _ in mac.stopWasRequested = true }
+            var asks = 0
+            mac.onAsk = {
+                asks += 1
+                if asks == ask { mac.windowsByNumber[2]?.frame.origin = CGPoint(x: 300, y: 300) }
+            }
+            _ = try #require(ParkingTest(.apps(nil, putBack: true), on: mac, settings: Settings())).run()
+            return (asks, mac)
+        }
+        let first = try run(moveAt: nil)
+        #expect(!first.mac.movedWindows.contains(2) && first.mac.saved == nil)
+        let second = try run(moveAt: first.asks)
+        #expect(second.mac.frame(of: 2)?.minX == 300 && second.mac.saved == nil)
+    }
+
     /// The size is wrong only while the window is on its way.
     @Test func c4_saysThatTheSizeChangedOnTheWay() throws {
         addAppWindows()

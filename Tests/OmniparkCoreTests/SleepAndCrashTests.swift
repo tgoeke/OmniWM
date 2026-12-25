@@ -756,6 +756,35 @@ import Testing
         #expect(crashed.frame(of: 3)?.width == safariPlace.width - 10 && crashed.saved != nil)
     }
 
+    /// It is a little too wide, and its application takes any size but the right one.
+    @Test func c6_makesALargeWindowNoWorse() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame.size.width = safariPlace.width + 2
+        crashed.refusedSizes[3] = safariPlace.size
+        #expect(restore(crashed).status == 1)
+        #expect(abs(crashed.frame(of: 3)!.width - safariPlace.width) <= 2 && crashed.saved != nil)
+    }
+
+    /// macOS gives no place for it only once, at any look. It is at home, and the owner drags it a moment later.
+    @Test(arguments: 1..<4) func c6_oneMissingPlaceUndoesNoDrag(_ look: Int) throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[3]?.frame = safariPlace
+        var looks = 0
+        crashed.onLook = { [crashed] number in
+            guard number == 3 else { return }
+            crashed.withoutPlace = looks == look ? [3] : []
+            if looks == look {
+                crashed.after(.milliseconds(200)) {
+                    crashed.windowsByNumber[3]?.frame.origin = CGPoint(x: 3600, y: 300)
+                    crashed.lastInput = crashed.awake
+                }
+            }
+            looks += 1
+        }
+        let report = restore(crashed)
+        #expect(looks > look && crashed.frame(of: 3)?.minX == 3600 && crashed.saved != nil, "\(report.text)")
+    }
+
     @Test func c6_returnsASmallWindowAcrossTwoDisplays() throws {
         mac.windowsByNumber[1]?.frame = rect(3280, 200, 160, 600)
         let crashed = try crash()

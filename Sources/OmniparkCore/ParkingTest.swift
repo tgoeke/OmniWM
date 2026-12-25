@@ -15,6 +15,7 @@ struct ParkingLimits: Sendable {
     let ownWindows: Duration
     let pause: Duration
     let returnPause: Duration
+    let request: Duration
     let lastLookPause: Duration
 
     // After sleep
@@ -44,6 +45,7 @@ struct ParkingLimits: Sendable {
         ownWindows = settings.time(.parkingOwnWindowsAppear)
         pause = settings.time(.parkingPauseBetweenLooks)
         returnPause = settings.time(.parkingPauseBetweenReturns)
+        request = settings.time(.parkingRequest)
         lastLookPause = settings.time(.parkingPauseBeforeLastLook)
         steady = settings.time(.parkingSteadyAfterSleep)
         missing = settings.time(.parkingDisplayMissingAfterSleep)
@@ -824,7 +826,7 @@ public final class ParkingTest {
         func belongsThere(_ index: Int) -> Bool {
             windows[index].parkedAt != nil || windows[index].target == windows[index].window.frame
         }
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: limits.request)
         let displaced = chosen.filter { index in
             guard isElsewhere(index), belongsThere(index), !windows[index].wasTaken,
                 windows[index].parkedAt != nil || windows[index].displacedTo == nil || !wasUsedWhileAdding
@@ -977,29 +979,32 @@ public final class ParkingTest {
     /// displays from now, none has.
     private func checkReturns(on physical: [ConnectedDisplay]) {
         chooseTargets(for: Array(windows.indices), on: physical)
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: limits.request)
         for index in windows.indices {
             let end = state(of: windows[index], skipping: &silent)
             // Read together with the state, because the owner can have moved the window since an earlier look.
             windows[index].final = end.frame ?? mac.frame(of: windows[index].window.number)
             windows[index].hasReturned = isCurrent && end.isOpen && isInPlace(windows[index], on: physical)
             guard wasCreated, !windows[index].hasReturned else { continue }
-            // It can have moved since the last look.
-            if windows[index].parkedAt == nil, let final = windows[index].final, isDisplaced(index, at: final) {
-                windows[index].wasDisplaced = true
-            }
-            if windows[index].parkedAt != nil || isStillDisplaced(index) || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
-                windows[index].end = end
-            }
+            keepIfNeeded(index, end, on: physical)
         }
         // Slow applications can make this take long, and then the first windows can have moved again.
         for index in windows.indices where wasCreated && windows[index].hasReturned && !isOwn {
-            guard let frame = mac.frame(of: windows[index].window.number), let final = windows[index].final,
-                !frame.isWithinOnePoint(of: final)
-            else { continue }
+            guard let frame = mac.frame(of: windows[index].window.number) else { continue }
             windows[index].final = frame
-            windows[index].hasReturned = false
-            windows[index].end = .open(frame)
+            windows[index].hasReturned = isCurrent && isInPlace(windows[index], on: physical)
+            if !windows[index].hasReturned { keepIfNeeded(index, .open(frame), on: physical) }
+        }
+    }
+
+    /// Sets the end of a window that has not returned, unless its place is no longer needed.
+    private func keepIfNeeded(_ index: Int, _ end: WindowState, on physical: [ConnectedDisplay]) {
+        // It can have moved since the last look.
+        if windows[index].parkedAt == nil, let final = windows[index].final, isDisplaced(index, at: final) {
+            windows[index].wasDisplaced = true
+        }
+        if windows[index].parkedAt != nil || isStillDisplaced(index) || !isOwn && !end.isGone && mayBeMisplaced(windows[index], on: physical) {
+            windows[index].end = end
         }
     }
 
@@ -1029,7 +1034,7 @@ public final class ParkingTest {
     }
 
     private func state(of window: TestedWindow) -> WindowState {
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: limits.request)
         return state(of: window, skipping: &silent)
     }
 

@@ -27,12 +27,16 @@ enum WindowState {
 /// The applications that kept a look at several windows waiting.
 struct SilentApplications {
     private static let mostRefusals = 3
+    /// For one request. A refusal that comes at once does not keep anything waiting.
+    let request: Duration
     private var refusals: [Int32: Int] = [:]
+
+    init(request: Duration) { self.request = request }
 
     func contains(_ pid: Int32) -> Bool { refusals[pid, default: 0] >= Self.mostRefusals }
 
-    mutating func note(_ pid: Int32, answers: Bool) {
-        refusals[pid, default: 0] += answers ? 1 : Self.mostRefusals
+    mutating func note(_ pid: Int32, after time: Duration, answers: Bool) {
+        refusals[pid, default: 0] += answers ? (time >= request / 2 ? 1 : 0) : Self.mostRefusals
     }
 }
 
@@ -83,8 +87,12 @@ extension ParkingMac {
     /// and one that does not answer for some of its windows only a few times.
     func state(of window: SavedWindows.Window, skipping silent: inout SilentApplications) -> WindowState {
         if silent.contains(window.pid) { return .noAnswer }
+        let start = awake
         let state = state(of: window)
-        if case .noAnswer = state { silent.note(window.pid, answers: answers(window.pid)) }
+        if case .noAnswer = state {
+            let time = awake - start
+            silent.note(window.pid, after: time, answers: answers(window.pid))
+        }
         return state
     }
 
@@ -105,7 +113,9 @@ extension ParkingMac {
             look(at: frame.size)
             return CGRect(origin: frame.origin, size: target.size).isWithinOnePoint(of: target)
         }
-        if let now = frame(of: window), !now.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
+        let arrived = frame(of: window)
+        if let arrived { look(at: arrived.size) }
+        if let arrived, !arrived.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
             // The size can change on the way to a display with another scale.
             try setSize(target.size, of: window)
             try setPosition(target.origin, of: window)
@@ -139,12 +149,13 @@ extension CGSize {
         abs(width - other.width) <= 1 && abs(height - other.height) <= 1
     }
 
-    /// A size to ask for before this one: clearly smaller where the other size is too large. Nil if it is not.
+    /// A size to ask for before this one: smaller where the other size is too large. Nil if it is not.
+    /// Never further from this one than the other size is, because the application may then refuse this one.
     /// One that is too small is left, because an application may refuse to make it larger, but not smaller.
     func stepOnTheWay(from other: CGSize) -> CGSize? {
         func step(to length: CGFloat, from other: CGFloat) -> CGFloat {
             let sizeStep = 30.0
-            return other - length > 1 ? max(1, length - sizeStep) : length
+            return other - length > 1 ? max(1, length - min(sizeStep, other - length)) : length
         }
         let size = CGSize(width: step(to: width, from: other.width), height: step(to: height, from: other.height))
         return size == self ? nil : size

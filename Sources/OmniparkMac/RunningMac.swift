@@ -72,12 +72,11 @@ public final class RunningMac: Mac {
     /// Reads one window by its number, and no other one. Nil if the application does not list it.
     func window(numbered number: Int, of application: Application) throws(NoAnswer) -> AppWindow? {
         let ids = try references(of: application).map(knownID)
+        let start = ContinuousClock.now
         let id = try numbers.withLock { (numbers) throws(NoAnswer) in
-            try numbers.find(number, among: ids) { (id) throws(NoAnswer) in
-                try windowNumber(of: element(id))
-            } answers: {
-                answers(application.pid)
-            }
+            try numbers.find(
+                number, among: ids, ask: { (id) throws(NoAnswer) in try windowNumber(of: element(id)) },
+                now: { start.duration(to: .now) }, slow: request, answers: { answers(application.pid) })
         }
         return try id.flatMap { (id) throws(NoAnswer) in try look(at: id, inHiddenApplication: application.isHidden) }
     }

@@ -255,6 +255,27 @@ import Testing
         #expect(crashed.frame(of: 1)?.minX == 100 && crashed.saved != nil, "\(report.text)")
     }
 
+    /// The window seems closed only at the last look.
+    @Test func c4_restoreForgetsNoWindowThatSeemedClosedAtTheEnd() throws {
+        var last = Duration.zero
+        let first = try crash()
+        let second = first.afterCrash()
+        first.ignoresMoves = [1]
+        let start = first.now
+        first.onAsk = { last = first.now - start }
+        _ = ParkingRestore(on: first, settings: try file("{}")).run()
+
+        second.ignoresMoves = [1]
+        var wasClosed = false
+        second.after(last - .milliseconds(50)) {
+            guard let window = second.windowsByNumber.removeValue(forKey: 1) else { return }
+            wasClosed = true
+            second.after(.milliseconds(200)) { second.windowsByNumber[1] = window }
+        }
+        let report = ParkingRestore(on: second, settings: try file("{}")).run()
+        #expect(wasClosed && second.saved != nil, "\(report.text)")
+    }
+
     /// The owner drags a window that is back, at any time in the seconds that `restore` takes. Then a display
     /// changes for a moment, or not.
     @Test(arguments: [1500, 1700, 1900, 2100, 2500, 4000], [true, false])

@@ -56,6 +56,18 @@ struct Placement {
             bars = covered + [TitleBar(of: next)]
             return next
         }
+        // Then straight to the side or down, in smaller steps.
+        func isFree(_ next: CGRect) -> Bool { bars.allSatisfy { !$0.covered(by: next).pieces.isEmpty } }
+        let small = Self.titleBarHeight
+        let sideways = stride(from: small, through: across, by: small).map { CGPoint(x: $0, y: 0) }
+        let lower = stride(from: small, through: down, by: small).map { CGPoint(x: 0, y: $0) }
+        if let place = (lower + sideways).first(where: {
+            isFree(CGRect(origin: area.origin, size: fitted).offsetBy(dx: $0.x, dy: $0.y))
+        }) {
+            let next = CGRect(origin: area.origin, size: fitted).offsetBy(dx: place.x, dy: place.y)
+            bars = bars.map { $0.covered(by: next) } + [TitleBar(of: next)]
+            return next
+        }
         let first = frame(at: 0)
         bars = [TitleBar(of: first)]
         return first

@@ -114,6 +114,14 @@ import Testing
         #expect(other.place(CGSize(width: 1000, height: 743)).origin == CGPoint(x: 0, y: 57))
     }
 
+    /// No place on the diagonal is left for the last one, but one straight below the first.
+    @Test func leavesEveryTitleBarAPiece() {
+        var placement = Placement(area: rect(0, 0, 1000, 800))
+        let sizes = [(940, 400), (1000, 760), (940, 765), (940, 735), (970, 735)]
+        let places = sizes.map { placement.place(CGSize(width: $0.0, height: $0.1)) }
+        #expect(places[4].origin == CGPoint(x: 0, y: 45), "\(places)")
+    }
+
     /// Each one covers a part of all title bars before it. The time and the memory must not multiply.
     @Test(.timeLimit(.minutes(1)), arguments: [
         CGSize(width: 1000, height: 800), CGSize(width: 1400, height: 1860), CGSize(width: 300, height: 200),

@@ -93,7 +93,7 @@ public struct ParkingRestore {
             return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         var mark = mac.sleepMark
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: limits.request)
         var windows = saved.windows.map { window in
             let state = mac.state(of: window, skipping: &silent)
             return Window(
@@ -121,10 +121,18 @@ public struct ParkingRestore {
         }
 
         let visible = mac.usableDisplays(displays.physical)
-        silent = SilentApplications()
+        silent = SilentApplications(request: limits.request)
+        var mayWait = true
         for index in windows.indices {
             // Only a window that its application reports can be back. Any other one may be closed but kept.
+            let before = windows[index].state
             windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
+            if windows[index].state.isGone, !before.isGone {
+                // The saved place of a closed window is deleted, so one look is not enough.
+                if mayWait { mac.wait(limits.lastLookPause) }
+                mayWait = false
+                windows[index].state = mac.state(of: windows[index].saved, skipping: &silent)
+            }
             guard case .open(let frame) = windows[index].state else { continue }
             windows[index].isBack =
                 windows[index].target.map(frame.isWithinOnePoint) == true && visible.haveInView(frame)
@@ -190,7 +198,7 @@ public struct ParkingRestore {
     private func moveOnce(
         _ windows: inout [Window], _ chosen: [Int], since mark: SleepMark, while mayMove: () -> Bool = { true }
     ) {
-        var silent = SilentApplications()
+        var silent = SilentApplications(request: limits.request)
         // An application that did not answer before comes last, so that it does not hold up the others.
         let turns = chosen.sorted { one, other in
             let isLate = [one, other].map { if case .noAnswer = windows[$0].state { 1 } else { 0 } }
@@ -200,23 +208,35 @@ public struct ParkingRestore {
             let saved = windows[index].saved
             // The owner can have hidden or minimized it while the others returned.
             windows[index].state = mac.state(of: saved, skipping: &silent)
-            guard case .open = windows[index].state, let target = windows[index].target,
-                look(at: &windows[index]) == false, !windows[index].isTaken, mayMove(), !mac.hasSlept(since: mark)
+            if case .noPlace = windows[index].state {
+                mac.wait(limits.pause)
+                windows[index].state = mac.state(of: saved, skipping: &silent)
+            }
+            guard case .open = windows[index].state, let target = windows[index].target else { continue }
+            var isInPlace = look(at: &windows[index])
+            if isInPlace == nil {
+                // macOS can leave out the place for a moment.
+                mac.wait(limits.pause)
+                isInPlace = look(at: &windows[index])
+            }
+            guard isInPlace == false, !windows[index].isTaken, mayMove(), !mac.hasSlept(since: mark)
             else { continue }
             windows[index].wasAsked = true
+            let start = mac.awake
             do {
                 try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen && mayMove() }
                 _ = look(at: &windows[index])
             } catch {
                 windows[index].state = .noAnswer
-                silent.note(saved.pid, answers: mac.answers(saved.pid))
+                let time = mac.awake - start
+                silent.note(saved.pid, after: time, answers: mac.answers(saved.pid))
             }
         }
         mac.wait(limits.lastLookPause)
     }
 
-    /// Whether it is in its place. Nil if macOS gives no place for it, because it was hidden or closed. If it was there before, and then came a click or a key press, the owner may have
-    /// moved it.
+    /// Whether it is in its place. Nil if macOS gives no place for it, because it was hidden or closed. If it was there before, and
+    /// then came a click or a key press, the owner may have moved it.
     private func look(at window: inout Window) -> Bool? {
         let time = mac.awake
         guard let target = window.target, let frame = mac.frame(of: window.saved.number) else { return nil }
