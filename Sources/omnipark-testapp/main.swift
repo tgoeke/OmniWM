@@ -55,6 +55,8 @@ UserDefaults.standard.register(defaults: [
     "NSTreatUnknownArgumentsAsOpen": "NO",
 ])
 
+// Before the window, which TestApp creates.
+let application = NSApplication.shared
 let testApp = TestApp(kind: kind, options: options, settings: settings)
-NSApplication.shared.delegate = testApp
-NSApplication.shared.run()
+application.delegate = testApp
+application.run()

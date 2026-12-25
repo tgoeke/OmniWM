@@ -2,23 +2,54 @@ import Foundation
 
 /// The one file that `save` writes and `compare` deletes. Only the owner's account can read it.
 public struct SavedPositions {
+    public enum Problem: Error, Equatable {
+        case nothingSaved, unreadable, noWindowList
+    }
+
     let path: String
 
     public init(path: String) { self.path = path }
 
     public func save(_ windows: [Window]) throws {
         let data = try JSONEncoder().encode(windows)
-        try? FileManager.default.removeItem(atPath: path)
+        // Written next to it and then renamed, so that `compare` never finds half a file.
+        let new = "\(path).\(UUID().uuidString)"
         // O_EXCL refuses a file or link that something else put there.
-        let file = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        let file = open(new, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard file >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        try FileHandle(fileDescriptor: file, closeOnDealloc: true).write(contentsOf: data)
+        do {
+            try FileHandle(fileDescriptor: file, closeOnDealloc: true).write(contentsOf: data)
+            guard rename(new, path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            unlink(new)
+            throw error
+        }
     }
 
-    /// Nil if nothing was saved. The file is deleted even if it cannot be understood.
-    public func take() throws -> [Window]? {
-        guard FileManager.default.fileExists(atPath: path) else { return nil }
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        return try JSONDecoder().decode([Window].self, from: Data(contentsOf: URL(filePath: path)))
+    /// Deletes the file only if `deliver` says that the report was shown, or if it can never be understood.
+    @MainActor public func compare(
+        with windows: () -> [Window]?, deliver: (CheckReport) -> Bool
+    ) throws(Problem) {
+        let file = open(path, O_RDONLY)
+        guard file >= 0 else { throw errno == ENOENT ? .nothingSaved : .unreadable }
+        // Stays open until the end, so that no newer file can get the same number.
+        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
+        guard let data = try? handle.readToEnd() ?? Data() else { throw .unreadable }
+        guard let saved = try? JSONDecoder().decode([Window].self, from: data) else {
+            delete(ifStill: handle)
+            throw .unreadable
+        }
+        guard let windows = windows() else { throw .noWindowList }
+        if deliver(Comparison(before: saved, after: windows).report) { delete(ifStill: handle) }
+    }
+
+    /// Another `save` can have replaced the file meanwhile. That one is kept.
+    private func delete(ifStill file: FileHandle) {
+        var read = stat()
+        var current = stat()
+        guard fstat(file.fileDescriptor, &read) == 0, lstat(path, &current) == 0,
+            read.st_ino == current.st_ino, read.st_dev == current.st_dev
+        else { return }
+        unlink(path)
     }
 }

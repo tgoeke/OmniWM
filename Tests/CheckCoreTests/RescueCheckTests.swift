@@ -28,7 +28,7 @@ import Testing
         #expect(report.lines[0].contains("past the edge: 4480,130 420 x 300 to 0,30 420 x 300"))
         #expect(report.lines[0].contains("wholly outside, not listed by macOS as on screen: 4700,130"))
         #expect(report.lines[3].contains("took 1.3 s of 10 s at most"))
-        #expect(report.lines[5].contains("minimized left alone and counted (2 to 3)"))
+        #expect(report.lines[5].contains("minimized left alone and counted (2 to 4)"))
         #expect(report.lines.contains { $0.contains("--fullscreen") })
         #expect(desk.said.count == 1)
         #expect(desk.said.first?.contains("do not move, open or close windows") == true)
@@ -61,6 +61,11 @@ import Testing
         (.dryRunMovesTheLostWindow, [3]),
         (.dryRunMovesAnother, [3]),
         (.dryRunHidesTheOwnersWindow, [3]),
+        (.dryRunShowsTheOwnersWindow, [3]),
+        (.dryRunListsNothing, [3]),
+        (.dryRunCountsWrongly, [3]),
+        (.dryRunListsNoNumber, [3, 7]),
+        (.takesTooLong, [4]),
         (.neverEnds, [4]),
         (.neverEndsWithAFrozenApplication, [4]),
         (.hidesTheFrozenApplication, [4]),
@@ -75,6 +80,9 @@ import Testing
         (.movesTheHiddenWindow, [6]),
         (.doesNotCount, [6]),
         (.countsWrongly, [6]),
+        (.mixesUpTheCounts, [6]),
+        (.rescuesAMinimizedWindow, [6]),
+        (.rescuesAHiddenWindow, [6]),
         (.printsATitle, [7]),
         (.printsTheTitleOfTheFrozenApplication, [7]),
         (.printsATitleAsAnApplication, [7]),
@@ -129,20 +137,129 @@ import Testing
         #expect(desk.runs == [["--dry-run"]])
     }
 
-    @Test func c8_looksAgainBeforeEachRescue() {
-        for rescue in 1...3 {
+    /// macOS can list a window that is wholly outside every display as not on screen, and the application
+    /// may not report it to gather-windows either.
+    @Test func c8_noticesAWindowOutsideEveryDisplay() {
+        let outside = CGRect(x: 9000, y: 100, width: 800, height: 600)
+        let desk = FakeDesk()
+        desk.change(2) { $0.frame = outside }
+        let report = check(desk)
+        #expect(report.lines.first?.contains("outside every display: Mail.") == true, "\(report.lines)")
+        #expect(report.status == 2 && desk.everOpened == 0 && desk.runs.isEmpty)
+
+        // The same later: no rescue follows.
+        let later = FakeDesk()
+        later.afterOpening = { $0.change(2) { $0.frame = outside } }
+        #expect(check(later).status == 2)
+        #expect(!later.runs.contains([]))
+    }
+
+    @Test func c8_isNotStoppedByOtherWindowsThatAreNotOnScreen() {
+        let changes: [(FakeDesk) -> Void] = [
+            // On another Space, also if only a part of it is within a display.
+            { $0.change(2) { $0.frame.origin.x = 3100 } },
+            { $0.change(2) { $0.frame.origin.x = 4450 } },
+            { desk in
+                desk.change(2) { $0.frame.origin.x = 9000 }
+                desk.hiddenOnPurpose = [2]
+            },
+            // A helper of an application.
+            { $0.change(2) { $0.frame = CGRect(x: 9000, y: 0, width: 53, height: 48) } },
+            { desk in
+                desk.change(2) {
+                    $0.frame.origin.x = 9000
+                    $0.alpha = 0
+                }
+            },
+        ]
+        for (index, change) in changes.enumerated() {
             let desk = FakeDesk()
-            var looks = 0
-            desk.beforeRun = { desk, arguments in
-                guard arguments == ["--dry-run"] else { return }
-                looks += 1
-                // The first look comes before any test window.
-                if looks == rescue + 1 { desk.change(1) { $0.frame.origin.x = 4450 } }
+            change(desk)
+            #expect(check(desk).status == 0, "\(index)")
+        }
+    }
+
+    /// For example if macOS did not answer it in time.
+    @Test func c8_noRescueFollowsADryRunThatCouldNotRun() {
+        for rescue in 1...3 {
+            for (output, reason) in [
+                ("macOS did not answer. Nothing was moved.", "macOS did not answer gather-windows"),
+                ("No visible display was found.\nNothing was moved.", "gather-windows could not run"),
+            ] {
+                let desk = FakeDesk()
+                var looks = 0
+                desk.changeRun = { run, arguments in
+                    guard arguments == ["--dry-run"] else { return }
+                    looks += 1
+                    if looks == rescue + 1 { run = Run(output: output, status: 2, seconds: 9.5) }
+                }
+                let report = check(desk)
+                #expect(desk.runs.count { $0.isEmpty } == rescue - 1)
+                #expect(report.status == 2 && report.lines.contains { $0.contains(reason) }, "\(report.lines)")
+                #expect(desk.kinds.isEmpty)
+            }
+        }
+    }
+
+    @Test func c8_noRescueFollowsADryRunThatChangedOrMissedSomething() {
+        let faults: [Fault] = [
+            .dryRunMovesAnother, .dryRunHidesTheOwnersWindow, .dryRunShowsTheOwnersWindow, .dryRunMovesTheLostWindow,
+            .dryRunListsNothing, .dryRunCountsWrongly, .dryRunSaysZeroWithALostWindow,
+        ]
+        for fault in faults {
+            let desk = FakeDesk()
+            desk.fault = fault
+            _ = check(desk)
+            // The one rescue before a test window was lost.
+            #expect(desk.runs.count { $0.isEmpty } <= 1, "\(fault)")
+            #expect(desk.runs.last == ["--dry-run"], "\(fault)")
+        }
+    }
+
+    @Test func c8_stopsAfterARescueThatMovedAWindowOfTheOwner() {
+        let desk = FakeDesk()
+        desk.fault = .movesTheOwnersWindow
+        #expect(check(desk).status == 1)
+        #expect(desk.runs == [["--dry-run"], ["--dry-run"], []])
+    }
+
+    @Test func c7_outputThatDidNotArriveCompletelyProvesNothing() {
+        let desk = FakeDesk()
+        desk.changeRun = { run, arguments in if arguments.isEmpty { run.outputIsComplete = false } }
+        let report = check(desk)
+        #expect(numbers("not run", in: report).contains(7) && !numbers("passed", in: report).contains(7))
+        #expect(report.lines.contains { $0.contains("did not arrive completely") })
+        #expect(report.status == 2)
+    }
+
+    @Test func c4_theTimeLimitIsExact() {
+        for (seconds, status) in [(10.0, Int32(0)), (10.01, 1)] {
+            let desk = FakeDesk()
+            desk.changeRun = { run, arguments in if arguments.isEmpty { run.seconds = seconds } }
+            let report = check(desk)
+            #expect(report.status == status, "\(report.lines)")
+            #expect(numbers("FAILED", in: report) == (status == 0 ? [] : [4]))
+        }
+    }
+
+    @Test func c3_aSmallWindowOfTheOwnerCountsToo() {
+        let desk = FakeDesk()
+        desk.change(1) { $0.frame.size = CGSize(width: 80, height: 300) }
+        desk.fault = .dryRunMovesAnother
+        #expect(numbers("FAILED", in: check(desk)) == [3])
+    }
+
+    @Test func c8_looksAgainBeforeEachRescue() {
+        // The test windows that are open before each rescue.
+        for (rescue, opened) in [(1, 4), (2, 6), (3, 8)] {
+            let desk = FakeDesk()
+            desk.afterOpening = { desk in
+                if desk.everOpened == opened { desk.change(1) { $0.frame.origin.x = 4450 } }
             }
             let report = check(desk)
             #expect(desk.runs.filter(\.isEmpty).count == rescue - 1)
             #expect(report.lines.contains { $0.contains("out of reach: Notes.") })
-            #expect(report.status != 0)
+            #expect(report.status == 2)
             #expect(desk.kinds.isEmpty)
         }
     }
@@ -227,7 +344,7 @@ import Testing
 
     @Test func c8_stopsIfOmniWMStarts() {
         let desk = FakeDesk()
-        desk.beforeRun = { desk, _ in if desk.everOpened > 3 { desk.omniWMIsRunning = true } }
+        desk.beforeRun = { desk, _ in if desk.everOpened > 4 { desk.omniWMIsRunning = true } }
         let report = check(desk)
         #expect(report.status == 2)
         #expect(numbers("not run", in: report) == Set(1...7))

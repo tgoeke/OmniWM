@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts parktest with bad arguments only, so it creates no display and moves no window.
-# `make build` builds it first.
+# without-windows.sh makes sure of it, even if the arguments were accepted. `make build` builds it first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,8 +10,8 @@ program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/parktest
 refuses() {
     local expected="$1" status=0 output errors
     shift
-    output="$("$program" "$@" 2>/dev/null)" || status=$?
-    errors="$("$program" "$@" 2>&1 >/dev/null)" || true
+    output="$(Scripts/without-windows.sh "$program" "$@" 2>/dev/null)" || status=$?
+    errors="$(Scripts/without-windows.sh "$program" "$@" 2>&1 >/dev/null)" || true
     if [[ $status -ne 2 || -n "$output" || "$errors" != "parktest: $expected"*"Usage:"* ]]; then
         echo "FAILED: parktest $*: status $status, output: $output$errors" >&2
         exit 1

@@ -77,26 +77,101 @@ import Testing
         #expect(report.status == 0)
     }
 
-    @Test func thingsThatAreNotReallyWindowsDoNotCount() {
-        let before = [window(1, alpha: 0), window(2, width: 40), window(3, onScreen: false)]
-        #expect(compare(before, [window(1, x: 5, alpha: 0), window(2, x: 5, width: 40)]).lines.count == 1)
+    @Test func aSmallWindowCanMoveToo() {
+        let report = compare([window(1, width: 80)], [window(1, x: 200, width: 80)])
+        #expect(report.lines == ["Moved or changed size:", "  Notes: 100,100 80 x 600 to 200,100 80 x 600"])
+        #expect(report.status == 1)
     }
 
-    @Test func savedPositionsArePrivateAndDeleted() throws {
-        let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: path) }
+    @Test func thingsThatAreNotReallyWindowsDoNotCount() {
+        let before = [window(1, alpha: 0), window(2, width: 40), window(3, onScreen: false), window(4, width: 0)]
+        // Small helpers come and go while someone works, so they are not listed.
+        #expect(compare(before, [window(1, x: 5, alpha: 0), window(4, x: 5, width: 0)]).lines.count == 1)
+    }
+
+    /// The sizes are from a Mac with four displays.
+    @Test func menuBarsThatAreNotInViewAreLeftOut() {
+        let main = CGRect(x: 0, y: 0, width: 3360, height: 1890)
+        let right = CGRect(x: 3360, y: -1079, width: 1692, height: 3008)
+        func strip(_ x: Double, _ y: Double, _ width: Double, height: Double = 30, onScreen: Bool = false) -> Window {
+            var window = window(1, onScreen: onScreen)
+            window.frame = CGRect(x: x, y: y, width: width, height: height)
+            return window
+        }
+        func report(_ before: Window, _ after: Window, displaysBefore: [CGRect]) -> CheckReport {
+            compare(
+                [before].withoutMenuBars(on: displaysBefore), [after].withoutMenuBars(on: [main, right]))
+        }
+        // A display came, and the menu bar went to it. Or macOS left one behind when a display went.
+        for before in [strip(0, 0, 3360), strip(-2160, -1890, 2160)] {
+            #expect(report(before, strip(3360, -1079, 1692), displaysBefore: [main])
+                == CheckReport(lines: ["No window moved or changed size."], status: 0))
+        }
+        // Everything else still counts.
+        for (before, after) in [
+            (strip(0, 0, 80), strip(5, 0, 80)), (strip(0, 100, 3360), strip(0, 130, 3360)),
+            (strip(0, 0, 3360, height: 600), strip(0, 9, 3360, height: 600)),
+            (strip(0, 0, 3360, onScreen: true), strip(0, 9, 3360, onScreen: true)),
+        ] { #expect(report(before, after, displaysBefore: [main, right]).status == 1) }
+    }
+
+    // MARK: Saved positions
+
+    private let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
+
+    /// Runs `compare`, and gives the report or what went wrong.
+    @MainActor private func compareSaved(
+        with windows: [Window]?, isShown: Bool = true, during: () -> Void = {}
+    ) -> Result<CheckReport, SavedPositions.Problem> {
+        var report: CheckReport?
+        do {
+            try SavedPositions(path: path).compare(with: { windows }) {
+                report = $0
+                during()
+                return isShown
+            }
+        } catch { return .failure(error) }
+        return report.map { .success($0) } ?? .failure(.nothingSaved)
+    }
+
+    @MainActor @Test func savedPositionsArePrivateAndDeleted() throws {
+        defer { unlink(path) }
         let saved = SavedPositions(path: path)
         let windows = [window(1, x: 0.1), window(2, isTest: true)]
-        #expect(try saved.take() == nil)
+        #expect(compareSaved(with: windows) == .failure(.nothingSaved))
         try saved.save([])
         try saved.save(windows)
         let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
-        #expect(try saved.take() == windows)
+        #expect(try compareSaved(with: windows).get().status == 0)
         #expect(!FileManager.default.fileExists(atPath: path))
 
         try Data("damaged".utf8).write(to: URL(filePath: path))
-        #expect(throws: (any Error).self) { try saved.take() }
+        #expect(compareSaved(with: windows) == .failure(.unreadable))
         #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
+    @MainActor @Test func savedPositionsAreKeptIfNothingWasCompared() throws {
+        defer { unlink(path) }
+        try SavedPositions(path: path).save([window(1)])
+        #expect(compareSaved(with: nil) == .failure(.noWindowList))
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
+    }
+
+    @MainActor @Test func savedPositionsAreKeptIfTheReportWasNotShown() throws {
+        defer { unlink(path) }
+        try SavedPositions(path: path).save([window(1)])
+        #expect(try compareSaved(with: [window(1, x: 5)], isShown: false).get().status == 1)
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 1)
+        #expect(compareSaved(with: []) == .failure(.nothingSaved))
+    }
+
+    @MainActor @Test func newerPositionsAreKept() throws {
+        defer { unlink(path) }
+        let saved = SavedPositions(path: path)
+        try saved.save([window(1)])
+        #expect(try compareSaved(with: [window(1)], during: { try? saved.save([window(1, x: 5)]) }).get().status == 0)
+        #expect(try compareSaved(with: [window(1, x: 5)]).get().status == 0)
+        #expect(compareSaved(with: []) == .failure(.nothingSaved))
     }
 }

@@ -31,6 +31,21 @@ import TestAppCore
         #expect(await ends(probe, within: .seconds(2)))
     }
 
+    /// Otherwise an interrupted live check would leave a test application behind for 70 minutes.
+    @Test func frozenProgramClosesWhenTheStarterOfItsStarterEnds() async throws {
+        let input = Pipe()
+        let (starter, probe) = try startProbe(limit: 30, pause: 0.25, input: input)
+        defer {
+            kill(probe, SIGKILL)
+            starter.terminate()
+        }
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(isRunning(probe) && starter.isRunning)
+        // This is what macOS does when the program that holds the other end is killed.
+        try input.fileHandleForWriting.close()
+        #expect(await ends(probe, within: .seconds(2)))
+    }
+
     @Test func frozenProgramClosesAtTheTimeLimit() async throws {
         let (starter, probe) = try startProbe(limit: 1, pause: 0.25)
         defer {
@@ -42,12 +57,14 @@ import TestAppCore
     }
 
     /// A shell starts the probe, so that the shell can be killed without touching the test.
-    private func startProbe(limit: Int, pause: Double) throws -> (Process, pid_t) {
+    private func startProbe(limit: Int, pause: Double, input: Pipe = Pipe()) throws -> (Process, pid_t) {
         let folder = Bundle(for: BundleMarker.self).bundleURL.deletingLastPathComponent()
         let starter = Process()
         let output = Pipe()
-        starter.executableURL = URL(filePath: "/bin/sh")
-        starter.arguments = ["-c", "\"$0\" \"$1\" \"$2\" & wait", folder.appending(path: "WatchdogProbe").path, "\(limit)", "\(pause)"]
+        starter.executableURL = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../Scripts/start-and-wait.sh").standardizedFileURL
+        starter.arguments = [folder.appending(path: "WatchdogProbe").path, "\(limit)", "\(pause)"]
+        starter.standardInput = input
         starter.standardOutput = output
         try starter.run()
         let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)

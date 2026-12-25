@@ -134,9 +134,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 fight?.cancelReturn()
                 return
             }
+            let before = windowListFrame(window.frame)
             window.setFrame(appKitFrame(home), display: true)
-            fight?.returned(to: windowListFrame(window.frame))
-            say("moved back \(fight?.count ?? 0)")
+            for line in fight?.returned(from: before, to: windowListFrame(window.frame)) ?? [] { say(line) }
         }
     }
 

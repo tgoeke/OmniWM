@@ -62,9 +62,15 @@ func text(_ frame: CGRect?) -> String {
     frame.map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width)),\(Int($0.height))" } ?? "none"
 }
 
+/// What must be put back if the check is stopped.
+var current: Run?
+
 /// A running test application. Its output goes to a file, which is deleted at the end.
 final class Run {
     let process = Process()
+    private let bundleID: String
+    /// The shell waits until the other end is closed, which also happens if this check ends for any reason.
+    private let input = Pipe()
     private let outputFile = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)")
     private(set) var pid: pid_t = 0
     private(set) var window: CGWindowID = 0
@@ -74,11 +80,15 @@ final class Run {
     /// With `throughShell`, a shell starts the application, so that the shell can be killed.
     init(_ word: String, _ options: [String], throughShell: Bool = false) throws {
         let program = apps.appending(path: "Omnipark Test \(word).app/Contents/MacOS/omnipark-test-\(word.lowercased())")
-        process.executableURL = throughShell ? URL(filePath: "/bin/sh") : program
-        process.arguments = (throughShell ? ["-c", "\"$0\" \"$@\" & wait", program.path] : []) + options
+        bundleID = idPrefix + word.lowercased()
+        process.executableURL = throughShell
+            ? URL(filePath: #filePath).deletingLastPathComponent().appending(path: "start-and-wait.sh") : program
+        process.arguments = (throughShell ? [program.path] : []) + options
+        process.standardInput = input
         FileManager.default.createFile(atPath: outputFile.path, contents: nil)
         process.standardOutput = try FileHandle(forWritingTo: outputFile)
         try process.run()
+        current = self
         wait(8) { output.contains("opened ") || !process.isRunning }
         for line in output.split(separator: "\n") where line.hasPrefix("opened ") {
             for field in line.split(separator: " ") {
@@ -95,6 +105,9 @@ final class Run {
                 }
             }
         }
+        // Nothing may be moved, quit or killed on the word of a program that names another one.
+        if !throughShell, pid != process.processIdentifier { pid = 0 }
+        if pid != 0, !wait(2, until: { application != nil || !isRunning(pid) }) { pid = 0 }
         if pid == 0 {
             close()
             throw CocoaError(.executableNotLoadable)
@@ -102,7 +115,12 @@ final class Run {
     }
 
     var output: String { (try? String(contentsOf: outputFile, encoding: .utf8)) ?? "" }
-    var application: NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+    /// Nil if the number belongs to something else by now.
+    var application: NSRunningApplication? {
+        guard pid != 0, let found = NSRunningApplication(processIdentifier: pid), found.bundleIdentifier == bundleID
+        else { return nil }
+        return found
+    }
 
     private var listing: [String: Any]? {
         (CGWindowListCopyWindowInfo(.optionIncludingWindow, window) as? [[String: Any]])?.first
@@ -111,6 +129,7 @@ final class Run {
     var isOnScreen: Bool { listing?[kCGWindowIsOnscreen as String] as? Bool ?? false }
 
     var accessibleWindow: AXUIElement? {
+        guard application != nil else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
         return (copy(app, kAXWindowsAttribute) as? [AXUIElement])?.first
@@ -129,8 +148,12 @@ final class Run {
     }
 
     func close() {
-        if pid != 0, isRunning(pid) { kill(pid, SIGKILL) }
-        if process.isRunning { process.terminate() }
+        if application != nil { kill(pid, SIGKILL) }
+        try? input.fileHandleForWriting.close()
+        // If it was started directly, it can be frozen.
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        wait(2) { !process.isRunning }
+        if current === self { current = nil }
         try? FileManager.default.removeItem(at: outputFile)
     }
 }
@@ -150,18 +173,30 @@ func with(_ word: String, _ options: [String] = [], _ body: (Run) throws -> Void
     try body(run)
 }
 
-/// Positions of every ordinary window that is not a test window. No names or titles are read.
-func otherWindows() -> [Int: CGRect] {
-    let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-    var frames: [Int: CGRect] = [:]
-    for entry in list ?? [] where entry[kCGWindowLayer as String] as? Int == 0 {
+struct OtherWindow {
+    var frame: CGRect
+    /// In view, and neither invisible nor a small helper that comes and goes while someone works.
+    var isInView: Bool
+}
+
+/// Every ordinary window that is not a test window. No names or titles are read. Nil if macOS gives no list.
+func otherWindows() -> [Int: OtherWindow]? {
+    let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
+    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+    var windows: [Int: OtherWindow] = [:]
+    for entry in list where entry[kCGWindowLayer as String] as? Int == 0 {
         guard let number = entry[kCGWindowNumber as String] as? Int,
-            let owner = entry[kCGWindowOwnerPID as String] as? pid_t,
-            NSRunningApplication(processIdentifier: owner)?.bundleIdentifier?.hasPrefix(idPrefix) != true
+            let owner = entry[kCGWindowOwnerPID as String] as? pid_t, let frame = rectangle(entry)
         else { continue }
-        frames[number] = rectangle(entry)
+        let application = NSRunningApplication(processIdentifier: owner)
+        guard application?.bundleIdentifier?.hasPrefix(idPrefix) != true else { continue }
+        windows[number] = OtherWindow(
+            frame: frame,
+            isInView: application?.activationPolicy == .regular && frame.width >= 100 && frame.height >= 50
+                && entry[kCGWindowIsOnscreen as String] as? Bool == true
+                && entry[kCGWindowAlpha as String] as? Double ?? 1 >= 0.1)
     }
-    return frames
+    return windows
 }
 
 func reportLabel(_ word: String, _ run: Run) {
@@ -177,9 +212,37 @@ func forgetSavedPosition() {
     UserDefaults.standard.removePersistentDomain(forName: reopenerID)
 }
 
+/// What Test Reopener remembered before this check, which needs the same place.
+let remembered = UserDefaults.standard.persistentDomain(forName: reopenerID)
+
+func restoreSavedPosition() {
+    forgetSavedPosition()
+    if let remembered { UserDefaults.standard.setPersistentDomain(remembered, forName: reopenerID) }
+    CFPreferencesAppSynchronize(reopenerID as CFString)
+}
+
+/// Ctrl-C and similar requests close the test application first, because it could still save its position.
+let signals = [SIGINT, SIGTERM, SIGHUP].map { number in
+    signal(number) { _ in }
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+    source.setEventHandler {
+        MainActor.assumeIsolated {
+            current?.close()
+            restoreSavedPosition()
+            print("Stopped. The test windows are closed.")
+            exit(2)
+        }
+    }
+    source.resume()
+    return source
+}
+
 let trusted = AXIsProcessTrusted()
 let needsAccess = "the terminal does not have Accessibility"
-let before = otherWindows()
+guard let before = otherWindows() else {
+    print("macOS gave no window list, so nothing was opened")
+    exit(2)
+}
 let displays = NSScreen.screens.map { screen in
     CGRect(
         x: screen.frame.minX, y: NSScreen.screens[0].frame.height - screen.frame.maxY,
@@ -336,9 +399,16 @@ with("Frozen", ["--freeze", "30", "--close-after", "5"]) { run in
 
 // 9
 report(9, "no test application took the focus", !focusWasTaken)
-let after = otherWindows()
-let moved = before.filter { after[$0.key] != nil && !same(after[$0.key], $0.value) }.count
-report(9, "no other window moved", moved == 0, moved == 0 ? "" : "\(moved) moved. Did you move any yourself?")
+if let after = otherWindows() {
+    let moved = before.filter { after[$0.key] != nil && !same(after[$0.key]?.frame, $0.value.frame) }.count
+    report(9, "no other window moved", moved == 0, moved == 0 ? "" : "\(moved) moved. Did you move any yourself?")
+    let gone = before.filter { $0.value.isInView && after[$0.key]?.isInView != true }.count
+    report(
+        9, "no other window was closed or hidden", gone == 0,
+        gone == 0 ? "" : "\(gone) no longer in view. Did you close or hide any yourself?")
+} else {
+    skip(9, "no other window moved, closed or was hidden", "macOS gave no window list")
+}
 // Test Reopener may have saved its position again since it was forgotten above.
 let withSettings = words.filter { word in
     let id = idPrefix + word.lowercased()
@@ -346,7 +416,7 @@ let withSettings = words.filter { word in
     return !keys.subtracting(id == reopenerID ? [savedPositionKey] : []).isEmpty
 }
 report(9, "no other setting is saved", withSettings.isEmpty, withSettings.joined(separator: ", "))
-forgetSavedPosition()
+restoreSavedPosition()
 
 let stateFolder = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Saved Application State").path

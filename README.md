@@ -12,7 +12,7 @@ The first versions of `gather-windows` and `parktest` were deleted on December 2
 make check
 ```
 
-This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. `gather-windows` runs once, with `--dry-run`. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
+This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs. So even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by `omnipark-check rescue`. The applications are written to `.build/test-apps`. Use `make apps` to build only those.
 
 ## Settings
 
@@ -279,9 +279,12 @@ It opens nothing and gives exit status `2` if:
 - OmniWM, OmniWM Dev or a test application is running
 - the terminal does not have Accessibility
 - one of your own windows is out of reach, because the rescue would move it. This is checked again before each rescue, both in the macOS window list and with `gather-windows --dry-run`
+- one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. It does not matter which Space the window is on. If you cannot find such a window, quit its application and open it again
 - `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait for that application or quit it first
 
 If an application stops answering or the displays change later, the check ends early. The exit status is `2`, or `1` if a check had already failed. If the first `--dry-run` reports a problem without naming one, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
+
+No rescue runs after a `--dry-run` that could not run, gave a wrong answer about the test windows or changed any window. The check also ends as soon as one of your own windows was moved, resized, closed, hidden or shown.
 
 Ctrl-C closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
 
@@ -293,9 +296,9 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 .build/release/omnipark-check compare
 ```
 
-`compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels are included. Menu bars, transparent windows and windows smaller than 100 by 50 points are not.
+`compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels and small windows are included. Menu bars and transparent windows are not. Windows smaller than 100 by 50 points that were opened, closed, hidden or shown are not listed, because small helper windows come and go all the time.
 
-`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it. Both only read positions, and need no permission.
+`save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list or the result cannot be written, the file is kept and you can run `compare` again. Both only read positions, and need no permission.
 
 | Exit Status | `rescue` | `compare` |
 | --- | --- | --- |
@@ -336,7 +339,7 @@ Each opens one window. For more windows, start the application again. When the w
 opened pid=4242 window=981 frame=200,200,400,300 state=normal
 ```
 
-A bad option is explained, opens no window and gives exit status `2`. A script can stop reading the output at any time. Exit status `1` means that macOS did not put the window in the requested state.
+A bad option is explained, opens no window and gives exit status `2`. Test Fighter prints `moved back` and the count each time it has moved its window back. If macOS put the window somewhere else, it says where in the line before. A return that macOS refused is named, but not counted. A script can stop reading the output at any time. Exit status `1` means that macOS did not put the window in the requested state.
 
 It is always safe to close, quit or force-quit a test application. Only Test Reopener saves anything: its window position. To forget it:
 
@@ -347,6 +350,8 @@ defaults delete io.github.tgoeke.omnipark.test-reopener "NSWindow Frame Omnipark
 ## Live Check
 
 `make live-check` opens small test windows for about a minute and checks the four applications. Ask the owner first, and do not move windows while it runs.
+
+Do not close or hide windows either: the check reports a window that is no longer in view. The position that Test Reopener remembers is put back at the end, and after Ctrl-C. Only if the check crashes or is killed with `kill -9` is it lost. The test applications close themselves in every case.
 
 `make live-check LIVE_FLAGS=--fullscreen` also covers one display with a fullscreen window.
 

@@ -51,10 +51,10 @@ final class Child: Sendable {
     @discardableResult
     func waitForEnd(_ limit: Duration) -> Bool { running.wait(timeout: .now() + limit.inSeconds) == .success }
 
-    /// Everything that was printed, once the program has ended.
-    func finalOutput() -> String {
-        _ = reading.wait(timeout: .now() + settings.time(.checkLastOutput).inSeconds)
-        return output
+    /// Everything that was printed, once the program has ended. Not complete if the end did not arrive in time.
+    func finalOutput() -> (text: String, isComplete: Bool) {
+        let isComplete = reading.wait(timeout: .now() + settings.time(.checkLastOutput).inSeconds) == .success
+        return (output, isComplete)
     }
 
     /// A signal is given as the shell gives it, as 128 and its number.

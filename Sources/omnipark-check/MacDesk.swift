@@ -61,15 +61,37 @@ final class MacDesk: Desk {
         }
     }
 
-    /// Straight from CoreGraphics, because the list in AppKit can be late.
-    var displayFrames: [CGRect] {
-        var ids = [CGDirectDisplayID](repeating: 0, count: 32)
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
-        return ids.prefix(Int(count)).map(CGDisplayBounds)
-    }
+    var displayFrames: [CGRect] { readDisplays() }
 
     func windows() -> [Window]? { readWindows() }
+
+    /// An application that does not answer counts as one with a lost window, so that nothing is opened.
+    func isHiddenOnPurpose(_ window: Window) -> Bool {
+        guard let application = NSRunningApplication(processIdentifier: window.pid),
+            application.activationPolicy == .regular, !application.isHidden
+        else { return true }
+        let reported = value(kAXWindowsAttribute, of: AXUIElementCreateApplication(window.pid)) as? [AXUIElement]
+        return reported?.contains {
+            value(kAXMinimizedAttribute, of: $0) as? Bool == true && frame(of: $0)?.isClose(to: window.frame) == true
+        } ?? false
+    }
+
+    private func value(_ attribute: String, of element: AXUIElement) -> CFTypeRef? {
+        var value: CFTypeRef?
+        AXUIElementSetMessagingTimeout(element, Float(settings.time(.rescueRequest).inSeconds))
+        AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        return value
+    }
+
+    private func frame(of window: AXUIElement) -> CGRect? {
+        var frame = CGRect.zero
+        guard let position = value(kAXPositionAttribute, of: window), CFGetTypeID(position) == AXValueGetTypeID(),
+            let size = value(kAXSizeAttribute, of: window), CFGetTypeID(size) == AXValueGetTypeID(),
+            AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin),
+            AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+        else { return nil }
+        return frame
+    }
 
     // MARK: Test windows
 
@@ -128,9 +150,7 @@ final class MacDesk: Desk {
         CheckCore.Run(gatherWindows, arguments, limit: limit, children: children)
     }
 
-    func say(_ text: String) {
-        try? FileHandle.standardOutput.write(contentsOf: Data("\(text)\n".utf8))
-    }
+    func say(_ text: String) { show(text) }
 
     func wait(_ duration: Duration) { wait(duration) { false } }
 
@@ -156,9 +176,26 @@ extension Run {
             child.stop()
             child.waitForStop()
         }
+        let output = child.finalOutput()
         self.init(
-            output: child.finalOutput(), status: child.hasEnded ? child.status : -1, seconds: seconds, ended: ended)
+            output: output.text, status: child.hasEnded ? child.status : -1, seconds: seconds, ended: ended,
+            outputIsComplete: output.isComplete)
     }
+}
+
+/// False if the text could not be written, for example to a closed pipe or a full disk.
+@discardableResult
+func show(_ text: String, on output: FileHandle = .standardOutput) -> Bool {
+    do { try output.write(contentsOf: Data("\(text)\n".utf8)) } catch { return false }
+    return true
+}
+
+/// Straight from CoreGraphics, because the list in AppKit can be late.
+func readDisplays() -> [CGRect] {
+    var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(UInt32(ids.count), &ids, &count) == .success else { return [] }
+    return ids.prefix(Int(count)).map(CGDisplayBounds)
 }
 
 /// Needs no permission. Reads no titles.
@@ -168,7 +205,7 @@ func readWindows() -> [Window]? {
     guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [NSDictionary] else { return nil }
     var applications: [pid_t: NSRunningApplication?] = [:]
     return list.compactMap { entry in
-        // The Dock and the menu bar are on higher layers, and the desktop is on a lower one.
+        // The Dock and the menu bar in view are on higher layers, and the desktop is on a lower one.
         guard let layer = entry[kCGWindowLayer] as? Int, (0..<Int(CGWindowLevelForKey(.dockWindow))).contains(layer),
             let number = entry[kCGWindowNumber] as? Int, let pid = entry[kCGWindowOwnerPID] as? pid_t,
             let bounds = entry[kCGWindowBounds] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds)
@@ -182,5 +219,5 @@ func readWindows() -> [Window]? {
             isTest: application.bundleIdentifier.flatMap(TestAppKind.init(bundleID:)) != nil,
             isOnScreen: entry[kCGWindowIsOnscreen] as? Bool ?? false,
             alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
-    }
+    }.withoutMenuBars(on: readDisplays())
 }
