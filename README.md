@@ -28,7 +28,7 @@ Times are in seconds, and decimals are accepted. The next run uses the file. Not
 
 - **A mistake in the file:** the output names each one and what is accepted. `parktest` and `omnipark-check` then open and move nothing, and exit with `2`. `gather-windows` and `parktest restore` say what is wrong and continue with **all** of the defaults. `gather-windows` says it after the rescue. So do the test applications.
 - **Times that depend on each other** are checked together. For example, `rescue.reading` must end before `rescue.moving` does. For a longer rescue you therefore change several times: `rescue.moving`, `rescue.whole`, `rescue.macOSDoesNotAnswer`, `check.rescueTime` and `check.timeFrozen`. The output says which one is next. After sleep, `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
-- **Results:** `parktest` and `omnipark-check rescue` end their results with each changed setting that they use, so that recorded results can be compared.
+- **Results:** `parktest`, `omnipark-check rescue` and `omnipark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
 - **`--hold`** wins over `parking.timeHidden`.
 - **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
 
@@ -91,7 +91,12 @@ The times in the rest of this document are the defaults.
 | `check.stopEnds` | 10 s | 1 to 60 s | After Ctrl-C, for the test windows to close |
 | `check.pauseAfterRescue` | 0.5 s | 0.1 to 5 s | After each run of gather-windows, because a window can still be moving |
 | `check.pauseBetweenLooks` | 0.05 s | 0.01 to 0.25 s | Between two looks at a test window that opens |
-| `check.pauseBetweenWindowLists` | 0.1 s | 0.01 to 0.25 s | Between two looks at the window list after closing a test window |
+| `check.pauseBetweenWindowLists` | 0.1 s | 0.01 to 0.25 s | Between two looks at the window list after closing a test window, and all through many |
+| `check.manyWindowsOpen` | 60 s | 5 to 600 s | In many, for all test windows to open |
+| `check.manyWindowsMove` | 10 s | 1 to 120 s | In many, for all test windows to arrive after the check has moved them |
+| `check.parktestTime` | 600 s | 30 to 3000 s | In many, how long parktest may take besides parking.timeHidden. Then it is asked to stop |
+| `check.parktestStops` | 300 s | 1 to 1800 s | In many, for parktest to return the windows and end after it was asked to stop, also with Ctrl-C |
+| `check.memoryAnswer` | 2 s | 0.5 to 30 s | In many, for macOS to say how much memory its window system uses |
 
 ### `testApps`: Test applications
 
@@ -304,7 +309,7 @@ These were found in reviews and simulated, and have not been seen with real wind
 
 ## Check Command
 
-`omnipark-check` measures what `gather-windows` and other commands really do to the windows. Build everything first, so that it checks the current code. It uses the `gather-windows` that was built beside it, not an installed one.
+`omnipark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. Build everything first, so that it checks the current code. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones.
 
 ```sh
 make apps
@@ -334,6 +339,61 @@ The counts of skipped windows are checked in every run while such test windows a
 
 Ctrl-C closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
 
+### Check Many Windows
+
+`omnipark-check many` tries `gather-windows` and `parktest` with up to 200 real test windows. It never ends `parktest` by force.
+
+```sh
+.build/release/omnipark-check many --windows 50
+```
+
+| Option | What It Does |
+| --- | --- |
+| `--windows NUMBER` | How many test windows to open, 4 to 200. Without it, 200 |
+| `--keep-open` | Leaves the test windows open after the check until Ctrl-C, for the crash test |
+
+1. Four test applications open their windows, and the check spreads them over all displays. If macOS does not list every one, it closes the others and ends with `2`.
+2. It moves the test windows past the edge of the display furthest to the right and runs `gather-windows`, up to five times if one run is not enough. Every test window must be within reach at its size, and none of yours may have moved.
+3. It spreads them again and runs `parktest apps --all --put-back`. **Your own windows disappear too**, except those of the terminal application, and return after 20 seconds. The check looks at the macOS window list about ten times a second. Every window must be hidden completely and return to within 1 point of its place and size.
+4. It closes the test windows and compares your windows and the displays with the start.
+
+It prints one line for each criterion of story S1.09, with the times, the windows that did not return, and the memory of the macOS window system. Criterion 4 is the crash test below, and 7 is the order of the runs. The lines of `parktest` that report anything unusual follow. A display that macOS moved and `parktest` put back is listed there. That is no failure if it is back at the end. If macOS does not say how much memory it uses, the line says "not measured".
+
+It opens nothing and ends with `2` for the same reasons as `rescue`, and if `parktest` has saved positions or the test applications could close themselves too early with your settings. `parktest` can still refuse to start later, for example because an application does not answer. The check shows its reason.
+
+**To stop,** press Ctrl-C once. Hidden windows return first, which can take a minute or more with 200, and then the test windows close. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. If it still runs five minutes after that, the check leaves it running, says so and ends. Wait until `parktest` has ended, and then run `parktest restore`.
+
+#### Steps for the Runs with 50, 100 and 200 Windows
+
+About ten minutes in all. Do not use the Mac during a run. The screens may blink.
+
+1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering.
+2. In this folder, build everything:
+
+   ```sh
+   make apps
+   xcrun swift build -c release
+   ```
+
+3. Run `.build/release/parktest restore`. Go on if it says that there is nothing to restore.
+4. Run `.build/release/omnipark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
+5. Go on only if every line begins with `passed`, the last count is `0 failed, 0 not run`, and your windows are where they were. Otherwise stop here and keep the output.
+6. Do the same with `--windows 100`, and check the same things.
+7. Do the same with 200 windows, and leave them open for the crash test: `.build/release/omnipark-check many --windows 200 --keep-open`. `gather-windows` may need more than one run. That is a result, not a failure. The results appear, and the test windows stay open.
+8. Keep the output of every run. The results are saved nowhere else.
+
+#### Steps for the Crash Test
+
+Go on only if the run with 200 windows passed. The test windows close themselves 70 minutes after they opened, so do this soon.
+
+1. Open two more windows of **the same terminal application**, and go to this folder in both. Leave the first one alone. The windows of the terminal application stay in view.
+2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until every other window has disappeared.
+3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other.
+4. In the third window, run `.build/release/parktest restore; echo "Exit status $?"`. Expect every window back in its place and exit status `0`. If it is not `0`, run the same command once more, and keep both outputs.
+5. In the first window, press Ctrl-C. The test windows close. The line "Before they closed, 200 of 200 test windows were in their places" is the check's own measurement of the crash test. Criterion 5 also says whether your windows and the displays are as they were at the start.
+
+**If something goes wrong:** press Ctrl-C in the first window. If a window is missing, run `.build/release/parktest restore`, then `.build/release/gather-windows`, and then `.build/release/parktest plan` to see the displays. Run `restore` before you press Ctrl-C if you want the test windows to return too.
+
 ### Check Another Command
 
 ```sh
@@ -346,7 +406,7 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 
 `save` writes application names, process and window numbers, positions and sizes to one file in your private folder for temporary files. `compare` deletes it after it has shown the result. If macOS gives no window list or the result cannot be written, the file is kept and you can run `compare` again. A file that cannot be read, perhaps from another version, is kept until the next `save`. An empty lock file stays beside it. Both only read positions, and need no permission.
 
-| Exit Status | `rescue` | `compare` |
+| Exit Status | `rescue`, `many` | `compare` |
 | --- | --- | --- |
 | `0` | Every check passed | No window moved |
 | `1` | A check failed | A window moved |
@@ -360,7 +420,7 @@ Leaving out `--fullscreen` does not change the exit status. Window titles are ne
 
 | Application | What It Does | Its Own Options |
 | --- | --- | --- |
-| Omnipark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT` |
+| Omnipark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT`, `--count NUMBER` |
 | Omnipark Test Frozen | Opens a window, then stops responding | `--freeze SECONDS`, 1 to 60, required |
 | Omnipark Test Fighter | Moves its window back when something else moves it, and prints the count | None |
 | Omnipark Test Reopener | Opens its window where it was when it last quit | None |
@@ -379,7 +439,7 @@ Start the program inside the application, not with `open` or Finder. It closes i
 ".build/test-apps/Omnipark Test Reopener.app/Contents/MacOS/omnipark-test-reopener"
 ```
 
-Each opens one window. For more windows, start the application again. When the window is ready, the application prints where it really is:
+Each opens one window. Only Omnipark Test Windows can open several, 1 to 100 with `--count`, each a little further than the one before. It does so only with `--state normal`. When the windows are ready, the application prints a line for each one, with the place where it really is:
 
 ```text
 opened pid=4242 window=981 frame=200,200,400,300 state=normal

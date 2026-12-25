@@ -21,7 +21,11 @@ public struct Screen: Equatable, Sendable {
         self.frame = frame
         self.usable = usable
         self.isMain = isMain
-        isParking = vendor == Self.parkingVendor && product == Self.parkingProduct
+        isParking = Self.isParking(vendor: vendor, product: product)
+    }
+
+    public static func isParking(vendor: UInt32, product: UInt32) -> Bool {
+        vendor == parkingVendor && product == parkingProduct
     }
 
     func shows(_ window: CGRect) -> Bool {

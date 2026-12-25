@@ -27,6 +27,10 @@ for word in Windows Frozen Fighter Reopener; do
     refuses "$word" "--close-after must be" --close-after 86401
 done
 refuses Windows "--state must be" --state sideways
+refuses Windows "--count must be" --count 0
+refuses Windows "--count must be" --count 101
+refuses Windows "--count works only with" --count 2 --state minimized
+refuses Fighter "unknown option --count" --count 2
 refuses Frozen "--freeze must be" --freeze 0
 refuses Frozen "--freeze must be" --freeze 61
 refuses Frozen "--freeze is required"

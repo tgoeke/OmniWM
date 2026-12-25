@@ -4,6 +4,7 @@ import Foundation
 import OmniparkSettings
 import Testing
 
+@testable import OmniparkMac
 @testable import omnipark_check
 
 /// Uses small programs without a window.
@@ -94,5 +95,83 @@ import Testing
         children.stopAll()
         #expect(child.hasEnded)
         #expect(try children.start(shell, ["-c", "true"]).waitForEnd(.seconds(5)))
+    }
+}
+
+/// Stand-ins for `parktest`, and other small programs. The numbers are those of story S1.09.
+@MainActor @Suite struct ManyWindowsTests {
+    private let shell = URL(filePath: "/bin/sh")
+
+    private func settings(stops: Double = 5) throws -> Settings {
+        try Settings(json: Data(#"{ "check.parktestStops": \#(stops) }"#.utf8))
+    }
+
+    private func parktest(_ script: String, limit: Duration, _ children: Children, _ settings: Settings) -> ParktestRun {
+        ParktestRun(shell, ["-c", script], limit: limit, settings: settings, children: children) { usleep(20_000) }
+    }
+
+    @Test func c3_readsTheResultOfParktest() throws {
+        let settings = try settings()
+        let result = parktest("echo one; exit 1", limit: .seconds(5), Children(settings), settings)
+        #expect(result.run.output == "one\n" && result.run.status == 1 && result.run.ended)
+        #expect(!result.wasAskedToStop && !result.isStillRunning)
+    }
+
+    @Test func c5_parktestIsAskedToStopAfterItsTime() throws {
+        let settings = try settings()
+        let script = "trap 'sleep 0.3; echo returned; exit 2' INT; while :; do sleep 0.05; done"
+        let result = parktest(script, limit: .milliseconds(300), Children(settings), settings)
+        #expect(result.wasAskedToStop && !result.isStillRunning)
+        #expect(result.run.output == "returned\n" && result.run.status == 2)
+    }
+
+    @Test func c5_parktestIsNeverEndedByForce() throws {
+        let settings = try settings(stops: 1)
+        let children = Children(settings)
+        let script = "echo $$; trap '' INT; i=0; while [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done"
+        let result = parktest(script, limit: .milliseconds(300), children, settings)
+        #expect(result.isStillRunning && !result.run.ended)
+        // It got its time already, and must not hold up the end again.
+        let start = ContinuousClock.now
+        children.stopAll()
+        #expect(ContinuousClock.now - start < .milliseconds(500))
+        let pid = try #require(pid_t(result.run.output.split(separator: "\n").first ?? ""))
+        #expect(kill(pid, 0) == 0)
+        kill(pid, SIGKILL)
+    }
+
+    /// The test windows stay open until `parktest` has returned them.
+    @Test func c5_ctrlCWaitsForParktestBeforeItClosesTheWindows() throws {
+        let settings = try settings()
+        let children = Children(settings)
+        let window = try children.start(URL(filePath: "/bin/sleep"), ["30"])
+        let script = "trap 'sleep 0.4; kill -0 \(window.pid) && echo open; exit 2' INT; echo ready; while :; do sleep 0.05; done"
+        let sources = stopOnSignals(children, signals: [SIGUSR1]) {}
+        var looks = 0
+        let result = ParktestRun(shell, ["-c", script], limit: .seconds(20), settings: settings, children: children) {
+            usleep(20_000)
+            looks += 1
+            if looks == 25 { kill(getpid(), SIGUSR1) }
+        }
+        #expect(result.run.output == "ready\nopen\n" && result.run.status == 2)
+        #expect(!result.wasAskedToStop && !result.isStillRunning)
+        #expect(window.waitForEnd(.seconds(5)))
+        for source in sources { source.cancel() }
+    }
+
+    @Test func c1_readsTheNumbersOfAllOpenedWindows() {
+        let output = "opened pid=4 window=981 frame=1,2,300,200 state=normal\nother\nopened pid=4 window=982 frame=1\nopened pid=4 window=98"
+        #expect(openedWindows(in: output) == [981, 982])
+        #expect(openedWindows(in: "") == [])
+    }
+
+    @Test func c6_findsTheMemoryOfTheWindowSystem() {
+        let output = "  1024 /usr/libexec/other\n 2048 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n"
+        #expect(windowServerMemory(in: output) == 2_097_152)
+        #expect(windowServerMemory(in: "1024 /bin/sh\n") == nil)
+    }
+
+    @Test func c3_looksForTheSavedPositionsWhereParktestPutsThem() {
+        #expect(MacDesk.savedPositions == SavedFolder.standard.file)
     }
 }

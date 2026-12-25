@@ -8,7 +8,7 @@ public struct Settings: Equatable, Sendable {
     }
 
     /// The programs that report results.
-    public enum Tool: Sendable { case parktest, check }
+    public enum Tool: Sendable { case parktest, check, many }
 
     private var values: [Setting: Double] = [:]
 
@@ -127,14 +127,23 @@ public struct Settings: Equatable, Sendable {
 }
 
 extension Setting {
-    /// `omnipark-check` runs `gather-windows` and two of the test applications, `parktest` the other two.
+    /// `omnipark-check rescue` runs `gather-windows` and two of the test applications, `parktest` the other two.
+    /// `omnipark-check many` runs `gather-windows`, `parktest apps` and one of them.
     func isUsed(by tool: Settings.Tool) -> Bool {
         switch self {
         case .testAppsPauseBetweenLooks, .testAppsEqualLooks, .testAppsMostLooks,
             .testAppsPauseBetweenParentChecks, .testAppsLongestRun:
             true
         case .testAppsPauseBeforeFightingBack: tool == .parktest
-        default: (group == "parking") == (tool == .parktest)
+        case .checkManyWindowsOpen, .checkManyWindowsMove, .checkParktestTime, .checkParktestStops, .checkMemoryAnswer:
+            tool == .many
+        case .checkTimeFrozen, .checkTestWindowOpens, .checkWindowLeavesView, .checkFullscreenCloses,
+            .testAppsStateChanges, .testAppsPauseBeforeFreezing, .testAppsPauseWhileFrozen:
+            tool == .check
+        case .parkingFightTime, .parkingFightMoves, .parkingTestAppOpens, .parkingTestAppQuits, .parkingTestAppCloses,
+            .parkingTestAppRests, .parkingTestAppLastOutput, .parkingOwnWindowsAppear, .parkingPauseBetweenTrialLooks:
+            tool == .parktest
+        default: tool == .many || (group == "parking") == (tool == .parktest)
         }
     }
 }

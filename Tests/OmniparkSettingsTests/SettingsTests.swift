@@ -41,6 +41,9 @@ import Testing
             .checkWindowLeavesView: 3, .checkWindowCloses: 2, .checkFullscreenCloses: 1.5, .checkProgramEnds: 2,
             .checkLastOutput: 1, .checkStopEnds: 10, .checkPauseAfterRescue: 0.5, .checkPauseBetweenLooks: 0.05,
             .checkPauseBetweenWindowLists: 0.1,
+            // Added with story S1.09.
+            .checkManyWindowsOpen: 60, .checkManyWindowsMove: 10, .checkParktestTime: 600, .checkParktestStops: 300,
+            .checkMemoryAnswer: 2,
             .testAppsPauseBetweenLooks: 0.1, .testAppsEqualLooks: 5, .testAppsMostLooks: 20, .testAppsStateChanges: 5,
             .testAppsPauseBeforeFightingBack: 0.15, .testAppsPauseBeforeFreezing: 0.5, .testAppsPauseWhileFrozen: 0.02,
             .testAppsPauseBetweenParentChecks: 0.25, .testAppsLongestRun: 4200,
@@ -325,7 +328,14 @@ import Testing
             "Changed settings:", "  rescue.request: 0.5 s, default 1 s", "  check.stopEnds: 9 s, default 10 s",
         ])
         #expect(Settings().changes(for: .parktest) == [])
-        for setting in Setting.allCases { #expect(setting.isUsed(by: .parktest) || setting.isUsed(by: .check)) }
+        #expect(settings.changes(for: .many) == [
+            "Changed settings:", "  parking.timeHidden: 5 s, default 20 s", "  parking.request: 3 s, default 5 s",
+            "  rescue.request: 0.5 s, default 1 s", "  check.stopEnds: 9 s, default 10 s",
+        ])
+        for setting in Setting.allCases {
+            #expect([Settings.Tool.parktest, .check, .many].contains { setting.isUsed(by: $0) }, "\(setting.rawValue)")
+        }
+        #expect(!Setting.checkParktestTime.isUsed(by: .check))
     }
 
     @Test func timesAreReadable() {

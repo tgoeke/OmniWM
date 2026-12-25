@@ -85,6 +85,7 @@ output="$("$guard" "$programs/gather-windows" --dry-run 2>&1)" || true
 app=".build/test-apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows"
 output="$("$guard" "$app" --close-after 86401 2>&1)" && fail "a bad option was accepted"
 [[ "$output" == *"from 1 to 4000"* ]] || fail "a test application did not use the settings that it was given: $output"
+expect 0 "* testApps.longestRun: 4000 s (changed" parktest settings
 unset OMNIPARK_SETTINGS
 
 echo "The settings file is used, and a bad one does not stop a rescue"

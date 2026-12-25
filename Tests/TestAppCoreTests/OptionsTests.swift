@@ -22,6 +22,22 @@ import Testing
         #expect(options.closeAfterSeconds == 9)
     }
 
+    /// Criterion 1 of story S1.09.
+    @Test(arguments: [1, 50, 100]) func opensSeveralWindowsAtDifferentPlaces(count: Int) throws {
+        let options = try Options(
+            kind: .windows, arguments: ["--count", "\(count)", "--frame", "-500,40,300,200"], longestRun: 4200)
+        #expect(options.frames.count == count && options.frames[0] == options.frame)
+        #expect(Set(options.frames.map { "\($0.origin)" }).count == count)
+        #expect(options.frames.allSatisfy { $0.size == options.frame.size })
+        // Close enough together for any display.
+        #expect(options.frames.allSatisfy { CGRect(x: -500, y: 40, width: 600, height: 500).contains($0) })
+    }
+
+    @Test func withoutACountThereIsOneWindow() throws {
+        let options = try Options(kind: .windows, arguments: [], longestRun: 4200)
+        #expect(options.frames == [options.frame])
+    }
+
     @Test(arguments: WindowState.allCases) func readsEveryState(state: WindowState) throws {
         #expect(try Options(kind: .windows, arguments: ["--state", state.rawValue], longestRun: 4200).state == state)
     }
@@ -36,6 +52,8 @@ import Testing
         ["--frame", "100001,0,300,300"], ["--state", "sideways"], ["--title", ""], ["--freeze", "5"],
         ["--title", String(repeating: "x", count: 201)], ["--close-after", "0"], ["--close-after", "4201"],
         ["--close-after", "1.5"], ["--state", "hidden", "--state", "normal"],
+        ["--count"], ["--count", "0"], ["--count", "101"], ["--count", "2.5"], ["--count", "2", "--count", "3"],
+        ["--count", "2", "--state", "minimized"], ["--state", "fullscreen", "--count", "2"],
     ])
     func refusesForWindows(arguments: [String]) {
         #expect(throws: OptionError.self) { try Options(kind: .windows, arguments: arguments, longestRun: 4200) }
@@ -49,6 +67,9 @@ import Testing
     @Test(arguments: [TestAppKind.fighter, .reopener, .frozen]) func onlyWindowsHasTitleAndState(kind: TestAppKind) {
         #expect(throws: OptionError(description: "unknown option --title")) {
             try Options(kind: kind, arguments: ["--title", "x"], longestRun: 4200)
+        }
+        #expect(throws: OptionError(description: "unknown option --count")) {
+            try Options(kind: kind, arguments: ["--count", "2"], longestRun: 4200)
         }
         #expect(throws: OptionError(description: "unknown option --state")) {
             try Options(kind: kind, arguments: ["--state", "hidden"], longestRun: 4200)

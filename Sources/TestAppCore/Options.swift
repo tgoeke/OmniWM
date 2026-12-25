@@ -10,9 +10,14 @@ public struct OptionError: Error, Equatable, CustomStringConvertible {
 
 public struct Options: Equatable, Sendable {
     public static let freezeRange = 1...60
+    public static let countRange = 1...100
+    private static let offset = 30
+    private static let rowSize = 10
 
     /// Measured from the top left corner of the main display, as in the macOS window list.
     public var frame = CGRect(x: 100, y: 100, width: 480, height: 320)
+    /// How many windows to open. Only `frames` says where each one goes.
+    public var count = Self.countRange.lowerBound
     public var state = WindowState.normal
     public var title: String?
     public var freezeSeconds: Int?
@@ -25,7 +30,7 @@ public struct Options: Equatable, Sendable {
         while let option = rest.popFirst() {
             let known = switch option {
             case "--frame", "--close-after": true
-            case "--state", "--title": kind == .windows
+            case "--state", "--title", "--count": kind == .windows
             case "--freeze": kind == .frozen
             default: false
             }
@@ -48,12 +53,24 @@ public struct Options: Equatable, Sendable {
                     throw OptionError(description: "--title must have 1 to 200 characters")
                 }
                 title = value
+            case "--count": count = try Self.wholeNumber(option, value, Self.countRange)
             case "--freeze": freezeSeconds = try Self.wholeNumber(option, value, Self.freezeRange)
             default: closeAfterSeconds = try Self.wholeNumber(option, value, 1...longestRun)
             }
         }
         if kind == .frozen, freezeSeconds == nil {
             throw OptionError(description: "--freeze is required")
+        }
+        if seen.contains("--count"), state != .normal {
+            throw OptionError(description: "--count works only with --state normal")
+        }
+    }
+
+    /// The place of each window: rows of ten, each window a little further than the one before.
+    public var frames: [CGRect] {
+        (0..<count).map { index in
+            let (row, column) = index.quotientAndRemainder(dividingBy: Self.rowSize)
+            return frame.offsetBy(dx: CGFloat(column * Self.offset), dy: CGFloat(row * Self.offset))
         }
     }
 

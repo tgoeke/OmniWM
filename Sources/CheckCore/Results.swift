@@ -1,5 +1,10 @@
+/// The raw value is the number of the acceptance criterion in its story.
+protocol Judged: CaseIterable, Hashable, RawRepresentable<Int> {
+    var name: String { get }
+}
+
 /// The numbers are those of the acceptance criteria in story S1.03.
-enum Criterion: Int, CaseIterable {
+enum Criterion: Int, Judged {
     case rescue = 1, nothingElse, dryRun, frozen, statuses, skipped, titles
 
     var name: String {
@@ -15,7 +20,7 @@ enum Criterion: Int, CaseIterable {
     }
 }
 
-struct Results {
+struct Results<Criterion: Judged> {
     private struct Result {
         var failures: [String] = []
         var missing: [String] = []
@@ -29,6 +34,8 @@ struct Results {
     /// Counts a fault again each time it shows.
     private(set) var failureCount = 0
     var hasFailure: Bool { failureCount > 0 }
+
+    func hasFailed(_ criterion: Criterion) -> Bool { results[criterion]?.failures.isEmpty == false }
 
     mutating func failed(_ criterion: Criterion, _ text: String) {
         failureCount += 1
@@ -61,16 +68,14 @@ struct Results {
         if !isRight { failed(criterion, wrong) } else if let right { measured(criterion, right) }
     }
 
-    mutating func expect(_ run: Run, status: Int32, _ when: String) {
-        judge(
-            .statuses, run.status == status, "\(status) \(when)", "\(run.status) and not \(status) \(when)")
-    }
-
-    func report(stoppedBecause reason: String?) -> CheckReport {
+    /// `last` was judged after everything had ended, so an early end does not change it. `open` is judged later.
+    func report(
+        stoppedBecause reason: String?, last: Criterion? = nil, without open: Criterion? = nil
+    ) -> CheckReport {
         var lines: [String] = []
         var failed = 0
         var notRun = 0
-        for criterion in Criterion.allCases {
+        for criterion in Criterion.allCases where criterion != open {
             let result = results[criterion] ?? Result()
             let word: String
             var details = result.failures
@@ -81,7 +86,7 @@ struct Results {
                 notRun += 1
                 word = "not run"
                 details = result.missing
-            } else if reason != nil {
+            } else if reason != nil, criterion != last {
                 // Some of its cases may not have been reached.
                 notRun += 1
                 word = "not run"
@@ -97,5 +102,12 @@ struct Results {
         if let reason { lines.append(reason) }
         lines.append("\(failed) failed, \(notRun) not run")
         return CheckReport(lines: lines, status: failed > 0 ? 1 : notRun > 0 || reason != nil ? 2 : 0)
+    }
+}
+
+extension Results<Criterion> {
+    mutating func expect(_ run: Run, status: Int32, _ when: String) {
+        judge(
+            .statuses, run.status == status, "\(status) \(when)", "\(run.status) and not \(status) \(when)")
     }
 }

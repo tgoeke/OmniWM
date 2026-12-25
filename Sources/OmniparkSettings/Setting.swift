@@ -47,6 +47,11 @@ public enum Setting: String, CaseIterable, Sendable {
     case checkPauseAfterRescue = "check.pauseAfterRescue"
     case checkPauseBetweenLooks = "check.pauseBetweenLooks"
     case checkPauseBetweenWindowLists = "check.pauseBetweenWindowLists"
+    case checkManyWindowsOpen = "check.manyWindowsOpen"
+    case checkManyWindowsMove = "check.manyWindowsMove"
+    case checkParktestTime = "check.parktestTime"
+    case checkParktestStops = "check.parktestStops"
+    case checkMemoryAnswer = "check.memoryAnswer"
 
     case testAppsPauseBetweenLooks = "testApps.pauseBetweenLooks"
     case testAppsEqualLooks = "testApps.equalLooks"
@@ -163,7 +168,17 @@ public enum Setting: String, CaseIterable, Sendable {
         case .checkPauseBetweenLooks:
             Definition(0.05, 0.01...0.25, "Between two looks at a test window that opens")
         case .checkPauseBetweenWindowLists:
-            Definition(0.1, 0.01...0.25, "Between two looks at the window list after closing a test window")
+            Definition(0.1, 0.01...0.25, "Between two looks at the window list after closing a test window, and all through many")
+        case .checkManyWindowsOpen:
+            Definition(60, 5...600, "In many, for all test windows to open")
+        case .checkManyWindowsMove:
+            Definition(10, 1...120, "In many, for all test windows to arrive after the check has moved them")
+        case .checkParktestTime:
+            Definition(600, 30...3000, "In many, how long parktest may take besides parking.timeHidden. Then it is asked to stop")
+        case .checkParktestStops:
+            Definition(300, 1...1800, "In many, for parktest to return the windows and end after it was asked to stop, also with Ctrl-C")
+        case .checkMemoryAnswer:
+            Definition(2, 0.5...30, "In many, for macOS to say how much memory its window system uses")
 
         case .testAppsPauseBetweenLooks:
             Definition(0.1, 0.02...1, "Between two looks of a test application at its own new window")

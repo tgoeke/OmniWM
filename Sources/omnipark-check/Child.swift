@@ -5,13 +5,15 @@ import Synchronization
 /// A program that this command started, with everything it printed.
 final class Child: Sendable {
     let pid: pid_t
+    /// `parktest` must return the windows first, so it is only asked to stop, as with Ctrl-C.
+    let endsItself: Bool
     private let settings: Settings
     private let process: Process
     private let running: DispatchGroup
     private let reading = DispatchGroup()
     private let bytes = Mutex<[UInt8]>([])
 
-    fileprivate init(_ program: URL, _ arguments: [String], _ settings: Settings) throws {
+    fileprivate init(_ program: URL, _ arguments: [String], _ settings: Settings, endsItself: Bool) throws {
         let process = Process()
         let running = DispatchGroup()
         let pipe = Pipe()
@@ -27,6 +29,7 @@ final class Child: Sendable {
             running.leave()
             throw error
         }
+        self.endsItself = endsItself
         self.settings = settings
         self.process = process
         self.running = running
@@ -60,12 +63,12 @@ final class Child: Sendable {
     /// A signal is given as the shell gives it, as 128 and its number.
     var status: Int32 { process.terminationStatus + (process.terminationReason == .uncaughtSignal ? 128 : 0) }
 
-    /// Works on a frozen program too.
+    /// Works on a frozen program too, but only asks one that ends itself.
     func stop() {
-        if !hasEnded { kill(pid, SIGKILL) }
+        if !hasEnded { kill(pid, endsItself ? SIGINT : SIGKILL) }
     }
 
-    func waitForStop() { waitForEnd(settings.time(.checkProgramEnds)) }
+    func waitForStop() { waitForEnd(settings.time(endsItself ? .checkParktestStops : .checkProgramEnds)) }
 }
 
 /// Every program that was started, so that none stays behind.
@@ -84,10 +87,10 @@ final class Children: Sendable {
 
     var areStopped: Bool { state.withLock(\.isStopped) }
 
-    func start(_ program: URL, _ arguments: [String]) throws -> Child {
+    func start(_ program: URL, _ arguments: [String], endsItself: Bool = false) throws -> Child {
         try state.withLock { state in
             guard !state.isStopped else { throw Stopped() }
-            let child = try Child(program, arguments, settings)
+            let child = try Child(program, arguments, settings, endsItself: endsItself)
             state.children.append(child)
             return child
         }
@@ -100,9 +103,15 @@ final class Children: Sendable {
             defer { state.children = [] }
             return state.children
         }
-        for child in children { child.stop() }
-        for child in children { child.waitForStop() }
+        // While the test windows are still open, so that parktest can return them too.
+        for group in [children.filter(\.endsItself), children.filter { !$0.endsItself }] {
+            for child in group { child.stop() }
+            for child in group { child.waitForStop() }
+        }
     }
+
+    /// `stopAll` does not ask it or wait for it again.
+    func leaveAlone(_ child: Child) { state.withLock { $0.children.removeAll { $0 === child } } }
 }
 
 /// Stops the children on Ctrl-C and similar requests. If this command crashes or is killed,

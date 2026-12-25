@@ -546,10 +546,18 @@ import Testing
     @Test func theWordingThatTheCheckLooksForIsWhatGatherWindowsSays() throws {
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let said = try String(contentsOf: project.appending(path: "Sources/OmniparkCore/Report.swift"), encoding: .utf8)
-        let looked = try String(contentsOf: project.appending(path: "Sources/CheckCore/RescueCheck.swift"), encoding: .utf8)
-        for wording in ["macOS did not answer", "macOS gave no complete window list"] {
-            #expect(said.contains(wording) && looked.contains(wording), "\(wording)")
+        func text(_ path: String) throws -> String {
+            try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
+        }
+        let wordings = [
+            ("OmniparkCore/Report", "CheckCore/Readiness", ["macOS did not answer", "macOS gave no complete window list"]),
+            ("OmniparkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly"]),
+            ("OmniparkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
+            ("OmniparkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
+        ]
+        for (tool, check, texts) in wordings {
+            let (said, looked) = (try text(tool), try text(check))
+            for wording in texts { #expect(said.contains(wording) && looked.contains(wording), "\(wording)") }
         }
     }
 }

@@ -39,7 +39,7 @@ let package = Package(
             name: "CheckCoreTests", dependencies: ["CheckCore", "OmniparkCore", "OmniparkSettings", "TestAppCore"],
             swiftSettings: strict),
         .testTarget(
-            name: "OmniparkCheckTests", dependencies: ["OmniparkSettings", "omnipark-check"],
+            name: "OmniparkCheckTests", dependencies: ["CheckCore", "OmniparkMac", "OmniparkSettings", "omnipark-check"],
             swiftSettings: strict),
         .target(name: "TestAppCore", dependencies: ["OmniparkSettings"], swiftSettings: strict),
         .executableTarget(

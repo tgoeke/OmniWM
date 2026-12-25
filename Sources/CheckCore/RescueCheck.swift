@@ -6,10 +6,6 @@ import TestAppCore
 @MainActor public struct RescueCheck {
     private static let freshSize = CGSize(width: 420, height: 300)
 
-    private struct CannotCheck: Error {
-        var reason: String
-    }
-
     private struct Pass {
         var dryRun: Run
         var real: Run
@@ -19,7 +15,7 @@ import TestAppCore
     private let desk: any Desk
     private let title: String
     private let settings: Settings
-    private var results = Results()
+    private var results = Results<Criterion>()
     private var hasOpened = false
     /// Test windows that must be left alone, and in which state they are. Some would be moved if they were not
     /// hidden, and there is another number of each kind, so that mixed up counts are noticed.
@@ -60,7 +56,7 @@ import TestAppCore
     private static func displays(of desk: any Desk) -> Set<String> { Set(desk.displayFrames.map(\.text)) }
 
     private mutating func checkEverything(withFullscreen: Bool) throws(CannotCheck) {
-        let main = try confirmReady()
+        let main = try desk.confirmReady()
         atStart = try lookOnly([])
 
         desk.say(
@@ -101,54 +97,6 @@ import TestAppCore
 
     // MARK: Before anything moves
 
-    private func confirmReady() throws(CannotCheck) -> Screen {
-        try confirmNoOmniWM()
-        guard desk.isTrusted else {
-            throw CannotCheck(
-                reason: "The terminal needs the Accessibility permission. Turn it on in System Settings > "
-                    + "Privacy & Security > Accessibility, then run this again.")
-        }
-        guard !desk.testApplicationIsRunning else {
-            throw CannotCheck(reason: "A test application is already running. Close it first.")
-        }
-        guard let main = desk.screens.first(where: \.isMain), !main.isParking else {
-            throw CannotCheck(reason: "The main display was not found, or it is the parking display.")
-        }
-        try confirmNoneIsLost(try windows())
-        return main
-    }
-
-    private func confirmNoOmniWM() throws(CannotCheck) {
-        if desk.omniWMIsRunning { throw CannotCheck(reason: "OmniWM is running. Quit it first.") }
-    }
-
-    private func confirmNoneIsLost(_ windows: [Window]) throws(CannotCheck) {
-        let screens = desk.screens
-        let lost = windows.filter {
-            !$0.isTest && $0.isOnScreen && $0.looksReal && screens.areOutOfReach($0.frame)
-        }
-        if !lost.isEmpty { throw Self.wouldMove(Set(lost.map(\.application))) }
-
-        // macOS does not always count a window as on screen if it is wholly outside every display, and the
-        // application may not report it. Then nothing else would notice it. Closed windows stay in the list too.
-        let outside = windows.filter {
-            !$0.isTest && !$0.isOnScreen && $0.looksReal && screens.areWhollyBeside($0.frame)
-                && desk.isOpen($0)
-        }
-        guard outside.isEmpty else {
-            throw CannotCheck(
-                reason: "Not a test window, but outside every display: "
-                    + "\(Set(outside.map(\.application)).sorted().joined(separator: ", ")). "
-                    + "Bring it back first. If you cannot find it, quit the application and open it again.")
-        }
-    }
-
-    private static func wouldMove(_ applications: Set<String>) -> CannotCheck {
-        CannotCheck(
-            reason: "Not a test window, but out of reach: \(applications.sorted().joined(separator: ", ")). "
-                + "The rescue would move it. Bring it back first.")
-    }
-
     /// Runs `--dry-run`. It can know about a lost window that the window list does not show. Unless its answer
     /// is right about the test windows in `lost`, it proves nothing about the others, and no rescue may follow.
     private mutating func lookOnly(_ lost: [Int]) throws(CannotCheck) -> Run {
@@ -160,7 +108,7 @@ import TestAppCore
         }
         let tests = Set(TestAppKind.allCases.map(\.name))
         let others = Set(look.windowsPerApplication.map(\.name)).subtracting(tests)
-        if !others.isEmpty { throw Self.wouldMove(try printable(others)) }
+        if !others.isEmpty { throw CannotCheck.wouldMove(try desk.printable(others)) }
 
         // Only names of test applications are left, and a count is a number, so no title can be printed here.
         let listed = look.windowsPerApplication.map { "\($0.name): \($0.count.map(String.init) ?? "no number")" }
@@ -184,29 +132,6 @@ import TestAppCore
             throw CannotCheck(
                 reason: "gather-windows did something wrong in a run that must move nothing, so "
                     + (hasOpened ? "it was not allowed to move anything after that." : "no test window was opened."))
-        }
-    }
-
-    /// Only names that macOS gives are printed, because a faulty command could print a title.
-    private func printable(_ names: Set<String>) throws(CannotCheck) -> Set<String> {
-        let known = names.intersection(try windows().map(\.application))
-        return known.isEmpty ? ["an unknown application"] : known
-    }
-
-    /// An application that did not answer can have a lost window, which the next run would move.
-    private func confirmAllWereChecked(by run: Run) throws(CannotCheck) {
-        if run.output.contains("macOS did not answer") {
-            throw CannotCheck(reason: "macOS did not answer gather-windows.")
-        }
-        let others = run.applicationsWithProblems.subtracting(TestAppKind.allCases.map(\.name))
-        if !others.isEmpty {
-            throw CannotCheck(
-                reason: "gather-windows did not get an answer from, or cannot move a window of: "
-                    + "\(try printable(others).sorted().joined(separator: ", ")). "
-                    + "Wait for it or quit it, then run this again.")
-        }
-        if run.output.contains("macOS gave no complete window list") {
-            throw CannotCheck(reason: "macOS gave gather-windows no complete window list.")
         }
     }
 
@@ -297,10 +222,10 @@ import TestAppCore
     }
 
     private mutating func run(_ arguments: [String], mayMove: [Int] = []) throws(CannotCheck) -> Run {
-        try confirmNoOmniWM()
+        try desk.confirmNoOmniWM()
         let before = try windows()
         try confirmSameDisplays()
-        try confirmNoneIsLost(before)
+        try desk.confirmNoneIsLost(before)
         let outOfView = try ordinaryWindowsOutOfView(in: before)
         // The same for every run. No case may take longer.
         let run = desk.gatherWindows(arguments, limit: settings.time(.checkRescueTime))
@@ -331,7 +256,7 @@ import TestAppCore
         guard run.outputIsComplete else {
             throw CannotCheck(reason: "The output of gather-windows did not arrive completely, so the check ended early.")
         }
-        try confirmAllWereChecked(by: run)
+        try desk.confirmAllWereChecked(by: run)
         return run
     }
 
@@ -422,10 +347,7 @@ import TestAppCore
 
     // MARK: Windows
 
-    private func windows() throws(CannotCheck) -> [Window] {
-        guard let windows = desk.windows() else { throw CannotCheck(reason: "macOS gave no window list.") }
-        return windows
-    }
+    private func windows() throws(CannotCheck) -> [Window] { try desk.allWindows() }
 
     private func open(_ kind: TestWindow, at frame: CGRect) throws(CannotCheck) -> Int {
         guard let number = desk.open(kind, at: frame, title: title) else {
@@ -467,7 +389,9 @@ import TestAppCore
 }
 
 extension Run {
-    var time: String {
+    var time: String { Self.text(seconds) }
+
+    static func text(_ seconds: Double) -> String {
         let tenths = Int((seconds * 10).rounded(.up))
         return "\(tenths / 10).\(tenths % 10) s"
     }

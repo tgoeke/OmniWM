@@ -7,7 +7,9 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let kind: TestAppKind
     private let options: Options
     private let settings: Settings
-    private let window: TestWindow
+    /// More than one only with `--count`. Only a single window can have another state, fight or remember its place.
+    private let windows: [TestWindow]
+    private var window: TestWindow { windows[0] }
     private var isFullscreen = false
     private var fight: FightRules?
 
@@ -15,17 +17,21 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.kind = kind
         self.options = options
         self.settings = settings
-        window = TestWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered, defer: false)
+        windows = options.frames.map { _ in
+            TestWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered, defer: false)
+        }
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         addQuitMenu()
-        prepareWindow()
-        window.orderFrontRegardless()
+        for (window, frame) in zip(windows, options.frames) {
+            prepare(window, at: frame)
+            window.orderFrontRegardless()
+        }
         // Info.plist starts the application in the background, so that opening it takes no focus.
         NSApp.setActivationPolicy(.regular)
         Task { await start() }
@@ -46,7 +52,7 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowDidResize(_ notification: Notification) { fightBack() }
     func windowDidDeminiaturize(_ notification: Notification) { fightBack() }
 
-    private func prepareWindow() {
+    private func prepare(_ window: TestWindow, at frame: CGRect) {
         window.delegate = self
         window.title = options.title ?? "\(kind.name): safe to close"
         window.isRestorable = false
@@ -67,7 +73,7 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             content.addSubview(label)
         }
 
-        window.setFrame(appKitFrame(options.frame), display: false)
+        window.setFrame(appKitFrame(frame), display: false)
         if kind == .reopener {
             let found = window.setFrameUsingName(TestAppKind.savedFrameName)
             say(found ? "asked for the remembered position" : "no position is remembered")
@@ -91,16 +97,18 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try? await Task.sleep(for: settings.time(.testAppsPauseBetweenLooks))
         }
 
-        let frame = realFrame
-        let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
-        say("opened pid=\(getpid()) window=\(window.windowNumber) "
-            + "frame=\(numbers.joined(separator: ",")) state=\(state.rawValue)")
+        for window in windows {
+            let frame = realFrame(of: window)
+            let numbers = [frame.minX, frame.minY, frame.width, frame.height].map { "\(Int($0.rounded()))" }
+            say("opened pid=\(getpid()) window=\(window.windowNumber) "
+                + "frame=\(numbers.joined(separator: ",")) state=\(state.rawValue)")
+        }
         guard state == options.state else {
             say("\(kind.name): macOS did not make the window \(options.state.rawValue)", to: STDERR_FILENO)
             exit(1)
         }
 
-        if kind == .fighter { fight = FightRules(home: frame) }
+        if kind == .fighter { fight = FightRules(home: realFrame(of: window)) }
         if let seconds = options.freezeSeconds {
             // Lets the window appear completely first.
             try? await Task.sleep(for: settings.time(.testAppsPauseBeforeFreezing))
@@ -110,17 +118,23 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    /// Waits until the window stays in one place. Test Reopener only watches. The others
+    /// Waits until every window stays in one place. Test Reopener only watches. The others
     /// also ask for their position again if something moved them.
     private func settle() async {
-        var rule = SettlingRule(readingsNeeded: settings.count(.testAppsEqualLooks))
+        var rules = windows.map { _ in SettlingRule(readingsNeeded: settings.count(.testAppsEqualLooks)) }
         for _ in 0..<settings.count(.testAppsMostLooks) {
             try? await Task.sleep(for: settings.time(.testAppsPauseBetweenLooks))
-            let frame = realFrame
-            if rule.isSettled(at: frame) { return }
-            if window.staysWherePut, !frame.isClose(to: options.frame) {
-                window.setFrame(appKitFrame(options.frame), display: true)
+            var areSettled = true
+            for (index, wanted) in options.frames.enumerated() {
+                let window = windows[index]
+                let frame = realFrame(of: window)
+                if rules[index].isSettled(at: frame) { continue }
+                areSettled = false
+                if window.staysWherePut, !frame.isClose(to: wanted) {
+                    window.setFrame(appKitFrame(wanted), display: true)
+                }
             }
+            if areSettled { return }
         }
     }
 
@@ -149,7 +163,7 @@ final class TestApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Where macOS shows the window. Only this window is looked up, and only its position is read.
-    private var realFrame: CGRect {
+    private func realFrame(of window: NSWindow) -> CGRect {
         let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber))
         guard state == .normal,
             let bounds = (list as? [[String: Any]])?.first?[kCGWindowBounds as String] as? NSDictionary,

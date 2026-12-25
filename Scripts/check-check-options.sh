@@ -23,5 +23,13 @@ refuses rescue --no-such-option
 refuses rescue --fullscreen --fullscreen
 refuses save compare
 refuses compare --fullscreen
+refuses many --no-such-option
+refuses many --windows
+refuses many --windows 3
+refuses many --windows 201
+refuses many --windows ten
+refuses many --windows 50 --windows 100
+refuses many --keep-open --keep-open
+refuses rescue --keep-open
 
 echo "Bad arguments are refused by omnipark-check"
