@@ -6,8 +6,8 @@ struct HideWatch {
         let time: Duration
         /// How many of the wanted windows were hidden.
         let hidden: Int
-        /// Those that were hidden.
-        let areAllBack: Bool
+        /// Those that were hidden and are not back.
+        let away: Set<Int>
     }
 
     /// In view before `parktest` started.
@@ -38,7 +38,7 @@ struct HideWatch {
         hiddenNow = now.count
         now.formIntersection(wanted)
         if now.count > hidden.count { hidden = now }
-        looks.append(Look(time: time, hidden: now.count, areAllBack: back.isSuperset(of: hidden)))
+        looks.append(Look(time: time, hidden: now.count, away: back.isEmpty ? hidden : hidden.subtracting(back)))
     }
 
     /// The first and the last look at which all of `hidden` were hidden.
@@ -55,9 +55,10 @@ struct HideWatch {
         return looks[full.first].time - looks[start].time
     }
 
-    /// From the last look at which all were hidden, until all were back. Nil if that was not seen.
-    var timeToReturn: Duration? {
-        guard let full, let end = looks[full.last...].first(where: \.areAllBack) else { return nil }
+    /// From the last look at which all were hidden, until all were back but those that then
+    /// moved themselves. Nil if that was not seen.
+    func timeToReturn(without movedThemselves: Set<Int> = []) -> Duration? {
+        guard let full, let end = looks[full.last...].first(where: { $0.away.isSubset(of: movedThemselves) }) else { return nil }
         return end.time - looks[full.last].time
     }
 

@@ -32,12 +32,12 @@ import Testing
         #expect(once.timeHidden == .zero ... .seconds(10.1))
         let twice = watch([(0, false), (1, true), (20.5, true), (21, false)])
         #expect(twice.timeHidden == .seconds(19.5) ... .seconds(21))
-        #expect(twice.timeToHide == .seconds(1) && twice.timeToReturn == .seconds(0.5))
+        #expect(twice.timeToHide == .seconds(1) && twice.timeToReturn() == .seconds(0.5))
         #expect(watch([(0, false)]).timeHidden == .zero ... .zero)
     }
 
     @Test func aReturnThatWasNotSeenHasNoTime() {
-        #expect(watch([(0, false), (1, true)]).timeToReturn == nil)
+        #expect(watch([(0, false), (1, true)]).timeToReturn() == nil)
         #expect(watch([(1, true), (2, false)]).timeToHide == nil)
     }
 
