@@ -357,7 +357,7 @@ Ctrl-C closes the test windows and gives exit status `2`. If the command crashes
 3. It spreads them again and runs `parktest apps --all --put-back`. **Your own windows disappear too**, except those of the terminal application, and return after 20 seconds. The check looks at the macOS window list about ten times a second. Every window must be hidden completely and return to within 1 point of its place and size.
 4. It closes the test windows and compares your windows and the displays with the start.
 
-It prints one line for each criterion of story S1.09, with the times, the windows that did not return, and the memory of the macOS window system. Criterion 4 is the crash test below, and 7 is the order of the runs. The lines of `parktest` that report anything unusual follow. A display that macOS moved and `parktest` put back is listed there. That is no failure if it is back at the end. If macOS does not say how much memory it uses, the line says "not measured".
+It prints one line for each criterion of story S1.09, with the times, the windows that did not return, and the memory of the macOS window system. Criterion 4 is the crash test below, and 7 is the order of the runs. If `gather-windows` ended with `1` or something was wrong, its output follows, and so do the lines of `parktest` that report anything unusual. A display that macOS moved and `parktest` put back is listed there. That is no failure if it is back at the end. If macOS does not say how much memory it uses, the line says "not measured", and the criterion counts as not run.
 
 It opens nothing and ends with `2` for the same reasons as `rescue`, and if `parktest` has saved positions or the test applications could close themselves too early with your settings. `parktest` can still refuse to start later, for example because an application does not answer. The check shows its reason.
 
@@ -377,7 +377,7 @@ About ten minutes in all. Do not use the Mac during a run. The screens may blink
 
 3. Run `.build/release/parktest restore`. Go on if it says that there is nothing to restore.
 4. Run `.build/release/omnipark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
-5. Go on only if every line begins with `passed`, the last count is `0 failed, 0 not run`, and your windows are where they were. Otherwise stop here and keep the output.
+5. Go on only if every numbered line begins with `passed`, the count at the end is `0 failed, 0 not run`, and your windows are where they were. Other lines can follow. On this desk, expect one under `parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure. Otherwise stop here and keep the output.
 6. Do the same with `--windows 100`, and check the same things.
 7. Do the same with 200 windows, and leave them open for the crash test: `.build/release/omnipark-check many --windows 200 --keep-open`. `gather-windows` may need more than one run. That is a result, not a failure. The results appear, and the test windows stay open.
 8. Keep the output of every run. The results are saved nowhere else.

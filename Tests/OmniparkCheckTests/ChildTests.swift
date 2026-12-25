@@ -2,6 +2,7 @@ import CheckCore
 import Dispatch
 import Foundation
 import OmniparkSettings
+import Synchronization
 import Testing
 
 @testable import OmniparkMac
@@ -156,6 +157,27 @@ import Testing
         #expect(result.run.output == "ready\nopen\n" && result.run.status == 2)
         #expect(!result.wasAskedToStop && !result.isStillRunning)
         #expect(window.waitForEnd(.seconds(5)))
+        for source in sources { source.cancel() }
+    }
+
+    /// For example if the terminal is closed after Ctrl-C.
+    @Test func c5_anotherSignalDoesNotEndTheCheckEarly() throws {
+        let settings = try settings()
+        let children = Children(settings)
+        let script = "trap 'sleep 0.8; exit 2' INT; echo ready; while :; do sleep 0.05; done"
+        let parktest = try children.start(shell, ["-c", script], endsItself: true)
+        while parktest.output.isEmpty { usleep(20_000) }
+        let hadEnded = Mutex<[Bool]>([])
+        // macOS ignores these two unless a program asks for them, and no other test uses them.
+        let sources = stopOnSignals(children, signals: [SIGINFO, SIGWINCH]) {
+            hadEnded.withLock { $0.append(parktest.hasEnded) }
+        }
+        kill(getpid(), SIGINFO)
+        usleep(200_000)
+        kill(getpid(), SIGWINCH)
+        let end = ContinuousClock.now + .seconds(5)
+        while hadEnded.withLock(\.count) < 2, ContinuousClock.now < end { usleep(20_000) }
+        #expect(hadEnded.withLock(\.self) == [true, true])
         for source in sources { source.cancel() }
     }
 

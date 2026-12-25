@@ -6,6 +6,7 @@ struct HideWatch {
         let time: Duration
         /// How many of the windows were hidden.
         let hidden: Int
+        /// Those that were hidden. Others, such as small helpers, come and go by themselves.
         let areAllBack: Bool
     }
 
@@ -24,16 +25,16 @@ struct HideWatch {
         // Displays that macOS does not list at this moment prove nothing.
         guard !physical.isEmpty else { return }
         var now: Set<Int> = []
-        var back = 0
+        var back: Set<Int> = []
         for window in windows {
             guard let old = before[window.number], old.pid == window.pid, window.isOnScreen else { continue }
             if let parking, parking.intersects(window.frame), !physical.contains(where: { $0.intersects(window.frame) }) {
                 now.insert(window.number)
             }
-            if window.frame.isWithinOnePoint(of: old.frame) { back += 1 }
+            if window.frame.isWithinOnePoint(of: old.frame) { back.insert(window.number) }
         }
         if now.count > hidden.count { hidden = now }
-        looks.append(Look(time: time, hidden: now.count, areAllBack: back == before.count))
+        looks.append(Look(time: time, hidden: now.count, areAllBack: back.isSuperset(of: hidden)))
     }
 
     /// The first and the last look at which all of `hidden` were hidden.

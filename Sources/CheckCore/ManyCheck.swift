@@ -40,6 +40,8 @@ enum ManyCriterion: Int, Judged {
     private var places: [Int: CGPoint] = [:]
     private var memory: [(when: String, bytes: Int?)] = []
     private var toolRuns = 0
+    /// The latest run of `gather-windows`, unless it printed a title.
+    private var shownRun: Run?
 
     /// `marker` must be a text that appears nowhere else.
     public static func run(
@@ -81,8 +83,12 @@ enum ManyCriterion: Int, Judged {
         try openWindows()
         try rescue()
         try hide()
-        let texts = memory.map { "\($0.when) \($0.bytes.map(megabytes) ?? "not measured")" }
-        results.measured(.memory, texts.joined(separator: ", "))
+        let text = memory.map { "\($0.when) \($0.bytes.map(megabytes) ?? "not measured")" }.joined(separator: ", ")
+        if memory.allSatisfy({ $0.bytes != nil }) {
+            results.measured(.memory, text)
+        } else {
+            results.couldNotRun(.memory, text)
+        }
     }
 
     // MARK: Before anything opens
@@ -266,6 +272,10 @@ enum ManyCriterion: Int, Judged {
         var left = tests.count
         while left > 0, runs < Self.mostRuns {
             runs += 1
+            let failures = results.failureCount
+            shownRun = nil
+            defer { quoteGatherWindows(run: runs, since: failures) }
+            let earlier = Self.inView(tests, try desk.allWindows()).filter { screens.areOutOfReach($0.frame) }
             let (run, after) = try gatherOnce()
             let found = Self.inView(tests, after)
             left = tests.count - found.count { !screens.areOutOfReach($0.frame) }
@@ -276,18 +286,31 @@ enum ManyCriterion: Int, Judged {
                     results.failed(.rescue, "run \(runs) ended with 0, but left \(left) windows out of reach")
                     break
                 }
-                if named < left {
+                let silent = run.saysThatTestWindowsDidNotAnswer ? unmoved(earlier, after, screens) : 0
+                if run.saysThatTestWindowsDidNotAnswer {
+                    results.notes.append(
+                        "Run \(runs): gather-windows did not say how many it left, because a test application did not answer.")
+                }
+                if named < left - silent {
                     results.failed(.rescue, "run \(runs) left \(left) windows, but gather-windows named only \(named)")
                 }
             } else {
-                let others = run.applicationsWithProblems.subtracting([TestAppKind.windows.name])
-                if !others.isEmpty {
-                    let names = try desk.printable(others).sorted().joined(separator: ", ")
-                    results.notes.append("gather-windows also had a problem with: \(names)")
+                var reasons = run.reasonsNotToBeSure
+                let others = run.applicationsWithProblems.filter {
+                    $0 != TestAppKind.windows.name && !$0.hasPrefix(Run.displaysChanged)
                 }
+                if !others.isEmpty {
+                    reasons.append("a problem with \(try desk.printable(others).sorted().joined(separator: ", "))")
+                }
+                if named > 0 { reasons.append("\(named) test windows that it did not finish with") }
                 results.judge(
-                    .rescue, run.status == 0 || named > 0 || !others.isEmpty, nil,
+                    .rescue, run.status == 0 || !reasons.isEmpty, nil,
                     "run \(runs) ended with \(run.status), although every window was back")
+                if run.status != 0, !reasons.isEmpty {
+                    results.notes.append(
+                        "Run \(runs): every window was back, but gather-windows ended with \(run.status) because of "
+                            + "\(reasons.joined(separator: ", ")).")
+                }
                 let resized = found.count { window in sizes[window.number].map { $0.hasSameSize(as: window.frame) } != true }
                 if resized > 0 { results.failed(.rescue, "\(resized) windows came back with another size") }
             }
@@ -295,6 +318,22 @@ enum ManyCriterion: Int, Judged {
         if left > 0 { results.failed(.rescue, "\(left) of \(tests.count) windows were still out of reach at the end") }
         let summary = "\(tests.count - left) of \(tests.count) back, \(times.joined(separator: ", "))"
         report(summary, of: "gather-windows", as: .rescue)
+    }
+
+    /// The windows of the applications of which not one window came back. One that did not answer is among them.
+    private func unmoved(_ before: [Window], _ after: [Window], _ screens: [Screen]) -> Int {
+        let now = Dictionary(after.map { ($0.number, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        return Dictionary(grouping: before, by: \.pid).values
+            .filter { $0.allSatisfy { window in now[window.number].map(screens.areOutOfReach) == true } }
+            .map(\.count).reduce(0, +)
+    }
+
+    /// If something was wrong with this run, also if that ended the check. One note, so that no line is left out
+    /// because an earlier run printed it too.
+    private func quoteGatherWindows(run number: Int, since failures: Int) {
+        guard let run = shownRun, run.status != 0 || results.failureCount > failures else { return }
+        let lines = run.output.split(separator: "\n").map { "  \($0)" }
+        results.notes.append((["gather-windows said in run \(number):"] + lines).joined(separator: "\n"))
     }
 
     /// Ends the check if a window of the owner changed, because it must not run again then.
@@ -307,7 +346,7 @@ enum ManyCriterion: Int, Judged {
         try confirmNotStopped()
         let after = try desk.allWindows()
         try confirmSameDisplays()
-        judgeTitles(in: run)
+        if judgeTitles(in: run) { shownRun = run }
         let changes = ownChanges(from: before, to: after)
         for change in changes { results.failed(.rescue, change) }
         guard changes.isEmpty else {
@@ -359,7 +398,8 @@ enum ManyCriterion: Int, Judged {
         desk.say("Spreading the test windows over the displays, and running parktest apps --all --put-back.")
         try spread()
         try confirmStillReady()
-        let before = try desk.allWindows().filter { $0.isOnScreen && $0.looksReal }
+        // Of any size, because parktest also hides small ordinary windows.
+        let before = try desk.allWindows().filter { $0.isOnScreen && $0.alpha > 0 && !$0.frame.isEmpty }
         var watch = HideWatch(before: before)
         var memoryWhileHidden: Int?
         var wasMeasured = false
@@ -517,6 +557,17 @@ extension Run {
             }
         }
         return total
+    }
+
+    static let displaysChanged = "The displays changed during this run"
+
+    var saysThatTestWindowsDidNotAnswer: Bool { output.contains("\(TestAppKind.windows.name) did not answer") }
+
+    /// Why `gather-windows` can give 1 although no window is out of reach.
+    var reasonsNotToBeSure: [String] {
+        (saysThatTestWindowsDidNotAnswer ? ["a test application that did not answer"] : [])
+            + (output.contains("macOS gave no complete window list") ? ["an incomplete window list from macOS"] : [])
+            + (output.contains(Self.displaysChanged) ? ["displays that changed for a moment"] : [])
     }
 
     /// The number in "Hiding 214 windows for 20 seconds."

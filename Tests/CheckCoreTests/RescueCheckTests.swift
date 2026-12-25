@@ -551,7 +551,7 @@ import Testing
         }
         let wordings = [
             ("OmniparkCore/Report", "CheckCore/Readiness", ["macOS did not answer", "macOS gave no complete window list"]),
-            ("OmniparkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly"]),
+            ("OmniparkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly", " did not answer", "macOS gave no complete window list", "The displays changed during this run"]),
             ("OmniparkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
             ("OmniparkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
         ]

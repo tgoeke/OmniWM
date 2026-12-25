@@ -128,6 +128,62 @@ import Testing
         #expect(!desk.steps.contains { $0.hasPrefix("parktest") })
     }
 
+    /// It then gives no number for them.
+    @Test func c2_aTestApplicationThatDidNotAnswerMeansAnotherRun() throws {
+        let desk = FakeCrowd()
+        desk.silentAtFirst = [100, 102]
+        let report = try check(desk)
+        #expect(report.status == 0, "\(report.lines)")
+        #expect(report.lines[1].contains("run 1 took 3.3 s and left 100, run 2 took"))
+        #expect(report.lines.contains { $0.hasPrefix("Run 1: gather-windows did not say how many it left") })
+
+        // The number that it gives for the others must still be right.
+        for (fault, status) in [(nil, 0), (CrowdFault.namesTooFew, 1)] {
+            let desk = FakeCrowd()
+            desk.silentAtFirst = [100]
+            desk.movesPerRun = 120
+            desk.fault = fault
+            #expect(try check(desk).status == status)
+        }
+    }
+
+    @Test(arguments: [
+        ("Omnipark Test Windows did not answer, so its windows could not be checked.", "a test application that did not answer"),
+        ("macOS gave no complete window list, so some windows", "an incomplete window list from macOS"),
+        ("The displays changed during this run, or macOS did not answer. Run this again", "because of displays that changed"),
+        ("Notes did not answer, so its windows could not be checked.", "a problem with Notes"),
+    ])
+    func c2_acceptsAKnownReasonOnceEveryWindowIsBack(warning: String, reason: String) throws {
+        let desk = FakeCrowd()
+        desk.warning = warning
+        let report = try check(desk)
+        #expect(report.status == 0 && desk.steps.count { $0 == "gather " } == 1, "\(report.lines)")
+        #expect(report.lines.contains { $0.hasPrefix("Run 1: every window was back") && $0.contains(reason) }, "\(report.lines)")
+    }
+
+    @Test(arguments: [CrowdFault.saysOneWithEveryWindowBack, .resizes, .movesTheOwnersWindow, .rescueNeverEnds])
+    func c2_showsWhatGatherWindowsSaidIfSomethingWasWrong(fault: CrowdFault) throws {
+        let desk = FakeCrowd()
+        desk.fault = fault
+        #expect(try check(desk).lines.contains { $0.hasPrefix("gather-windows said in run 1:") })
+    }
+
+    @Test func c2_showsTheOutputOfEveryRunThatEndedWithOne() throws {
+        let desk = FakeCrowd()
+        desk.movesPerRun = 90
+        let lines = try check(desk).lines
+        let said = lines.filter { $0.hasPrefix("gather-windows said in run ") }
+        #expect(said.count == 2 && said.allSatisfy { $0.contains("\n    Omnipark Test Windows: 90\n") }, "\(lines)")
+        #expect(try !check(FakeCrowd()).lines.contains { $0.hasPrefix("gather-windows said") })
+    }
+
+    @Test func c8_anOutputWithATitleIsNotShown() throws {
+        let desk = FakeCrowd()
+        desk.fault = .rescuePrintsATitle
+        desk.warning = "macOS gave no complete window list"
+        #expect(try !check(desk).lines.contains { $0.hasPrefix("gather-windows said") || $0.contains(marker) })
+    }
+
     /// With the real words of `gather-windows`.
     @Test func c2_countsWhatGatherWindowsSaysIsLeft() {
         let name = "Omnipark Test Windows"
@@ -151,7 +207,7 @@ import Testing
     // MARK: Faults
 
     nonisolated static let faults: [(CrowdFault, Set<Int>)] = [
-        (.losesAWindow, [2]), (.saysZeroWithWindowsLeft, [2]), (.doesNotSayHowManyAreLeft, [2]),
+        (.losesAWindow, [2]), (.saysZeroWithWindowsLeft, [2]), (.namesTooFew, [2]),
         (.neverFinishesTheRescue, [2]), (.resizes, [2]), (.movesTheOwnersWindow, [2, 5]), (.rescueNeverEnds, [2]),
         (.saysOneWithEveryWindowBack, [2]), (.rescuePrintsATitle, [8]),
         (.leavesATestWindowOut, [3]), (.hidesOneLess, [3]), (.leavesAPieceInView, [3]), (.showsAWindowForAMoment, [3]),
@@ -205,6 +261,29 @@ import Testing
         #expect(report.lines.suffix(3) == [
             "Changed settings:", "  parking.timeHidden: 30 s, default 20 s", "  check.parktestTime: 100 s, default 600 s",
         ])
+    }
+
+    /// `parktest` hides small ordinary windows too, and counts them.
+    @Test func c3_countsSmallWindowsToo() throws {
+        let desk = FakeCrowd()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: true,
+                frame: CGRect(x: 100, y: 800, width: 90, height: 40)))
+        let report = try check(desk)
+        #expect(report.status == 0, "\(report.lines)")
+        #expect(report.lines[2].contains("202 windows, 200 of them test windows"))
+    }
+
+    @Test func c3_aSmallHelperThatClosesDoesNotSpoilTheTimes() throws {
+        let desk = FakeCrowd()
+        desk.list?.append(
+            Window(
+                number: 9, pid: 2, application: "Terminal", isTest: false, isOnScreen: true,
+                frame: CGRect(x: 100, y: 800, width: 90, height: 40)))
+        desk.before = { desk, step in if step == "parktest" { desk.list?.removeAll { $0.number == 9 } } }
+        let report = try check(desk)
+        #expect(report.status == 0 && report.lines[2].contains("returned in 10.1 s"), "\(report.lines)")
     }
 
     @Test func c3_isNotEndedByForce() throws {
@@ -317,11 +396,27 @@ import Testing
 
     // MARK: 6
 
-    @Test func c6_unknownMemoryIsNoFailure() throws {
+    @Test(arguments: 0..<3) func c6_isNotRunIfAnyMemoryIsUnknown(missing: Int) throws {
         let desk = FakeCrowd()
-        desk.memory = [nil, 900 * 1_048_576, nil]
+        desk.memory[missing] = nil
         let report = try check(desk)
-        #expect(report.status == 0)
-        #expect(report.lines[4].contains("before not measured, with the windows open 900 MB, while they were hidden not measured"))
+        #expect(report.status == 2)
+        #expect(numbers("not run", in: report) == [6] && numbers("FAILED", in: report) == [], "\(report.lines)")
+        #expect(report.lines[4].contains("not measured") && report.lines[4].contains("00 MB"))
+    }
+
+    // MARK: 7
+
+    /// A good run on the desk has other lines too.
+    @Test func c7_theREADMESaysWhichLinesMustPass() throws {
+        let lines = try check(FakeCrowd()).lines
+        #expect(lines.contains("parktest said:") && lines.contains("0 failed, 0 not run"))
+        #expect(lines.contains { $0.contains("moved by 1920") && $0.contains("put back") })
+        let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let readme = try String(contentsOf: project.appending(path: "README.md"), encoding: .utf8)
+        for text in ["every numbered line begins with `passed`", "`0 failed, 0 not run`", "`parktest said:` that the U32J59x moved by 1920"] {
+            #expect(readme.contains(text), "\(text)")
+        }
     }
 }

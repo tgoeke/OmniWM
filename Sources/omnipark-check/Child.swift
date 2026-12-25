@@ -115,14 +115,16 @@ final class Children: Sendable {
 }
 
 /// Stops the children on Ctrl-C and similar requests. If this command crashes or is killed,
-/// the test applications notice and close themselves.
+/// the test applications notice and close themselves. Another signal waits until the first one is dealt with, or it
+/// would find no children and end this command while `parktest` still returns the windows.
 func stopOnSignals(
     _ children: Children, signals: [Int32] = [SIGINT, SIGTERM, SIGHUP], then end: @escaping @Sendable () -> Void
 ) -> [any DispatchSourceSignal] {
-    signals.map { number in
+    let queue = DispatchQueue(label: "signals", qos: .userInitiated)
+    return signals.map { number in
         // Replaces the default action. Unlike SIG_IGN, it is not passed on to the children.
         signal(number) { _ in }
-        let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
+        let source = DispatchSource.makeSignalSource(signal: number, queue: queue)
         source.setEventHandler {
             children.stopAll(forGood: true)
             end()

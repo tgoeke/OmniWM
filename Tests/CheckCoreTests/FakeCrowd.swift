@@ -7,7 +7,7 @@ import TestAppCore
 /// Ways in which the tools or macOS go wrong.
 enum CrowdFault: CaseIterable, Sendable {
     // gather-windows
-    case losesAWindow, saysZeroWithWindowsLeft, doesNotSayHowManyAreLeft, neverFinishesTheRescue, resizes
+    case losesAWindow, saysZeroWithWindowsLeft, namesTooFew, neverFinishesTheRescue, resizes
     case movesTheOwnersWindow, rescuePrintsATitle, rescueNeverEnds, saysOneWithEveryWindowBack
     // parktest
     case leavesATestWindowOut, hidesOneLess, leavesAPieceInView, showsAWindowForAMoment, hidesTooShortly
@@ -46,6 +46,10 @@ enum CrowdFault: CaseIterable, Sendable {
     var missing = 0
     var memory: [Int?] = [800, 900, 1000].map { $0 * 1_048_576 }
     var refusal: String?
+    /// Test applications that do not answer the first run, so that none of their windows moves.
+    var silentAtFirst: Set<Int32> = []
+    /// Added to the output of every run of `gather-windows`, which then gives 1.
+    var warning: String?
     /// What to do right before a step, such as pressing Ctrl-C. "wait" comes with each wait.
     var before: (FakeCrowd, _ step: String) -> Void = { _, _ in }
     var macOSPullsBack = false
@@ -138,13 +142,15 @@ enum CrowdFault: CaseIterable, Sendable {
     func gatherWindows(_ arguments: [String], limit: Duration) -> Run {
         start("gather \(arguments.joined())")
         let name = TestAppKind.windows.name
-        let lost = tests.filter { $0.frame.minX > 4400 }.map(\.number)
+        let allLost = tests.filter { $0.frame.minX > 4400 }
+        let lost = allLost.filter { !silentAtFirst.contains($0.pid) }.map(\.number)
+        let silent = allLost.count - lost.count
         if arguments == ["--dry-run"] {
             guard let refusal else { return Run(output: "No window is out of reach.\nSkipped: 0 minimized", status: 0, seconds: 0.5) }
             return Run(output: refusal, status: 1, seconds: 0.5)
         }
         if fault == .rescueNeverEnds { return Run(output: "", status: 137, seconds: 10, ended: false) }
-        let most = fault == .neverFinishesTheRescue ? 1 : fault == .saysZeroWithWindowsLeft || fault == .doesNotSayHowManyAreLeft ? 120 : movesPerRun
+        let most = fault == .neverFinishesTheRescue ? 1 : fault == .saysZeroWithWindowsLeft || fault == .namesTooFew ? 120 : movesPerRun
         var moved = lost.prefix(most)
         if fault == .losesAWindow { moved = moved.dropLast() }
         for (index, number) in moved.enumerated() {
@@ -156,13 +162,17 @@ enum CrowdFault: CaseIterable, Sendable {
         if fault == .movesTheOwnersWindow { change(1) { $0.frame.origin.x += 3 } }
         let left = lost.count - moved.count
         var lines = ["Moved \(moved.count) windows to the main display:", "  \(name): \(moved.count)"]
-        if fault == .doesNotSayHowManyAreLeft, left > 0 {
+        if silent > 0 {
             lines.append("\(name) did not answer, so its windows could not be checked.")
-        } else if left > 0, fault != .losesAWindow {
-            lines += ["Could not finish with \(left) windows in time. They may have moved, or may still move:", "  \(name): \(left)"]
+            silentAtFirst = []
         }
+        if left > 0, fault != .losesAWindow {
+            let named = fault == .namesTooFew ? left - 1 : left
+            lines += ["Could not finish with \(named) windows in time. They may have moved, or may still move:", "  \(name): \(named)"]
+        }
+        if let warning { lines.append(warning) }
         if fault == .rescuePrintsATitle { lines.append(title) }
-        let isOne = fault == .saysOneWithEveryWindowBack || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)
+        let isOne = fault == .saysOneWithEveryWindowBack || silent > 0 || warning != nil || left > 0 && ![.saysZeroWithWindowsLeft, .losesAWindow].contains(fault)
         return Run(output: lines.joined(separator: "\n"), status: isOne ? 1 : 0, seconds: left > 0 ? 8 : 3.21)
     }
 
