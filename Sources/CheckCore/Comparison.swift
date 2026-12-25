@@ -22,6 +22,7 @@ public struct Comparison: Sendable {
                 continue
             }
             old[window.number] = nil
+            if window.isMenuBar || match.isMenuBar, !window.isOnScreen, !match.isOnScreen { continue }
             // A window of any size can move.
             if window.frame != match.frame, window.canBeSeen || match.canBeSeen {
                 moved.append(Change(before: match, after: window))

@@ -68,12 +68,13 @@ import TestAppCore
         let place = CGRect(origin: main.usable.origin, size: Self.freshSize).offsetBy(dx: 60, dy: 60)
         _ = try open(.normal, at: place)
         skipped[try open(.minimized, at: place)] = .minimized
-        let edge = try placePastTheEdge(showing: 20)
-        for kind in [TestWindow.minimized, .hidden] { skipped[try open(kind, at: edge)] = kind }
+        for place in [try placePastTheEdge(showing: -200), try placePastTheEdge(showing: 20)] {
+            for kind in [TestWindow.minimized, .hidden] { skipped[try open(kind, at: place)] = kind }
+        }
         let before = try windows()
-        if skipped.keys.count(where: { lostWindow($0, in: before) != nil }) < 2 {
+        if skipped.keys.count(where: { lostWindow($0, in: before) != nil }) < 4 {
             results.notes.append(
-                "macOS did not leave a minimized and a hidden window past the edge, so that was not tried.")
+                "macOS did not leave every minimized and hidden window past the edge, so not all of that was tried.")
         }
         let nothingLost = try rescue([])
         results.expect(nothingLost.real, status: 0, "with nothing lost")
@@ -81,7 +82,9 @@ import TestAppCore
 
         try checkRescue()
         try checkFrozen(at: place.offsetBy(dx: 60, dy: 60))
+        let failures = results.failureCount
         results.expect(try run(["--no-such-option"]), status: 2, "with an unknown option")
+        try confirmNothingFailed(since: failures)
 
         if withFullscreen {
             try checkFullscreen()
@@ -121,10 +124,10 @@ import TestAppCore
         if !lost.isEmpty { throw Self.wouldMove(Set(lost.map(\.application))) }
 
         // macOS does not always count a window as on screen if it is wholly outside every display, and the
-        // application may not report it. Then nothing else would notice it.
+        // application may not report it. Then nothing else would notice it. Closed windows stay in the list too.
         let outside = windows.filter {
             !$0.isTest && !$0.isOnScreen && $0.looksReal && screens.areWhollyBeside($0.frame)
-                && !desk.isHiddenOnPurpose($0)
+                && desk.isOpen($0)
         }
         guard outside.isEmpty else {
             throw CannotCheck(
@@ -143,6 +146,7 @@ import TestAppCore
     /// Runs `--dry-run`. It can know about a lost window that the window list does not show. Unless its answer
     /// is right about the test windows in `lost`, it proves nothing about the others, and no rescue may follow.
     private mutating func lookOnly(_ lost: [Int]) throws(CannotCheck) -> Run {
+        let failures = results.failureCount
         let look = try run(["--dry-run"])
         let couldNotRunStatus: Int32 = 2
         if look.status == couldNotRunStatus {
@@ -155,21 +159,25 @@ import TestAppCore
         // Only names of test applications are left, and a count is a number, so no title can be printed here.
         let listed = look.windowsPerApplication.map { "\($0.name): \($0.count.map(String.init) ?? "no number")" }
         let expected = lost.isEmpty ? [] : ["\(TestAppKind.windows.name): \(lost.count)"]
-        let isListRight = listed == expected
         results.judge(
-            .dryRun, isListRight, nil,
+            .dryRun, listed == expected, nil,
             "listed \(listed.isEmpty ? "nothing" : listed.joined(separator: ", ")) and not "
                 + (expected.first ?? "nothing"))
         let expectedStatus: Int32 = lost.isEmpty ? 0 : 1
         let when = !hasOpened ? "before any test window was open"
             : lost.isEmpty ? "with nothing lost and --dry-run" : "with a lost window and --dry-run"
         if look.status != expectedStatus { results.expect(look, status: expectedStatus, when) }
-        guard isListRight, look.status == expectedStatus else {
+        try confirmNothingFailed(since: failures)
+        return look
+    }
+
+    /// After every run that must only look, whatever it did wrong.
+    private func confirmNothingFailed(since failures: Int) throws(CannotCheck) {
+        guard results.failureCount == failures else {
             throw CannotCheck(
-                reason: "The answer of gather-windows --dry-run was wrong, so "
+                reason: "gather-windows did something wrong in a run that must move nothing, so "
                     + (hasOpened ? "it was not allowed to move anything after that." : "no test window was opened."))
         }
-        return look
     }
 
     /// Only names that macOS gives are printed, because a faulty command could print a title.
@@ -321,28 +329,19 @@ import TestAppCore
     /// False if the command changed a window of the owner, or anything during a dry run. It must not run again.
     private mutating func judgeMoves(_ comparison: Comparison, isDryRun: Bool, mayMove: [Int]) -> Bool {
         let criterion = isDryRun ? Criterion.dryRun : .nothingElse
-        var mayGoOn = true
-        for change in comparison.moved {
-            let number = change.before.number
-            guard isDryRun || !mayMove.contains(number) && skipped[number] == nil else { continue }
-            results.failed(criterion, "moved\(change.line.dropFirst())")
-            if isDryRun || !change.before.isTest { mayGoOn = false }
+        // After a rescue, the skipped ones are judged on their own.
+        let ignored = isDryRun ? [] : Set(mayMove).union(skipped.keys)
+        var changes = comparison.moved.map { (window: $0.before, text: "moved\($0.line.dropFirst())") }
+        changes += (comparison.closed + comparison.leftView).map {
+            ($0, "a window of \($0.application) is no longer in view")
         }
-        for (windows, what) in [
-            (comparison.closed + comparison.leftView, "is no longer in view"), (comparison.cameIntoView, "came into view"),
-        ] {
-            for window in windows where !mayMove.contains(window.number) && skipped[window.number] == nil {
-                results.failed(criterion, "a window of \(window.application) \(what)")
-                if isDryRun || !window.isTest { mayGoOn = false }
-            }
+        changes += (comparison.opened + comparison.cameIntoView).map {
+            ($0, "a window of \($0.application) came into view")
         }
+        changes.removeAll { ignored.contains($0.window.number) }
+        for change in changes { results.failed(criterion, change.text) }
         results.measuredRun(criterion)
-        var others = comparison
-        others.closed = []
-        others.leftView = []
-        others.cameIntoView = []
-        results.notes += others.notes(aboutTests: false)
-        return mayGoOn
+        return !changes.contains { isDryRun || !$0.window.isTest }
     }
 
     private mutating func judgeSkipped(before: [Window], after: [Window]) {
@@ -434,7 +433,8 @@ extension Run {
     var windowsPerApplication: [(name: String, count: Int?)] {
         output.split(separator: "\n").filter { $0.hasPrefix("  ") }.map { line in
             let colon = line.lastIndex(of: ":") ?? line.endIndex
-            return (String(line[..<colon].dropFirst(2)), Int(line[colon...].dropFirst(2)))
+            let count = Int(line[colon...].dropFirst(2)).flatMap { line[colon...] == ": \($0)" ? $0 : nil }
+            return (String(line[..<colon].dropFirst(2)), count)
         }
     }
 

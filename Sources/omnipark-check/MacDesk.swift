@@ -65,32 +65,10 @@ final class MacDesk: Desk {
 
     func windows() -> [Window]? { readWindows() }
 
-    /// An application that does not answer counts as one with a lost window, so that nothing is opened.
-    func isHiddenOnPurpose(_ window: Window) -> Bool {
-        guard let application = NSRunningApplication(processIdentifier: window.pid),
-            application.activationPolicy == .regular, !application.isHidden
-        else { return true }
-        let reported = value(kAXWindowsAttribute, of: AXUIElementCreateApplication(window.pid)) as? [AXUIElement]
-        return reported?.contains {
-            value(kAXMinimizedAttribute, of: $0) as? Bool == true && frame(of: $0)?.isClose(to: window.frame) == true
-        } ?? false
-    }
-
-    private func value(_ attribute: String, of element: AXUIElement) -> CFTypeRef? {
-        var value: CFTypeRef?
-        AXUIElementSetMessagingTimeout(element, Float(settings.time(.rescueRequest).inSeconds))
-        AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        return value
-    }
-
-    private func frame(of window: AXUIElement) -> CGRect? {
-        var frame = CGRect.zero
-        guard let position = value(kAXPositionAttribute, of: window), CFGetTypeID(position) == AXValueGetTypeID(),
-            let size = value(kAXSizeAttribute, of: window), CFGetTypeID(size) == AXValueGetTypeID(),
-            AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin),
-            AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
-        else { return nil }
-        return frame
+    /// If macOS refuses to say, the window counts as open, so that nothing is moved.
+    func isOpen(_ window: Window) -> Bool {
+        NSRunningApplication(processIdentifier: window.pid)?.activationPolicy == .regular
+            && isOrderedIn(window.number) != false
     }
 
     // MARK: Test windows
@@ -198,6 +176,22 @@ func readDisplays() -> [CGRect] {
     return ids.prefix(Int(count)).map(CGDisplayBounds)
 }
 
+/// Whether a window is open, even if no display shows any of it. macOS keeps listing closed windows, and those
+/// that are minimized or in a hidden application, and the public list does not tell them apart. Private and only
+/// for reading. Nil if macOS does not say. Not shared with gather-windows, so that a mistake there is noticed here.
+func isOrderedIn(_ window: Int) -> Bool? {
+    typealias Connection = @convention(c) () -> Int32
+    typealias IsOrderedIn = @convention(c) (Int32, CGWindowID, UnsafeMutablePointer<Bool>) -> CGError
+    let everywhere = UnsafeMutableRawPointer(bitPattern: -2)  // RTLD_DEFAULT
+    guard let connection = dlsym(everywhere, "SLSMainConnectionID"),
+        let function = dlsym(everywhere, "SLSWindowIsOrderedIn")
+    else { return nil }
+    var isOpen = false
+    let result = unsafeBitCast(function, to: IsOrderedIn.self)(
+        unsafeBitCast(connection, to: Connection.self)(), CGWindowID(window), &isOpen)
+    return result == .success ? isOpen : nil
+}
+
 /// Needs no permission. Reads no titles.
 @MainActor
 func readWindows() -> [Window]? {
@@ -219,5 +213,5 @@ func readWindows() -> [Window]? {
             isTest: application.bundleIdentifier.flatMap(TestAppKind.init(bundleID:)) != nil,
             isOnScreen: entry[kCGWindowIsOnscreen] as? Bool ?? false,
             alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
-    }.withoutMenuBars(on: readDisplays())
+    }.markingMenuBars(on: readDisplays())
 }

@@ -26,9 +26,12 @@ struct Results {
     private var results: [Criterion: Result] = [:]
     var notes: [String] = []
 
-    var hasFailure: Bool { results.values.contains { !$0.failures.isEmpty } }
+    /// Counts a fault again each time it shows.
+    private(set) var failureCount = 0
+    var hasFailure: Bool { failureCount > 0 }
 
     mutating func failed(_ criterion: Criterion, _ text: String) {
+        failureCount += 1
         // The same fault can show in every run.
         guard results[criterion]?.failures.contains(text) != true else { return }
         results[criterion, default: Result()].failures.append(text)

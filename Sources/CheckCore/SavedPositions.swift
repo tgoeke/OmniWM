@@ -1,7 +1,7 @@
 import Foundation
 
 /// The one file that `save` writes and `compare` deletes. Only the owner's account can read it.
-public struct SavedPositions {
+public struct SavedPositions: Sendable {
     public enum Problem: Error, Equatable {
         case nothingSaved, unreadable, noWindowList
     }
@@ -19,7 +19,7 @@ public struct SavedPositions {
         guard file >= 0 else { throw CocoaError(.fileWriteUnknown) }
         do {
             try FileHandle(fileDescriptor: file, closeOnDealloc: true).write(contentsOf: data)
-            guard rename(new, path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            try alone { guard rename(new, path) == 0 else { throw CocoaError(.fileWriteUnknown) } }
         } catch {
             unlink(new)
             throw error
@@ -36,11 +36,20 @@ public struct SavedPositions {
         let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         guard let data = try? handle.readToEnd() ?? Data() else { throw .unreadable }
         guard let saved = try? JSONDecoder().decode([Window].self, from: data) else {
-            delete(ifStill: handle)
+            try? alone { delete(ifStill: handle) }
             throw .unreadable
         }
         guard let windows = windows() else { throw .noWindowList }
-        if deliver(Comparison(before: saved, after: windows).report) { delete(ifStill: handle) }
+        if deliver(Comparison(before: saved, after: windows).report) { try? alone { delete(ifStill: handle) } }
+    }
+
+    /// No `save` can put a new file in place while `compare` deletes the old one. Only waits for such a moment.
+    /// The lock file stays, and means nothing by itself.
+    private func alone(_ change: () throws -> Void) throws {
+        let lock = open("\(path).lock", O_RDWR | O_CREAT | O_EXLOCK | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard lock >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { close(lock) }
+        try change()
     }
 
     /// Another `save` can have replaced the file meanwhile. That one is kept.
