@@ -46,32 +46,34 @@ public struct Gather: Sendable {
         guard let target = mac.displays.target else { return .noDisplay }
 
         var (findings, moves, seen) = look(at: mac, target: target)
+        let changes = DisplayChanges(mac)
         if !options.dryRun {
             let mover = Mover(
-                mac: mac, displays: mac.displays, target: target, all: options.all, deadline: start + limits.moving,
-                settle: limits.settle)
+                mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,
+                deadline: start + limits.moving, settle: limits.settle)
             let landings = mover.run(moves)
             for move in moves { findings.add(landings[move.window.id], of: move, on: target) }
             seen.update(landings)
         }
-        lookAgain(at: mac, seen, &findings)
+        lookAgain(at: mac, changes, seen, &findings)
         return Report(findings, options: options, targetIsMain: target.isMain)
     }
 
     /// What the first look saw, to compare with the last one.
     private struct Seen {
         var reported: [Application: [AppWindow]]
-        /// The numbers of the listed windows that were out of reach.
-        var lost: Set<Int>
+        /// The listed windows that were out of reach.
+        var lost: [ListedWindow]
 
         mutating func update(_ landings: [Int: Landing]) {
             reported = reported.mapValues { windows in
                 windows.compactMap { window in
                     var window = window
                     switch landings[window.id] {
-                    case .closed: return nil
                     case .at(let frame, _): window.frame = frame
-                    case .skipped, nil: break
+                    case .skipped(.other), nil: break
+                    // It is in view, hidden or closed now, so a window that is still lost must be another one.
+                    case .closed, .skipped: return nil
                     }
                     return window
                 }
@@ -81,7 +83,7 @@ public struct Gather: Sendable {
 
     private struct Listed {
         var windows: [ListedWindow]
-        /// False if macOS refused to say of a window whether it is open.
+        /// False if macOS did not say of every window whether it is open.
         var isComplete: Bool
     }
 
@@ -103,8 +105,7 @@ public struct Gather: Sendable {
 
         let list = WindowList(listed ?? [], reported: reported)
         findings.leftBehind = LeftBehind(list, reported: reported, displays: mac.displays)
-        let seen = Seen(
-            reported: reported, lost: Set((listed ?? []).filter { $0.isLost(on: mac.displays) }.map(\.number)))
+        let seen = Seen(reported: reported, lost: (listed ?? []).filter { $0.isLost(on: mac.displays) })
 
         var chosen: [(application: Application, window: AppWindow)] = []
         for application in applications {
@@ -132,38 +133,47 @@ public struct Gather: Sendable {
     }
 
     /// A window can be on its way somewhere during the first look, and a sheet follows the
-    /// window that was moved.
-    private func lookAgain(at mac: any MacReader, _ seen: Seen, _ findings: inout Findings) {
+    /// window that was moved. Also needed if every lost window seemed to be reported: one that recovered by
+    /// itself can have been taken for another one at the same place.
+    private func lookAgain(
+        at mac: any MacReader, _ changes: DisplayChanges, _ seen: Seen, _ findings: inout Findings
+    ) {
         if options.dryRun, !findings.leftBehind.isEmpty { Thread.sleep(forTimeInterval: limits.settle.inSeconds) }
         let deadline = lastAnswer
-        findings.displaysChanged = runTogether([0], until: deadline) { _ in mac.displaysHaveChanged() }[0] ?? true
-        // An incomplete list cannot show that a window came back.
-        guard !findings.leftBehind.isEmpty, let listed = listedWindows(on: mac, until: deadline), listed.isComplete
-        else { return }
-        let list = WindowList(listed.windows.filter { seen.lost.contains($0.number) }, reported: seen.reported)
+        findings.displaysChanged = runTogether([0], until: deadline) { _ in changes.wereSeen() }[0] ?? true
+        guard !seen.lost.isEmpty else { return }
+        guard let listed = listedWindows(on: mac, until: deadline) else {
+            findings.hasWindowList = false
+            return
+        }
+        if !listed.isComplete { findings.hasWindowList = false }
+        let now = Dictionary(listed.windows.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
+        // Only a complete list shows that a window has closed.
+        let lost = seen.lost.compactMap { now[$0.number] ?? (listed.isComplete ? nil : $0) }
+        let list = WindowList(lost, reported: seen.reported)
         findings.leftBehind = LeftBehind(list, reported: seen.reported, displays: mac.displays)
     }
 
     private var lastAnswer: Instant { max(min(start + limits.whole, .now + limits.request), .now + limits.lastLook) }
 
     /// Those on the screen, front to back, and then the open ones that macOS does not list there, because
-    /// they are wholly outside every display. Nil if macOS gives no list.
+    /// they are wholly outside every display. Nil if macOS gives no list of those on the screen.
     private func listedWindows(on mac: any MacReader, until deadline: Instant) -> Listed? {
-        let answer = runTogether([0], until: deadline) { _ -> Listed? in
-            guard let listed = mac.listedWindows(), var others = mac.offScreenWindows() else { return nil }
-            var isComplete = true
-            let refused = refusedNumbers(others, on: mac)
-            if !refused.isEmpty {
-                // A window that has just closed is gone now. For any other one, it is not known if it is lost.
-                let again = mac.offScreenWindows()
-                isComplete = again.map { refused.isDisjoint(with: refusedNumbers($0, on: mac)) } ?? false
-                others = again ?? others
-            }
-            let numbers = Set(listed.map(\.number))
-            let beyond = others.filter { $0.isOpenHere == true && !numbers.contains($0.window.number) }
-            return Listed(windows: listed + beyond.map(\.window), isComplete: isComplete)
+        // Each has its own answer, so that one without an answer does not take the others with it.
+        let onScreen = runTogether([0], until: deadline) { _ in mac.listedWindows() }[0] ?? nil
+        guard var windows = onScreen else { return nil }
+        let offScreen = { runTogether([0], until: deadline) { _ in mac.offScreenWindows() }[0] ?? nil }
+        let first = offScreen()
+        let refused = refusedNumbers(first ?? [], on: mac)
+        // A window that has just closed is gone now. For any other one, it is not known if it is lost.
+        let again = refused.isEmpty ? [] : offScreen()
+        let isAnswered = again.map { refused.isDisjoint(with: refusedNumbers($0, on: mac)) } ?? false
+        var numbers = Set(windows.map(\.number))
+        for other in (first ?? []) + (again ?? [])
+        where other.isOpenHere == true && numbers.insert(other.window.number).inserted {
+            windows.append(other.window)
         }
-        return answer[0] ?? nil
+        return Listed(windows: windows, isComplete: first != nil && isAnswered)
     }
 
     /// The windows that would be out of reach if they are open, but macOS refused to say whether they are.
@@ -190,7 +200,8 @@ extension Findings {
         case .closed: break
         case .skipped(.other): stuck.append(move.application)
         case .skipped(let choice): count(choice)
-        case .at(let frame, let asked) where frame.fits(asked, in: target.usable): moved.append(move.application)
+        case .at(let frame, let asked) where target.reaches(frame) && frame.fits(asked, in: target.usable):
+            moved.append(move.application)
         case .at(let frame, _) where target.reaches(frame) && !frame.isClose(to: move.window.frame):
             misfit.append(move.application)
         case .at: stuck.append(move.application)

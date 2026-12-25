@@ -1,4 +1,5 @@
 import CoreGraphics
+import Synchronization
 
 public struct Application: Hashable, Sendable {
     public var pid: Int32
@@ -113,4 +114,19 @@ public protocol Mac: MacReader {
     func frame(of window: Int) throws(NoAnswer) -> CGRect?
     func setPosition(_ position: CGPoint, of window: Int) throws(NoAnswer)
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer)
+}
+
+/// Remembers for the whole run that the displays changed, even if they are back as they were a moment later.
+final class DisplayChanges: Sendable {
+    private let mac: any MacReader
+    private let seen = Mutex(false)
+
+    init(_ mac: any MacReader) { self.mac = mac }
+
+    func wereSeen() -> Bool {
+        seen.withLock {
+            $0 = $0 || mac.displaysHaveChanged()
+            return $0
+        }
+    }
 }

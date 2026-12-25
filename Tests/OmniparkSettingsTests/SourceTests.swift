@@ -100,12 +100,14 @@ import Testing
         #"let message = "result \(group.wait(timeout: .now() + 2))""#, #"say("a \(name ?? "b \(wait(3))") c")"#,
         ##"say(#"x \#(group.wait(timeout: .now() + 2))"#)"##, ###"say(##"a "# \#(b) \##(wait(3))"##)"###,
         "say(#\"\"\"\n  a \"b\" \\#(wait(3))\n  \"\"\"#)", ##"say(#"a\"#); sleep(3)"##, ##"say(#""""#); sleep(3)"##,
+        #"let message = "result \(/* 2) join worker */ group.wait(timeout: .now() + 2))""#,
         // Objective-C.
-        "[NSThread sleepForTimeInterval:0.5];", "[self performSelector:@selector(go) withObject:nil afterDelay: 2];",
+        "[NSThread sleepForTimeInterval:0.5];", "[NSThread sleepForTimeInterval:\n  0.5];", "[self performSelector:@selector(go) withObject:nil afterDelay: 2];",
         "[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];",
         // A list with a type.
         "let backoff: [TimeInterval] = [0.25, 0.5]\nfor delay in backoff { Thread.sleep(forTimeInterval: delay) }",
         "let backoff: Array<Double> = [0.25]", "let steps: [String: Double]? = [name: 0.5]", "let steps = [0, 0.5]",
+        "let backoff: [String: TimeInterval] = [\"busy\": 0.25, \"retry\": 0.5]", "let steps = [\"busy\": 0.25]",
     ])
     func c1_findsAFixedWait(_ code: String) {
         #expect(FixedWaits.find(in: "let a = b\n" + code).count == 1, "\(code)")

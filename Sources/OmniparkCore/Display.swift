@@ -63,7 +63,11 @@ extension CGRect {
     }
 
     func isClose(to other: CGRect) -> Bool {
-        abs(minX - other.minX) <= 2 && abs(minY - other.minY) <= 2 && hasSize(of: other)
+        hasOrigin(of: other) && hasSize(of: other)
+    }
+
+    func hasOrigin(of other: CGRect) -> Bool {
+        abs(minX - other.minX) <= 2 && abs(minY - other.minY) <= 2
     }
 
     func hasSize(of other: CGRect) -> Bool {

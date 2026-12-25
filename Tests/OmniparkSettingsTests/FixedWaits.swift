@@ -21,8 +21,8 @@ enum FixedWaits {
         where matches(call.arguments, #"(?i)\b\w*(timeout|deadline|delay|within|until|interval|pause|seconds|limit)\w*\s*:[^,:]*"# + number) != [] {
             found.insert(call.start)
         }
-        // The same in Objective-C, such as "[NSThread sleepForTimeInterval:0.5]".
-        for start in matches(text, #"\b\w*([sS]leep|[wW]ait|[tT]imeout|TimeInterval|[dD]elay)\w*\s*:[^,:\]\n]*"# + number) {
+        // The same in Objective-C, such as "[NSThread sleepForTimeInterval:0.5]", but not "case .afterSleep:".
+        for start in matches(text, #"(?<!\.)\b\w*([sS]leep|[wW]ait|[tT]imeout|TimeInterval|[dD]elay)\w*\s*:\s*[^,:\]\n]*"# + number) {
             found.insert(start)
         }
         // A number with the name or the type of a time.
@@ -33,7 +33,7 @@ enum FixedWaits {
         // say that it is something else.
         for value in [
             // Also in a list, which can have a type such as "[Double]", "[String: Double]" or "Array<Double>".
-            #"\s*(:\s*(\[[^=\n]*\]|\w+<[^=\n]*>|[\w.])[\w.?]*\s*)?=\s*([^\n;{=]*\?\s*)?([-(]|\[([\s\w.]+[,:]\s*)*)*"#,
+            #"\s*(:\s*(\[[^=\n]*\]|\w+<[^=\n]*>|[\w.])[\w.?]*\s*)?=\s*([^\n;{=]*\?\s*)?([-(]|\[([\s\w."]+[,:]\s*)*)*"#,
             // A property or a function that only gives a number.
             #"\s*(\([^{}]*\)\s*(->\s*)?|:\s*)[\w.?]+\s*\{\s*(return\s+)?[-(]*"#,
         ] {
@@ -159,6 +159,17 @@ enum FixedWaits {
             for character in rest.prefix(count) where character == "\n" { code.append(character) }
             rest = rest.dropFirst(count)
         }
+        func skipComment() -> Bool {
+            if rest.starts(with: "//") {
+                skip(rest.firstIndex(of: "\n").map { $0 - rest.startIndex } ?? rest.count)
+            } else if rest.starts(with: "/*") {
+                while !rest.isEmpty, !rest.starts(with: "*/") { skip(1) }
+                skip(2)
+            } else {
+                return false
+            }
+            return true
+        }
         func startsText() -> Bool { rest.drop { $0 == "#" }.first == "\"" }
         func skipText() {
             // A raw text, such as #"a \#(b)"#, has the same number of "#" at each end and after a backslash.
@@ -177,6 +188,7 @@ enum FixedWaits {
                 rest = rest.dropFirst(escape.count)
                 var depth = 0
                 repeat {
+                    if skipComment() { continue }
                     if startsText() { skipText(); continue }
                     if rest.first == "(" { depth += 1 }
                     if rest.first == ")" { depth -= 1 }
@@ -187,12 +199,8 @@ enum FixedWaits {
             code += "\"\""
         }
         while let first = rest.first {
-            if rest.starts(with: "//") {
-                skip(rest.firstIndex(of: "\n").map { $0 - rest.startIndex } ?? rest.count)
-            } else if rest.starts(with: "/*") {
-                while !rest.isEmpty, !rest.starts(with: "*/") { skip(1) }
-                skip(2)
-            } else if startsText() {
+            if skipComment() { continue }
+            if startsText() {
                 skipText()
             } else {
                 keep(first)
