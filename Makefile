@@ -11,6 +11,7 @@ APPS := .build/test-apps
 
 # Opens and moves no window, and creates no display.
 check: build test apps live-check-build
+	./Scripts/check-names.sh
 	./Scripts/check-bad-options.sh "$(APPS)"
 	./Scripts/check-gather-options.sh
 	./Scripts/check-check-options.sh

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag="$1"
-branch=omnipark
+branch=ospark
 
 fail() {
     echo "::error::$1"

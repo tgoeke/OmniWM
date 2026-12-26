@@ -2,7 +2,7 @@ name: Check
 
 on:
   push:
-    branches: [omnipark]
+    branches: [ospark]
   # As the first job of release.yml, with the tag of the release.
   workflow_call:
     inputs:

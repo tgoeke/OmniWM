@@ -1,4 +1,4 @@
-# omnipark
+# ospark
 
 > [!WARNING]
 > **This is an experimental personal project. Do not rely on it.** Its small tools bring back Mac windows that are out of reach.
@@ -41,8 +41,8 @@ Is an earlier version installed? Then follow [Update](#update).
 You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`. The build itself downloads and installs nothing.
 
 ```sh
-git clone --branch omnipark --single-branch https://github.com/tgoeke/OmniWM.git omnipark
-cd omnipark
+git clone --branch ospark --single-branch https://github.com/tgoeke/OmniWM.git ospark
+cd ospark
 xcrun swift build -c release
 mkdir -p ~/.local/bin
 cp .build/release/gather-windows .build/release/parktest ~/.local/bin/
@@ -70,7 +70,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 1. If a `parktest` is running, wait until it ends. Then look in `~/Library/Application Support/omnispacewm/ospark` for files whose names begin with `parktest-positions`:
    - **None:** go on.
    - **Any:** first copy all of them to another folder, because an older version can replace one. Then run `parktest restore; echo $?` with the version that you have, because a later one cannot always use the file. Check your windows. If the last line is not `0` or a window is not back, see [When `parktest restore` Cannot Return a Window](docs/parktest-restore.md).
-2. In the `omnipark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
+2. In the `ospark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
 
 ## Remove
 
@@ -85,7 +85,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 ## Work on It
 
-`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `omnipark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it, and how the code is divided. [Releasing](docs/releasing.md) says how a signed version is made.
+`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `ospark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it, and how the code is divided. [Releasing](docs/releasing.md) says how a signed version is made.
 
 ## License
 

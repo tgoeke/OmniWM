@@ -34,7 +34,7 @@ uses = ->(job, name) { job["steps"].select { |step| step["uses"].to_s.start_with
 
 # YAML reads the word `on` as true.
 wrong("a release starts from something else than a tag tools-v*") unless release[true] == { "push" => { "tags" => ["tools-v*"] } }
-wrong("the checks start from something else") unless check[true].keys == %w[push workflow_call] && check[true]["push"] == { "branches" => ["omnipark"] }
+wrong("the checks start from something else") unless check[true].keys == %w[push workflow_call] && check[true]["push"] == { "branches" => ["ospark"] }
 outputs = check[true]["workflow_call"]["outputs"].map { |name, output| [name, output["value"]] }.to_h
 wrong("the outputs of check.yml are not those of its job") unless
   outputs == %w[version commit checksum].map { |name| [name, "${{ jobs.check.outputs.#{name} }}"] }.to_h

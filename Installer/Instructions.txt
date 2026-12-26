@@ -51,7 +51,7 @@ you installed. Use this longer name in every command:
 
 The full instructions, with every message, are here:
 
-    https://github.com/tgoeke/OmniWM/blob/omnipark/INSTALL.md
+    https://github.com/tgoeke/OmniWM/blob/ospark/INSTALL.md
 
 REMOVE IT
 

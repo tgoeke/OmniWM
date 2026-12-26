@@ -28,7 +28,7 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
+After every push to the `ospark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
 
 GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
 
@@ -289,4 +289,5 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 
 - **Logs:** `RunLog` in `OmniSpaceParkCore` takes the events and writes them, and `KnownCases` finds the cases among them. It shares nothing with the code that moves windows. `LoggedParkingMac` and `LoggedMac` stand between that code and macOS, and pass every request on unchanged.
 - **Tests** of `gather-windows` and `parktest` use a fake Mac, so they move no real window. It has its own clocks, and stands in for the test applications, sleep and crashes too. The tests of `CheckCore` give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.
+- **Names:** ours follow OmniSpaceWM. Modules begin with `OmniSpacePark`, programs that you start with `ospark`, except `gather-windows` and `parktest`, and identifiers with `works.summitcode.omnispacewm`. "OmniWM" is only the original app. `Scripts/check-names.sh` refuses the names from before the first release.
 - **The first versions** of `gather-windows` and `parktest` were deleted on December 24, 2026. Do not restore or copy them from the Git history.

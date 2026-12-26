@@ -12,7 +12,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 ## Steps
 
 1. Change the number in `VERSION`, and write what is new in [`Installer/release-notes.md`](../Installer/release-notes.md). Leave the words in `{{…}}` alone.
-2. Push that to `omnipark`, and wait until its check is green.
+2. Push that to `ospark`, and wait until its check is green.
 3. Tag that commit, and push only the tag:
 
    ```sh
@@ -24,8 +24,8 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    - **The tag** is the one that you just pushed, and you expected this run.
    - **The commit** in the summary of the run is the one that you tagged.
-   - **It is on `omnipark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniWM/commits/omnipark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
-   - **Its check on `omnipark`** is green, and so is the first job of this run.
+   - **It is on `ospark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniWM/commits/ospark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
+   - **Its check on `ospark`** is green, and so is the first job of this run.
 
    Then look at the [Actions page](https://github.com/tgoeke/OmniWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
 
@@ -52,7 +52,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
 | Job | What It Does | What It Can Reach |
 | --- | --- | --- |
-| **check** | First compares the tag with `VERSION`, the `omnipark` branch and the published releases. Then it runs [everything that GitHub checks](testing.md#what-github-checks), and keeps the package that it tested | Nothing secret |
+| **check** | First compares the tag with `VERSION`, the `ospark` branch and the published releases. Then it runs [everything that GitHub checks](testing.md#what-github-checks), and keeps the package that it tested | Nothing secret |
 | **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
 | **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
@@ -76,7 +76,7 @@ No failure publishes anything. The message in the run says what is wrong.
 
 | What Happened | What to Do |
 | --- | --- |
-| The tag does not fit `VERSION`, or is not on `omnipark` | Delete the tag, correct it and push it again. Nothing was signed |
+| The tag does not fit `VERSION`, or is not on `ospark` | Delete the tag, correct it and push it again. Nothing was signed |
 | The version has a release already | Make a new version. A published file is never replaced |
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |
 | The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |

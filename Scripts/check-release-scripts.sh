@@ -83,7 +83,7 @@ echo 1.2.3 > "$copy/VERSION"
 in_copy add -A
 in_copy commit -q -m first
 in_copy remote add origin "$folder/origin"
-in_copy push -q origin HEAD:refs/heads/omnipark
+in_copy push -q origin HEAD:refs/heads/ospark
 good="$(git -C "$copy" rev-parse HEAD)"
 echo "$good" > "$FAKE/tools-v1.2.3"
 check=("$copy/Scripts/check-release.sh")
@@ -94,9 +94,9 @@ for tag in tools-v1.2 v1.2.3 tools-v1.2.3-rc1 'tools-v1.2.3" or true' ""; do
 done
 in_copy commit -q --allow-empty -m "Not pushed"
 git -C "$copy" rev-parse HEAD > "$FAKE/tools-v1.2.3"
-stops "is not on the branch omnipark" "${check[@]}" tools-v1.2.3
+stops "is not on the branch ospark" "${check[@]}" tools-v1.2.3
 # The branch may have gone on since, but the tag may not have moved.
-in_copy push -q origin HEAD:refs/heads/omnipark
+in_copy push -q origin HEAD:refs/heads/ospark
 in_copy checkout -q --detach "$good"
 stops "but this run is for ${good:0:9}" "${check[@]}" tools-v1.2.3
 echo "$good" > "$FAKE/tools-v1.2.3"
@@ -315,7 +315,7 @@ broken release '/shasum -a 256 -c/d' "the tested checksum is not checked before 
 broken release '/check-release.sh/s/run: .*/run: true/' "the tag is not checked again"
 broken release '/compare-packages.sh/d' "is not compared with the tested one"
 broken release '/check-signed-package.sh/d' "macOS is not asked"
-broken release 's/ref: .*/ref: omnipark/' "something else than the tested commit"
+broken release 's/ref: .*/ref: ospark/' "something else than the tested commit"
 broken release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken release 's/retention-days: 1/retention-days: 90/' "kept longer"
 broken release 's/SIGNING_PAUSE: 10s/SIGNING_PAUSE: 1m/' "the signing step ends before its commands do"
@@ -380,6 +380,6 @@ for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do
     [[ "$(< "$folder/step")" == "commit=$good" ]] || fail "the step names: $(< "$folder/step")"
 done
 [[ "$(git -C "$copy" cat-file -t "$pushed")" == tag ]] || fail "the tag is not annotated"
-stops "was checked out" source_step "$(git -C "$copy" rev-parse refs/remotes/origin/omnipark)"
+stops "was checked out" source_step "$(git -C "$copy" rev-parse refs/remotes/origin/ospark)"
 
 echo "The scripts of a release work, and nothing was signed or sent"
