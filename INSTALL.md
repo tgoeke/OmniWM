@@ -2,7 +2,7 @@
 
 `gather-windows` brings back Mac windows that you can no longer see or reach, for example after you unplugged a display. It moves them to your main display.
 
-It has no window of its own. You type its name in **Terminal**, an application that is already on your Mac. Every command on this page is ready to copy.
+You type its name in **Terminal**, an application that is already on your Mac. Every command here is ready to copy.
 
 > [!WARNING]
 > **This is an experimental personal project. Use it at your own risk.**
@@ -15,58 +15,57 @@ It has no window of its own. You type its name in **Terminal**, an application t
 
 You need:
 
-- **A Mac with Apple silicon and macOS 27 or later.** Choose Apple menu > **About This Mac**. The chip must be an Apple one, such as "Apple M4", and not Intel.
-- **An administrator password** for this Mac, to install it.
+- **A Mac with Apple silicon and macOS 27 or later.** Choose Apple menu > **About This Mac**. The chip must be from Apple, such as "Apple M4", not Intel.
+- **An administrator password** for this Mac.
+
+See also [what it changes on your Mac](#what-it-changes-on-your-mac).
 
 ## 1. Download It
 
-Open the [Releases page](https://github.com/tgoeke/OmniWM/releases). Click the newest file whose name starts with `gather-windows` and ends with `.pkg`. Do not open it yet.
+Open the [Releases page](https://github.com/tgoeke/OmniWM/releases). OmniWM is the larger project that this tool belongs to. You do not need it. Click the newest file whose name starts with `gather-windows` and ends with `.pkg`. Do not open it yet.
 
 ## 2. Check the Download
 
-1. Open Terminal: press Command-Space, type `Terminal` and press Return.
+1. Press Command-Space, type `Terminal` and press Return.
 2. Copy this command, paste it into Terminal and press Return:
 
    ```sh
    spctl --assess --verbose --type install ~/Downloads/gather-windows-*.pkg
    ```
 
-   The answer must contain `accepted` and `Notarized Developer ID`. Then Apple has scanned the file for harmful software, and nobody has changed it since.
+   If macOS asks whether Terminal may open your Downloads folder, allow it. The answer must contain `accepted` and `Notarized Developer ID`. Then Apple has scanned the file, and nobody has changed it since.
 3. If you like, also compare the checksum, a kind of fingerprint:
 
    ```sh
    shasum -a 256 ~/Downloads/gather-windows-*.pkg
    ```
 
-   The long code at the start of the answer must be the same as the checksum on the Releases page.
+   The long code must be the same as the checksum on the Releases page.
 
-If Terminal says `no matches found`, the file is not in your Downloads folder. Move it there and try again. **If a check gives another answer, do not open the file.** Tell the person who sent you the link.
+If Terminal says `no matches found`, the file is not in your Downloads folder, or Terminal may not look there. **If a check gives another answer, do not open the file.** Tell the person who sent you the link.
 
 ## 3. Install It
 
-Double-click the file in your Downloads folder and follow the steps. macOS asks for your password. On a Mac that is not supported, the installer says so and installs nothing.
+Double-click the file and follow the steps. On a Mac that is not supported, it installs nothing. Nothing opens at the end, and nothing runs in the background.
 
-Nothing opens at the end, and nothing runs in the background.
+## 4. Give the Permission
 
-## 4. Look First
+`gather-windows` needs the macOS permission called Accessibility. **It goes to Terminal, not to `gather-windows`.** So other programs that you run in Terminal can then use it too, for example to click and type in your applications. If that worries you, [take it back](#take-the-permission-back) after each use.
 
-This only lists what would move:
+1. Open **System Settings > Privacy & Security > Accessibility**.
+2. Turn on **Terminal**. If it is not in the list, click **+** and choose it in Applications > Utilities.
+
+If you use another terminal application, turn that on.
+
+## 5. Look First
+
+This lists how many windows of each application would move, and moves nothing:
 
 ```sh
 gather-windows --dry-run
 ```
 
-The first time, it says that Terminal needs the Accessibility permission. The next step solves that.
-
-## 5. Give the Permission
-
-**The permission goes to Terminal, not to `gather-windows`.** So every other program that you run in Terminal can then control your Mac too. You can [take it back](#take-the-permission-back) after each use.
-
-1. Open **System Settings > Privacy & Security > Accessibility**.
-2. Turn on **Terminal**. If it is not in the list, click **+** and choose it in Applications > Utilities. macOS may ask for your password.
-3. Go back to Terminal and run the command of step 4 again. If the same message appears, quit Terminal, open it again and repeat the command.
-
-If you use another terminal application, the message names that one. Turn it on instead.
+If it still asks for the permission, quit Terminal, open it again and repeat the command. [What the Messages Mean](#what-the-messages-mean) explains every answer.
 
 ## 6. Bring the Windows Back
 
@@ -76,7 +75,7 @@ Save your work. Then run:
 gather-windows
 ```
 
-Do not touch the windows until it ends, usually within about eight seconds. There is no undo, but you can drag the windows anywhere. If you do not see one, it may be behind another.
+Do not touch the windows until it ends, usually within about eight seconds. There is no undo, but you can drag them anywhere. A missing one may be behind another.
 
 ## What It Cannot Do
 
@@ -84,15 +83,19 @@ Do not touch the windows until it ends, usually within about eight seconds. Ther
 - **It leaves minimized, fullscreen and hidden windows alone.** To see a minimized window, click it in the Dock.
 - **It does not move dialogs or panels,** but it says if one is out of reach.
 
-This moves **all** ordinary windows to the main display, also those that you can see. **One can then completely cover another:**
+## Move All Windows
+
+This moves **all** ordinary windows to the main display, also those that you can see. **One can then completely cover another.**
 
 ```sh
 gather-windows --all
 ```
 
+To look first, add `--dry-run` at the end.
+
 ## What the Messages Mean
 
-Numbers and application names are examples. Every normal run ends with the first two messages.
+Numbers and names are examples. Most runs end with the first two messages.
 
 | Message | What It Means | What to Do |
 | --- | --- | --- |
@@ -102,7 +105,7 @@ Numbers and application names are examples. Every normal run ends with the first
 | `Would move 2 windows to the main display:` | The list of `--dry-run`. Nothing was moved | To move them, run `gather-windows` |
 | `Moved 2 windows to the main display:` | It worked | Nothing |
 | `Every window is already on the main display.` | `--all` found nothing to move | Nothing |
-| `Terminal needs the Accessibility permission to move windows.` | macOS does not allow it yet | Follow [step 5](#5-give-the-permission) |
+| `Terminal needs the Accessibility permission to move windows.` | macOS does not allow it yet | Follow [step 4](#4-give-the-permission) |
 | `zsh: command not found: gather-windows` | It is not installed, or the name has a typing mistake | Copy the command from this page. If that does not help, repeat step 3 |
 | `gather-windows: unknown option --dryrun` | The part after the name has a typing mistake. Nothing was moved | Copy the command from this page |
 | `Moved 1 window to the main display, but not wholly into view, or with the wrong size:` | The application did not accept the place or the size | Drag the window or change its size yourself |
@@ -137,7 +140,7 @@ If the [Releases page](https://github.com/tgoeke/OmniWM/releases) has a newer on
 
 ## Remove It
 
-Run these four commands in Terminal, one after the other. They delete only what the installer added. The first one asks for your password, and shows nothing while you type it.
+Run these four commands in Terminal, one after the other. They delete only what the installer added. Terminal asks for your password, but shows nothing while you type it.
 
 ```sh
 sudo rm /usr/local/bin/gather-windows
@@ -155,14 +158,16 @@ sudo rmdir /usr/local/share/doc/gather-windows
 sudo pkgutil --forget omnipark.gather-windows
 ```
 
+The first three print nothing if they worked. The last one says `Forgot package`.
+
 Then [take the permission back](#take-the-permission-back). To delete the logs too, choose **Go > Go to Folder** in Finder, paste `~/Library/Logs`, and move the folder `omnipark` to the Trash.
 
 ## What It Changes on Your Mac
 
 - **Windows:** it moves them, and makes one smaller if it is too large for the display.
-- **Logs:** each run writes one small text file in `~/Library/Logs/omnipark`, but `--dry-run` writes none. It has application names, the places of windows, and times of clicks and key presses. It never has window titles or what you typed. The newest 50 are kept.
+- **Logs:** each run writes one small text file in `~/Library/Logs/omnipark`, but `--dry-run` writes none. It has application names, the places of windows, and when you clicked or pressed a key during the run. That can explain why a window moved. It never has window titles or what you typed. The newest 50 are kept.
 - **Network:** it sends nothing.
 
 ## Report a Problem
 
-Tell the person who sent you the link, because reports on GitHub are turned off. Send the version, the command and the message. A log can help too, but look first at what is in it.
+Tell the person who sent you the link. Reports on GitHub are turned off. Send the version, the command and the message. A log can help too, but read it first.
