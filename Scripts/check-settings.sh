@@ -51,8 +51,8 @@ expect 2 "$mistake" omnipark-check save
 
 # The rescue goes on as far as it can.
 expect 2 "The defaults were used." gather-windows --dry-run
-[[ "$output" == *"$mistake"* ]] || fail "gather-windows did not name the mistake"
-[[ "$output" == *"$refused"* ]] || fail "gather-windows did not go on: $output"
+[[ "$output" == *"$mistake"*"The defaults were used."* ]] || fail "gather-windows did not name the mistake"
+[[ "$output" == *"$refused"*"Nothing was moved."* ]] || fail "gather-windows did not go on: $output"
 
 # Nor does a message that nobody reads, however long it is. The command ends by itself after 9.5 seconds.
 awk 'BEGIN { printf "{"; for (i = 0; i < 9000; i++) printf "%s\"n%d\":1", i ? "," : "", i; print "}" }' > "$file"

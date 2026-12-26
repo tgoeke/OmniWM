@@ -138,12 +138,15 @@ refuses "exactly one Developer ID Installer certificate" "$folder/one.p12" "$pas
 : > "$folder/index"
 echo "unique_subject = no" > "$folder/index.attr"
 echo 05 > "$folder/serial"
-for key in root-key intermediate-key leaf; do
+# The first has the key for signing, and the others are from before a renewal.
+for i in {0..20}; do
+    key=root-key
+    [[ $i != 0 ]] || key=leaf
     ssl req -new -key "$folder/$key" -subj "$(name Installer)" -config "$folder/openssl.cnf" -out "$folder/request"
     ssl ca -batch -selfsign -keyfile "$folder/$key" -config "$folder/openssl.cnf" -extensions Installer -notext \
-        -startdate 200101000000Z -enddate 210101000000Z -in "$folder/request" -out "$folder/expired-$key"
+        -startdate 200101000000Z -enddate 210101000000Z -in "$folder/request" -out "$folder/expired-$i"
 done
-bundle "$folder/expired.p12" "$folder/Application" "$folder/expired-leaf"
+bundle "$folder/expired.p12" "$folder/Application" "$folder/expired-0"
 refuses "The Developer ID Installer certificate has expired." "$folder/expired.p12" "$password"
 
 content() { pkgutil --expand-full "$1" "$2"; }
@@ -244,10 +247,10 @@ for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
     [[ "$output" == *"$name is only for tests"* && ! -e "$TRIES" ]] || fail "$name: $output"
 done
 
-# As if the owner exported Apple's certificate too, and those from before two renewals, whose keys are gone. macOS lists
-# them in a random order.
+# As if the owner exported Apple's certificate too, and older ones without their key. macOS lists them in a
+# random order. With 20 of them, a check of the wrong one is nearly always seen.
 ssl x509 -inform der -in Installer/DeveloperIDG2CA.cer -out "$folder/between"
-bundle "$folder/between.p12" "${both[@]}" "$folder/expired-root-key" "$folder/expired-intermediate-key" "$folder/between"
+bundle "$folder/between.p12" "${both[@]}" "$folder"/expired-[1-9]* "$folder/between"
 signs "$folder/between.p12" "$password" program "$tested" "$folder/between.pkg" ||
     { cat "$folder/said" >&2; fail "another certificate in the file of the owner stopped the signing"; }
 
