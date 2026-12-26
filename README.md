@@ -15,8 +15,8 @@ one.
 ## Install
 
 OmniSpaceWM uses `~/.config/omnispacewm`. Launch the app once first, so that the folder exists, and [make a
-backup](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#make-a-backup) of it. The backup closes the app,
-so open it again.
+backup](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#make-a-backup) of it. The last step of the
+backup opens the app again.
 
 1. In Terminal, go to the folder that holds your `OmniSpaceWM` folder, and get the script:
 
@@ -49,8 +49,9 @@ folder that holds both, run:
 OMNIWM_BRANCH=main config/tests/run.sh
 ```
 
-This type-checks against the definitions in the `main` branch and runs the behavior tests with a stub of the OmniWM API, in
-the Luau VM that OmniWM vendors. Without `OMNIWM_BRANCH`, it uses the `dev` branch. It needs the tools that `make setup`
+This type-checks against the definitions in the `main` branch of your `OmniSpaceWM` folder. Then it runs the behavior tests
+with a stub of the script interface `omniwm`, in the Luau VM from the same folder. For the definitions of the `dev` branch, use
+`OMNIWM_BRANCH=origin/dev`. Without `OMNIWM_BRANCH`, it needs a local branch `dev`, which a new clone does not have. It needs the tools that `make setup`
 installed when you built the app. The tests use their own group, so adding groups does not require changing them, and your
 own groups are not tried.
 
@@ -95,9 +96,10 @@ you are; the last paragraph of this section gives the exceptions.
 
 - A window moves about two seconds after the last group window opened (`SETTLE_SECONDS`), so that the app can finish taking
   focus first. If the new window had focus, focus returns to another window on your workspace.
-- Only windows from the launch move. Once an app has a tiled window and that quiet time has passed, its later windows are
-  yours. A floating window may be a splash screen, so the script keeps watching for the main one. An app that only opens
-  floating windows, such as Calculator, is watched until the deadline.
+- While the script waits for an app, any new window of that app can move, also one that you opened yourself. Once the app
+  has a tiled window and that quiet time has passed, its later windows stay where they open. A floating window may be a
+  splash screen, so the script keeps watching for the main one. An app that only opens floating windows, such as
+  Calculator, is watched until the deadline.
 - A window you have already moved or closed, or that is in native fullscreen, is left alone.
 - If OmniSpaceWM refuses a move, for example while Overview is open, it shows a notice and the script tries again until the
   deadline.
@@ -178,8 +180,8 @@ The `rank` form matches the branches `main` and `dev`. It has not been tried in 
 
 ## Roll back
 
-- **Script only:** in the config folder, rename `init.luau` to a name that is not used yet, such as `init.luau.off`, or
-  put the previous one back. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
+- **Script only:** rename `~/.config/omnispacewm/init.luau` to a name that is not used yet, such as `init.luau.off`, or put
+  the previous one back. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
 - **Everything:** see [Restore Everything](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#restore-everything).
 
 ## Not verified on the host
