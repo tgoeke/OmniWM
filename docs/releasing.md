@@ -76,7 +76,7 @@ The program is built once. The one that passed the checks is the one that is sig
 
 Nothing starts the signed program in that job, because a program could change the file that is about to be published.
 
-Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and the command from `INSTALL.md`.
+Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and two commands from `INSTALL.md`: the check of the download, and the question before a removal.
 
 ## When a Step Fails
 

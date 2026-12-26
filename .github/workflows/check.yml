@@ -162,14 +162,15 @@ jobs:
 
           # The commands of the instructions, with a file that somebody added.
           diff - <(sed -nE 's/^ +((sudo|codesign) .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
-          codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
+          codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13]' /usr/local/bin/gather-windows
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           sudo rmdir /usr/local/share/doc/gather-windows
           sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
           COMMANDS
           sudo touch "$documents/notes.txt"
-          codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
+          # This package has no Developer ID, so the first command stops here. check-signed-package.sh tries it on a release.
+          if eval "$(sed -nE 's/^ +(codesign .+)$/\1/p' "$documents/Instructions.txt")"; then fail "A build without a Developer ID counts as the released program"; fi
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi

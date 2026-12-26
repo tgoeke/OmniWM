@@ -3,6 +3,8 @@
 # Usage: check-signed-package.sh PACKAGE
 set -euo pipefail
 package="$1"
+# What the instructions ask before a removal.
+question="$(sed -nE "s/^ +(codesign .+) \/usr\/local\/bin\/gather-windows$/\1/p" "$(dirname "$0")/../Installer/Instructions.txt")"
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 
@@ -28,6 +30,7 @@ programs="$(find "$folder/content" -type f -path '*/usr/local/bin/*')"
 while IFS= read -r program; do
     codesign --verify --strict -R='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]' \
         "$program" 2> /dev/null || fail "the program in it is not signed with a Developer ID."
+    [[ -n "$question" ]] && eval "$question \"\$program\"" 2> /dev/null || fail "the instructions take its program for another one."
     answer="$(codesign -dvv "$program" 2>&1)"
     has $'\nTimestamp=' "the signature of the program has no secure timestamp."
     has "(runtime)" "the program does not use the hardened runtime."

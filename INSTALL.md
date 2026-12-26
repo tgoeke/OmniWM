@@ -166,7 +166,7 @@ If you still see the old version, this shows the one that you installed. Use thi
 Paste these commands one at a time, and press Return after each. First check that nothing else has replaced the program since. **If this prints anything, stop,** because the next commands would delete something else:
 
 ```sh
-codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
+codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13]' /usr/local/bin/gather-windows
 ```
 
 Terminal may ask for your password, but shows nothing while you type it. **If one of the next two fails, stop** and ask whoever sent you the link.
