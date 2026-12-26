@@ -747,7 +747,8 @@ public final class ParkingTest {
                 + "Press Ctrl-C to stop.")
         let corner = parkingCorner(at: place)
         for index in windows.indices {
-            try checkOnce(at: place)
+            // Measuring the windows that are hidden already takes time, and the parking display can go meanwhile.
+            repeat { try checkOnce(at: place) } while !isStillReady(at: place)
             let offset = CGFloat(index % 20) * Placement.offset
             let target = CGPoint(x: corner.x + offset, y: corner.y + offset)
             let number = windows[index].window.number
@@ -758,6 +759,12 @@ public final class ParkingTest {
             _ = mac.wait(for: number, limits: limits) { $0.distance(from: CGRect(origin: target, size: $0.size)) <= 1 }
             windows[index].hiddenSince = mac.now
         }
+    }
+
+    /// If not, `checkOnce` says why or waits.
+    private func isStillReady(at place: ParkingPlace) -> Bool {
+        observe()
+        return isCurrent && !hasSlept && !somebodyChangedDisplays && parkingDisplay(in: last)?.frame == place.frame
     }
 
     private func hold(at place: ParkingPlace) throws(Stop) {
@@ -1025,7 +1032,7 @@ public final class ParkingTest {
         func ask(_ index: Int) -> Bool {
             windows[index].selfMoves.forget()
             do {
-                try mac.put(windows[index].window.number, at: windows[index].target, limits: limits) { mayMove(index) } noticing: { size in
+                try mac.put(windows[index].window.number, at: windows[index].target, limits: limits, mayCorrect: { mayMove(index) }) { size in
                     if !size.isWithinOnePoint(of: windows[index].window.frame.size) { windows[index].sizeOnReturn = size }
                 }
                 windows[index].wasAskedBack = true

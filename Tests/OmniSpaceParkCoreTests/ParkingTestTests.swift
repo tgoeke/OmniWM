@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import OmniSpaceParkSettings
 import Testing
 
@@ -142,6 +143,39 @@ import Testing
         let report = try run()
         #expect(report.status == 2 && report.text.contains("The parking display moved or disappeared"), "\(report.text)")
         #expect(mac.movedWindows.isEmpty && mac.origins.count == 1)
+    }
+
+    /// While the first window is measured, before the second one is hidden.
+    @Test(arguments: [true, false]) func c2_hidesNoWindowAfterTheDisplayHasGone(_ isMoved: Bool) throws {
+        var looksLater = 0
+        mac.onLook = { [mac] number in
+            guard number == 500, looksLater < 2, mac.actions.contains(where: { if case .position(500, _) = $0 { true } else { false } })
+            else { return }
+            // The first look waits for the window to arrive, and the second one measures it.
+            looksLater += 1
+            guard looksLater == 2 else { return }
+            if isMoved { mac.move(FakeParkingMac.parkingID, to: CGPoint(x: 5052, y: 0)) } else { mac.unplug(FakeParkingMac.parkingID) }
+        }
+        let report = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        #expect(looksLater == 2 && report.text.contains("The parking display moved or disappeared"), "\(report.text)")
+        #expect(mac.movedWindows == [500])
+    }
+
+    /// macOS moves the window when the parking display goes. During its return somebody clicks, so its size is not
+    /// corrected, and nothing waits for that.
+    @Test func c7_waitsForNoCorrectionThatItDidNotAskFor() throws {
+        func end(_ json: String) throws -> Duration {
+            let (mac, edge) = (FakeParkingMac(), rect(-2301, 624, 1680, 930))
+            mac.add(1, notes, edge)
+            mac.onRemove = {
+                mac.windowsByNumber[1]?.frame = rect(-2160, 624, 1900, 1100)
+                mac.onMove = { _ in mac.lastInput = mac.awake }
+            }
+            _ = try #require(ParkingTest(.apps(nil, putBack: false), on: mac, settings: try Settings(json: Data(json.utf8)))).run()
+            #expect(mac.actions.suffix(3) == [.remove, .position(1, edge.origin), .closeWindows] && mac.lastInput != nil)
+            return mac.now
+        }
+        #expect(try end(#"{ "parking.windowArrives": 9 }"#) == end("{}"))
     }
 
     @Test func c2_stopsIfTheParkingDisplayIsAMirror() throws {
