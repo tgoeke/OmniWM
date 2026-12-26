@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the programs with settings files in a temporary home folder. It opens and moves no window:
-# parktest only lists, omnipark-check is refused, and gather-windows runs with --dry-run. Even if that option
+# parktest only lists, ospark-check is refused, and gather-windows runs with --dry-run. Even if that option
 # were broken, without-windows.sh lets no program reach a window. So gather-windows always says that it needs
 # the permission, which it finds out after it has read the options and before it says what is wrong with the file.
 # `make build` builds them first.
@@ -47,7 +47,7 @@ expect 2 "$mistake" parktest settings
 expect 2 "  parking.timeHidden: 20 s (default" parktest settings
 expect 2 "$mistake" parktest plan
 expect 2 "No window was moved and no display was created." parktest plan
-expect 2 "$mistake" omnipark-check save
+expect 2 "$mistake" ospark-check save
 
 # The rescue goes on as far as it can.
 expect 2 "The defaults were used." gather-windows --dry-run

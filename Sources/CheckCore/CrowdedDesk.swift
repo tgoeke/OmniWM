@@ -15,7 +15,7 @@ public struct ParktestRun: Sendable {
     }
 }
 
-/// What `omnipark-check many` needs besides. Tests use one with invented windows.
+/// What `ospark-check many` needs besides. Tests use one with invented windows.
 @MainActor public protocol CrowdedDesk: Desk {
     /// Somebody pressed Ctrl-C. The test applications are then closed already, or will be in a moment.
     var wasStopped: Bool { get }

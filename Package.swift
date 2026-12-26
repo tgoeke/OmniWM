@@ -4,62 +4,62 @@ import PackageDescription
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
-    name: "omnipark",
+    name: "ospark",
     platforms: [.macOS("27.0")],
     targets: [
         // Every wait and timeout, and nothing else, because the check command uses it too.
-        .target(name: "OmniparkSettings", swiftSettings: strict),
-        .testTarget(name: "OmniparkSettingsTests", dependencies: ["OmniparkSettings"], swiftSettings: strict),
+        .target(name: "OmniSpaceParkSettings", swiftSettings: strict),
+        .testTarget(name: "OmniSpaceParkSettingsTests", dependencies: ["OmniSpaceParkSettings"], swiftSettings: strict),
         // Decisions only. It makes no macOS calls.
-        .target(name: "OmniparkCore", dependencies: ["OmniparkSettings", "TestAppCore"], swiftSettings: strict),
+        .target(name: "OmniSpaceParkCore", dependencies: ["OmniSpaceParkSettings", "TestAppCore"], swiftSettings: strict),
         // The only code that touches the private macOS display classes.
         .target(name: "CVirtualDisplay", cSettings: [.treatAllWarnings(as: .error)]),
         .target(
-            name: "OmniparkMac", dependencies: ["CVirtualDisplay", "OmniparkCore", "OmniparkSettings", "TestAppCore"],
+            name: "OmniSpaceParkMac", dependencies: ["CVirtualDisplay", "OmniSpaceParkCore", "OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
         .executableTarget(
-            name: "gather-windows", dependencies: ["OmniparkCore", "OmniparkMac", "OmniparkSettings"],
+            name: "gather-windows", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings"],
             swiftSettings: strict, plugins: ["SourceVersion"]),
         // Reads VERSION and the commit before every build, for `gather-windows --version`.
         .plugin(name: "SourceVersion", capability: .buildTool()),
         .executableTarget(
-            name: "parktest", dependencies: ["OmniparkCore", "OmniparkMac", "OmniparkSettings"],
+            name: "parktest", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings"],
             swiftSettings: strict),
         .testTarget(
-            name: "OmniparkMacTests",
-            dependencies: ["CVirtualDisplay", "LogProbe", "OmniparkCore", "OmniparkMac", "OmniparkSettings", "TestAppCore"],
+            name: "OmniSpaceParkMacTests",
+            dependencies: ["CVirtualDisplay", "LogProbe", "OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
         // Writes a log about invented windows, so that a test can kill it.
         .executableTarget(
-            name: "LogProbe", dependencies: ["OmniparkCore", "OmniparkMac"],
+            name: "LogProbe", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac"],
             path: "Tests/LogProbe", swiftSettings: strict),
         .testTarget(
-            name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "OmniparkMac", "OmniparkSettings", "TestAppCore"],
+            name: "OmniSpaceParkCoreTests", dependencies: ["OmniSpaceParkCore", "OmniSpaceParkMac", "OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
-        // Judges the results of gather-windows, so it must not use OmniparkCore.
-        .target(name: "CheckCore", dependencies: ["OmniparkSettings", "TestAppCore"], swiftSettings: strict),
+        // Judges the results of gather-windows, so it must not use OmniSpaceParkCore.
+        .target(name: "CheckCore", dependencies: ["OmniSpaceParkSettings", "TestAppCore"], swiftSettings: strict),
         .executableTarget(
-            name: "omnipark-check", dependencies: ["CheckCore", "OmniparkSettings", "TestAppCore"],
+            name: "ospark-check", dependencies: ["CheckCore", "OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
         .testTarget(
-            name: "CheckCoreTests", dependencies: ["CheckCore", "OmniparkCore", "OmniparkSettings", "TestAppCore"],
+            name: "CheckCoreTests", dependencies: ["CheckCore", "OmniSpaceParkCore", "OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
         .testTarget(
-            name: "OmniparkCheckTests", dependencies: ["CheckCore", "OmniparkMac", "OmniparkSettings", "omnipark-check"],
+            name: "OmniSpaceParkCheckTests", dependencies: ["CheckCore", "OmniSpaceParkMac", "OmniSpaceParkSettings", "ospark-check"],
             swiftSettings: strict),
         // Says whether tests that need more than a GitHub Mac has must be skipped.
         .target(name: "GitHubRunner", path: "Tests/GitHubRunner", swiftSettings: strict),
         .testTarget(name: "GitHubRunnerTests", dependencies: ["GitHubRunner"], swiftSettings: strict),
-        .target(name: "TestAppCore", dependencies: ["OmniparkSettings"], swiftSettings: strict),
+        .target(name: "TestAppCore", dependencies: ["OmniSpaceParkSettings"], swiftSettings: strict),
         .executableTarget(
-            name: "omnipark-testapp", dependencies: ["OmniparkSettings", "TestAppCore"],
+            name: "ospark-testapp", dependencies: ["OmniSpaceParkSettings", "TestAppCore"],
             swiftSettings: strict),
         // A program without a window, so that closing can be tested with real processes.
         .executableTarget(
             name: "WatchdogProbe", dependencies: ["TestAppCore"],
             path: "Tests/WatchdogProbe", swiftSettings: strict),
         .testTarget(
-            name: "TestAppCoreTests", dependencies: ["OmniparkSettings", "TestAppCore", "WatchdogProbe"],
+            name: "TestAppCoreTests", dependencies: ["OmniSpaceParkSettings", "TestAppCore", "WatchdogProbe"],
             swiftSettings: strict),
     ],
     swiftLanguageModes: [.v6]

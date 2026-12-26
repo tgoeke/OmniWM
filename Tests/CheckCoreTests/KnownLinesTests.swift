@@ -1,9 +1,9 @@
 import CoreGraphics
-import OmniparkSettings
+import OmniSpaceParkSettings
 import Testing
 
 @testable import CheckCore
-@testable import OmniparkCore
+@testable import OmniSpaceParkCore
 
 /// With what the two tools really print. If a line of theirs changes, this says which one the check must learn.
 @Suite struct KnownLinesTests {

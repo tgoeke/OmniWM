@@ -86,5 +86,5 @@ rules="$content/Distribution"
 
 echo "- The checks of the built program also pass for the one in the package"
 mkdir "$folder/programs"
-cp "$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"/{parktest,omnipark-check} "$program" "$folder/programs"
+cp "$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"/{parktest,ospark-check} "$program" "$folder/programs"
 for check in gather-options settings log; do "Scripts/check-$check.sh" "$folder/programs" | sed 's/^/  /'; done

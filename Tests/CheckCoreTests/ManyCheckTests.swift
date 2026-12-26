@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import OmniparkCore
-import OmniparkSettings
+import OmniSpaceParkCore
+import OmniSpaceParkSettings
 import Testing
 
 @testable import CheckCore

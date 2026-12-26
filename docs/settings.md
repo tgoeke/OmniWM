@@ -16,17 +16,17 @@ Find your command:
 
 - [Parking trials](#parking-parktest): `parking`
 - [Lost-window rescue](#rescue-gather-windows): `rescue`
-- [The check command](#check-omnipark-check): `check`
+- [The check command](#check-ospark-check): `check`
 - [Test applications](#testapps-test-applications): `testApps`
 
 ## Rules
 
 - **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
 - **If the file has a mistake,** the output names each one and what is accepted.
-  - `omnipark-check` and every `parktest` command except `restore`, `settings` and `log`, so also `plan`, stop at once. They open and move nothing, and exit with `2`.
+  - `ospark-check` and every `parktest` command except `restore`, `settings` and `log`, so also `plan`, stop at once. They open and move nothing, and exit with `2`.
   - `gather-windows`, `parktest restore` and the test applications continue with **all** of the defaults. `gather-windows` names the mistakes after the rescue.
 - **`--hold`** wins over `parking.timeHidden`.
-- **Results name the changes:** `parktest`, `omnipark-check rescue` and `omnipark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
+- **Results name the changes:** `parktest`, `ospark-check rescue` and `ospark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
 
 ### Which Limits Must I Change Together?
 
@@ -39,7 +39,7 @@ Times that depend on each other are checked together. The output says which one 
   | `rescue.moving` | The time until the last window is moved |
   | `rescue.whole` | The whole run |
   | `rescue.macOSDoesNotAnswer` | The time until the command gives up because macOS itself does not answer |
-  | `check.rescueTime` | How long a rescue may take in `omnipark-check` |
+  | `check.rescueTime` | How long a rescue may take in `ospark-check` |
   | `check.timeFrozen` | How long the frozen test application does not answer |
 
 - **For a longer wait after sleep,** `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
@@ -79,7 +79,7 @@ Times that depend on each other are checked together. The output says which one 
 
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
-| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. omnipark-check uses it too |
+| `rescue.request` | 1 s | 0.1 to 5 s | For an application to answer one request. ospark-check uses it too |
 | `rescue.reading` | 4 s | 0.5 to 20 s | From the start until the windows of every application are read |
 | `rescue.moving` | 7.5 s | 1 to 24 s | From the start until the last window is moved |
 | `rescue.whole` | 8 s | 1.5 to 25 s | From the start until the end |
@@ -88,7 +88,7 @@ Times that depend on each other are checked together. The output says which one 
 | `rescue.macOSDoesNotAnswer` | 9.5 s | 2 to 27 s | From the start until the command gives up because macOS itself does not answer |
 | `rescue.log` | 0.2 s | 0.01 to 1 s | The longest that writing the log may hold up a rescue in all, and once more at its end |
 
-## `check`: `omnipark-check`
+## `check`: `ospark-check`
 
 | Name | Default | Accepts | What It Is For |
 | --- | --- | --- | --- |
@@ -125,4 +125,4 @@ Times that depend on each other are checked together. The output says which one 
 | `testApps.pauseBetweenParentChecks` | 0.25 s | 0.05 to 1 s | Between two looks at whether the program that started it still runs |
 | `testApps.longestRun` | 4200 s | 3900 to 86400 s, whole numbers only | After this time a test application closes itself |
 
-A test fails if these tables differ from the list in `OmniparkSettings`, or if a fixed wait is added to the code.
+A test fails if these tables differ from the list in `OmniSpaceParkSettings`, or if a fixed wait is added to the code.

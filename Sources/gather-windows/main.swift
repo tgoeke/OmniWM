@@ -1,7 +1,7 @@
 import Foundation
-import OmniparkCore
-import OmniparkMac
-import OmniparkSettings
+import OmniSpaceParkCore
+import OmniSpaceParkMac
+import OmniSpaceParkSettings
 import Synchronization
 
 let start = ContinuousClock.now

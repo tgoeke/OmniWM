@@ -1,7 +1,7 @@
 import Foundation
-import OmniparkCore
-import OmniparkMac
-import OmniparkSettings
+import OmniSpaceParkCore
+import OmniSpaceParkMac
+import OmniSpaceParkSettings
 
 // Output that nobody reads must not end the test before the windows are back.
 signal(SIGPIPE, SIG_IGN)
@@ -21,7 +21,7 @@ if command == .log {
     exit(answer.status)
 }
 
-// omnipark-check starts it too, with its own settings.
+// ospark-check starts it too, with its own settings.
 let file = SettingsFile.fromStarter()
 if let answer = ParkingReport.withoutMac(command, settings: file) {
     say(answer.text, to: command == .settings ? STDOUT_FILENO : STDERR_FILENO)

@@ -1,18 +1,18 @@
 #!/bin/bash
-# Starts omnipark-check with bad arguments only, so it opens no window and saves nothing.
+# Starts ospark-check with bad arguments only, so it opens no window and saves nothing.
 # without-windows.sh makes sure of it, even if the arguments were accepted. `make build` builds it first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 read -r -a flags <<< "${SWIFT_FLAGS:-}"
-program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/omnipark-check"
+program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/ospark-check"
 
 refuses() {
     local status=0 output errors
     output="$(Scripts/without-windows.sh "$program" "$@" 2>/dev/null)" || status=$?
     errors="$(Scripts/without-windows.sh "$program" "$@" 2>&1 >/dev/null)" || true
-    if [[ $status -ne 2 || -n "$output" || "$errors" != "omnipark-check: expected "*"Usage:"* ]]; then
-        echo "FAILED: omnipark-check $*: status $status, output: $output$errors" >&2
+    if [[ $status -ne 2 || -n "$output" || "$errors" != "ospark-check: expected "*"Usage:"* ]]; then
+        echo "FAILED: ospark-check $*: status $status, output: $output$errors" >&2
         exit 1
     fi
 }
@@ -32,4 +32,4 @@ refuses many --windows 50 --windows 100
 refuses many --keep-open --keep-open
 refuses rescue --keep-open
 
-echo "Bad arguments are refused by omnipark-check"
+echo "Bad arguments are refused by ospark-check"

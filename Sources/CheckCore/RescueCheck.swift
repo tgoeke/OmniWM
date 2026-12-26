@@ -1,5 +1,5 @@
 import CoreGraphics
-import OmniparkSettings
+import OmniSpaceParkSettings
 import TestAppCore
 
 /// Loses test windows, runs `gather-windows` and judges what happened.

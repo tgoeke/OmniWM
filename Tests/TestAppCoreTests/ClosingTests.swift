@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-import OmniparkSettings
+import OmniSpaceParkSettings
 import TestAppCore
 
 @Suite struct ClosingTests {

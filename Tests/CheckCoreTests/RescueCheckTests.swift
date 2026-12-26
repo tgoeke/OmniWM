@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import OmniparkCore
-import OmniparkSettings
+import OmniSpaceParkCore
+import OmniSpaceParkSettings
 import Testing
 
 @testable import CheckCore
@@ -551,10 +551,10 @@ import Testing
             try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
         }
         let wordings = [
-            ("OmniparkCore/Report", "CheckCore/Readiness", ["macOS did not answer", " may not control ", "macOS gave no complete window list"]),
-            ("OmniparkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly", " did not answer", "macOS gave no complete window list", "The displays changed during this run"]),
-            ("OmniparkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
-            ("OmniparkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
+            ("OmniSpaceParkCore/Report", "CheckCore/Readiness", ["macOS did not answer", " may not control ", "macOS gave no complete window list"]),
+            ("OmniSpaceParkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly", " did not answer", "macOS gave no complete window list", "The displays changed during this run"]),
+            ("OmniSpaceParkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
+            ("OmniSpaceParkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),
         ]
         for (tool, check, texts) in wordings {
             let (said, looked) = (try text(tool), try text(check))

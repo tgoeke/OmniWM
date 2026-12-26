@@ -1,5 +1,5 @@
 import Foundation
-import OmniparkSettings
+import OmniSpaceParkSettings
 
 /// Decides when a test application must close itself.
 public struct ClosingRule: Sendable {

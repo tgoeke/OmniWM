@@ -1,5 +1,5 @@
 import CoreGraphics
-import OmniparkSettings
+import OmniSpaceParkSettings
 import TestAppCore
 
 /// The numbers are those of the acceptance criteria in story S1.09. The crash, 4, is made by hand, and only with

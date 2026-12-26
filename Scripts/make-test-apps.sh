@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 read -r -a flags <<< "${SWIFT_FLAGS:-}"
-xcrun swift build ${flags[@]+"${flags[@]}"} --product omnipark-testapp
-program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/omnipark-testapp"
+xcrun swift build ${flags[@]+"${flags[@]}"} --product ospark-testapp
+program="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)/ospark-testapp"
 
 for word in Windows Frozen Fighter Reopener; do
     lower="$(printf '%s' "$word" | tr '[:upper:]' '[:lower:]')"

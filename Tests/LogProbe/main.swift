@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import OmniparkCore
-import OmniparkMac
+import OmniSpaceParkCore
+import OmniSpaceParkMac
 
 // Usage: LogProbe HOME REQUESTS. Asks an invented window to move, writes the log in the folder HOME, and never gets
 // an answer to the last request. The test then ends it with a signal. With 0 requests, it sends itself Ctrl-C and ends

@@ -24,7 +24,7 @@ How to build and check the omnipark tools. You need an Apple silicon Mac with ma
 make check
 ```
 
-This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`omnipark-check rescue`](#check-a-rescue).
+This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`ospark-check rescue`](#check-a-rescue).
 
 ## What GitHub Checks
 
@@ -40,7 +40,7 @@ A run can also fail after about 15 minutes with "The job was not acquired by Run
 | The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
 | Installing, updating and removing the package | Yes | Never |
 | `make check-signing`, which tries the signing with certificates made for the test | Yes, as `check-signing.sh full` | Yes, except signing the package itself |
-| `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
+| `make live-check`, `ospark-check rescue` and `ospark-check many`, which open and move real windows | Never | Yes, when you start them |
 
 The last step, "List what did not run", names every skipped test with its reason, or says that the tests did not start. One test is always skipped on GitHub, only to show that the list works.
 
@@ -72,7 +72,7 @@ This builds an installer package with `gather-windows`, the license and the [ins
 
 ## Build the Tools for Live Checks
 
-`omnipark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. So build everything first, in the main folder of this repository:
+`ospark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. So build everything first, in the main folder of this repository:
 
 ```sh
 make apps
@@ -83,7 +83,7 @@ xcrun swift build -c release
 
 ## Check a Rescue
 
-`omnipark-check rescue` opens small test windows, loses some of them, runs `gather-windows` and prints one line for each criterion: passed, FAILED or not run, with the measurement. It should take about half a minute.
+`ospark-check rescue` opens small test windows, loses some of them, runs `gather-windows` and prints one line for each criterion: passed, FAILED or not run, with the measurement. It should take about half a minute.
 
 **Before you start:** [build the tools](#build-the-tools-for-live-checks) and ask the owner of the Mac. Do not move, open or close windows while it runs, because the check cannot tell who did it and would report a failure.
 
@@ -100,7 +100,7 @@ xcrun swift build -c release
 If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
 
 ```sh
-.build/release/omnipark-check rescue
+.build/release/ospark-check rescue
 ```
 
 **To stop,** press Ctrl-C. That closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
@@ -117,7 +117,7 @@ The counts of skipped windows are checked in every run while such test windows a
 
 ## Check Many Windows
 
-`omnipark-check many` tries `gather-windows` and `parktest` with up to 200 real test windows. **For a while it also hides your own windows,** all ordinary ones in view except those of the terminal application, for 20 seconds by default. [Prepare the Mac and follow the steps](#steps-for-the-runs-with-50-100-and-200-windows).
+`ospark-check many` tries `gather-windows` and `parktest` with up to 200 real test windows. **For a while it also hides your own windows,** all ordinary ones in view except those of the terminal application, for 20 seconds by default. [Prepare the Mac and follow the steps](#steps-for-the-runs-with-50-100-and-200-windows).
 
 | Option | What It Does |
 | --- | --- |
@@ -173,10 +173,10 @@ About ten minutes in all. Do not use the Mac during a run. The screens may blink
 1. If a `parktest` is running, wait until it ends. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
 2. In the main folder of this repository, [build everything](#build-the-tools-for-live-checks).
 3. Do step 1 of [Update](../README.md#update), with `.build/release/parktest` for `parktest`. Go on when `parktest-positions.json` is not there any more.
-4. Run `.build/release/omnipark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
+4. Run `.build/release/ospark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
 5. Go on only if every numbered line begins with `passed`, the count at the end is `0 failed, 0 not run`, and your windows are where they were. Other lines can follow. On the desk setup in [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md), expect one under `parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure. Otherwise stop here and keep the output.
 6. Do the same with `--windows 100`, and check the same things.
-7. Do the same with 200 windows, and leave them open for the crash test: `.build/release/omnipark-check many --windows 200 --keep-open`. `gather-windows` may need more than one run. That is a result, not a failure. The results appear, and the test windows stay open.
+7. Do the same with 200 windows, and leave them open for the crash test: `.build/release/ospark-check many --windows 200 --keep-open`. `gather-windows` may need more than one run. That is a result, not a failure. The results appear, and the test windows stay open.
 8. Keep the output of every run. The results are saved nowhere else.
 
 ### Steps for the Crash Test
@@ -202,9 +202,9 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 
 ## Check Another Command
 
-1. Run `.build/release/omnipark-check save`.
+1. Run `.build/release/ospark-check save`.
 2. Run the other command.
-3. Run `.build/release/omnipark-check compare`.
+3. Run `.build/release/ospark-check compare`.
 
 `compare` names each application with a window that has another position or size, or says that none moved. Windows that were opened, closed, hidden or shown in between are listed, but do not count as moved. Test applications are listed separately and do not change the exit status. Panels and small windows are included. Menu bars and transparent windows are not. A low window as wide as the display and at its top left corner counts as a menu bar while it is hidden. Windows smaller than 100 by 50 points that were opened, closed, hidden or shown are not listed, because small helper windows come and go all the time.
 
@@ -280,13 +280,13 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 
 | Part | What It Does |
 | --- | --- |
-| `OmniparkSettings` | Has the list of settings, and reads and checks the file |
-| `OmniparkCore` | Makes the decisions, and holds the order of the steps and the report |
-| `OmniparkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
+| `OmniSpaceParkSettings` | Has the list of settings, and reads and checks the file |
+| `OmniSpaceParkCore` | Makes the decisions, and holds the order of the steps and the report |
+| `OmniSpaceParkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
 | `CVirtualDisplay` | The only code that touches the private display classes |
 | `CheckCore` | Compares and judges. It shares only the settings with `gather-windows`, so that a mistake in one is not repeated in the other |
-| `TestAppCore` | Has the rules of the test applications. `SavedPlace` in it looks for the saved positions, for both `parktest` and `omnipark-check` |
+| `TestAppCore` | Has the rules of the test applications. `SavedPlace` in it looks for the saved positions, for both `parktest` and `ospark-check` |
 
-- **Logs:** `RunLog` in `OmniparkCore` takes the events and writes them, and `KnownCases` finds the cases among them. It shares nothing with the code that moves windows. `LoggedParkingMac` and `LoggedMac` stand between that code and macOS, and pass every request on unchanged.
+- **Logs:** `RunLog` in `OmniSpaceParkCore` takes the events and writes them, and `KnownCases` finds the cases among them. It shares nothing with the code that moves windows. `LoggedParkingMac` and `LoggedMac` stand between that code and macOS, and pass every request on unchanged.
 - **Tests** of `gather-windows` and `parktest` use a fake Mac, so they move no real window. It has its own clocks, and stands in for the test applications, sleep and crashes too. The tests of `CheckCore` give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.
 - **The first versions** of `gather-windows` and `parktest` were deleted on December 24, 2026. Do not restore or copy them from the Git history.

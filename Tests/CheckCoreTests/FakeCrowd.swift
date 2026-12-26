@@ -1,5 +1,5 @@
 import CoreGraphics
-import OmniparkSettings
+import OmniSpaceParkSettings
 import TestAppCore
 
 @testable import CheckCore

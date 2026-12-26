@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `gather-windows` | Brings lost windows back to the main display | [Rescue command](docs/gather-windows.md) |
 | `parktest` | Tries hiding windows on a display that exists only in software. A trial, not for daily use | [Parking test](docs/parktest.md) |
-| `omnipark-check` | Measures what the other two really do, with test windows | [Testing](docs/testing.md) |
+| `ospark-check` | Measures what the other two really do, with test windows | [Testing](docs/testing.md) |
 
 The tools work without OmniWM, and belong to an [unofficial remix](https://github.com/tgoeke/OmniWM) of it. [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md) says what was tried, and on which Mac and displays.
 

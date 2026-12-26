@@ -36,5 +36,5 @@ elif [[ $'\n'"$listed" != *$'\n'"$example"* ]]; then
     status=1
 fi
 echo
-echo "Never part of \`make check\`, because they open and move real windows: \`make live-check\`, \`omnipark-check rescue\` and \`omnipark-check many\`."
+echo "Never part of \`make check\`, because they open and move real windows: \`make live-check\`, \`ospark-check rescue\` and \`ospark-check many\`."
 exit $status

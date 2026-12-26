@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether a file with saved positions is there. `parktest` and `omnipark-check` look in the same way, so that they
+/// Whether a file with saved positions is there. `parktest` and `ospark-check` look in the same way, so that they
 /// never disagree.
 public enum SavedPlace {
     case present(stat), absent

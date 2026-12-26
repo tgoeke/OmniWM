@@ -1,4 +1,4 @@
-/// The options of `omnipark-check many`.
+/// The options of `ospark-check many`.
 public struct ManyOptions: Equatable, Sendable {
     public static let windowRange = 4...200
 
