@@ -18,15 +18,19 @@ The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tg
 
 ## Bring Lost Windows Back
 
-**Did the window disappear during or after a `parktest` run?** If the test still runs, press Ctrl-C once in its terminal and wait until it ends. If the window is still missing, run `parktest restore`, which knows the places of the windows that the test hid. Only if a window is out of reach after that, run `gather-windows`. See [If a Window Is Missing After a Test](docs/parktest.md#if-a-window-is-missing-after-a-test).
+**Did it disappear during or after a `parktest` run?**
 
-**For any other lost window,** [install the tools](#install) if you have not yet, and look first at what would move:
+1. If the test still runs, press Ctrl-C once in its terminal and wait until it ends.
+2. If the window is still missing, run `parktest restore`, which returns the test's windows to their places.
+3. Only if a window is out of reach after that, run `gather-windows`. [Details](docs/parktest.md#if-a-window-is-missing-after-a-test).
+
+**For any other lost window,** [install the tools](#install), save your work and quit OmniSpaceWM or OmniWM. Then look at what would move:
 
 ```sh
 gather-windows --dry-run
 ```
 
-This moves nothing. Then move the windows that are out of reach:
+This counts windows and moves nothing. Then move those out of reach. **There is no undo, and a window that is too large gets smaller:**
 
 ```sh
 gather-windows
@@ -38,7 +42,7 @@ Do not touch the windows until it ends, usually within about eight seconds. It c
 
 Is an earlier version installed? Then follow [Update](#update).
 
-You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`. The build itself downloads and installs nothing.
+You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`.
 
 ```sh
 git clone --branch ospark --single-branch https://github.com/tgoeke/OmniSpaceWM.git ospark
@@ -48,7 +52,7 @@ mkdir -p ~/.local/bin
 cp .build/release/gather-windows .build/release/parktest ~/.local/bin/
 ```
 
-`~/.local/bin` must be in your `PATH`. Keep both commands in the same folder, because `parktest` needs `gather-windows` beside it. Nothing starts at login or stays running.
+If Terminal says `command not found`, type `~/.local/bin/gather-windows` or `~/.local/bin/parktest`. Keep both in the same folder. Nothing starts at login or stays running.
 
 Your terminal needs a [permission](docs/gather-windows.md#the-permission) to control other applications. Without it, `gather-windows` says where to allow it.
 
@@ -67,25 +71,27 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 ## Update
 
-1. If a `parktest` is running, wait until it ends. Then look in `~/Library/Application Support/omnispacewm/ospark` for files whose names begin with `parktest-positions`:
+1. If a `parktest` is running, wait until it ends. A version from before December 26, 2026 keeps its positions in another folder: run its own `parktest restore` before you replace it. Then look in `~/Library/Application Support/omnispacewm/ospark` for files whose names begin with `parktest-positions`:
    - **None:** go on.
    - **Any:** first copy all of them to another folder, because an older version can replace one. Then run `parktest restore; echo $?` with the version that you have, because a later one cannot always use the file. Check your windows. If the last line is not `0` or a window is not back, see [When `parktest restore` Cannot Return a Window](docs/parktest-restore.md).
 2. In the `ospark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
 
 ## Remove
 
-1. Do step 1 of [Update](#update), even if no test was killed: a test that ended normally can also have left a window that did not return.
+1. Do step 1 of [Update](#update), even if no test was killed.
 2. Remove the commands:
 
    ```sh
    rm ~/.local/bin/gather-windows ~/.local/bin/parktest
    ```
 
+   Then [take your terminal's permission back](INSTALL.md#take-the-permission-back).
+
 3. If you like, delete your settings file `~/.config/omnispacewm/ospark.json` and the folder `~/Library/Logs/omnispacewm/ospark`. Delete `~/Library/Application Support/omnispacewm/ospark` only when all windows are back or its files are kept elsewhere. Keep the `omnispacewm` folders: other programs use them too.
 
 ## Work on It
 
-`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `ospark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it, and how the code is divided. [Releasing](docs/releasing.md) says how a signed version is made.
+`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `ospark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it. [Releasing](docs/releasing.md) says how a signed version is made.
 
 ## License
 

@@ -10,7 +10,7 @@ Save your work. If the window is on another desktop (Space), switch to that one 
 gather-windows --dry-run
 ```
 
-Move the windows that are out of reach:
+Move the windows that are out of reach. There is no undo, and a window that is too large for the display gets smaller:
 
 ```sh
 gather-windows

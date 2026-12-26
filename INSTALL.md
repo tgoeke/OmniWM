@@ -1,11 +1,11 @@
 # Install and Use `gather-windows`
 
-`gather-windows` brings back Mac windows that you can no longer see or reach, for example after you unplugged a display. It moves them to your main display.
-
-You type its name in **Terminal**, which is already on your Mac.
-
 > [!WARNING]
 > **This is an experimental personal project, without support or warranty.** It has been tested on one Mac only, and any macOS update can break it.
+
+**There is no installer package yet.** Steps 1 to 3 are for the first one. Until then, [build the tools from source](README.md#install) and go on with step 4.
+
+`gather-windows` brings back Mac windows that you can no longer see or reach, for example after you unplugged a display. It moves them to your main display. You type its name in **Terminal**, which is already on your Mac.
 
 ## Before You Start
 
@@ -18,7 +18,7 @@ Read also [what it changes on your Mac](#what-it-changes-on-your-mac).
 
 ## 1. Download It
 
-Open the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). It belongs to a larger project, OmniSpaceWM, that you do not need. Click the newest file named `gather-windows-….pkg`, but do not open it yet.
+When there is a package, open the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). It belongs to a larger project, OmniSpaceWM, that you do not need. Click the newest file named `gather-windows-….pkg`, but do not open it yet.
 
 ## 2. Check the Download
 
@@ -62,7 +62,9 @@ Double-click the same file and follow the steps. macOS asks for your password. N
 
 **To add another application later,** or if Terminal was in the list before, click **ⓘ** beside Terminal, add it, and click **Done**.
 
-**The full permission is the last resort.** Remove Terminal with **−** and add it again, but click **Override System Protections** ("Bypass System Protections"). Do not do this if Terminal was in the list before: its earlier choices would be lost. Read and confirm each warning, click **Allow System & App Protection Override** and enter your password. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data. [Take it back](#take-the-permission-back) right after step 6.
+**The full permission is the last resort.** With it, programs in Terminal can fully control your Mac, see every window, record everything you type and reach all your data. **If Terminal was in the list before, do not do this:** its earlier choices would be lost.
+
+Otherwise, remove Terminal with **−** and add it again, but click **Override System Protections** ("Bypass System Protections"). Read and confirm each warning, click **Allow System & App Protection Override** and enter your password. [Take it back](#take-the-permission-back) right after step 6.
 
 ## 5. Look First
 
@@ -132,7 +134,10 @@ gather-windows --all
 
 ## Take the Permission Back
 
-Take back only what you added for this. In the list of [step 4](#4-give-the-permission), select **Terminal** and click **−**, or turn it off before macOS 27.3. If Terminal was on or in the list before, leave it there. On 27.3 or later, click **ⓘ** beside it and remove only the applications that you added.
+Take back only what you added for this, in the list of [step 4](#4-give-the-permission):
+
+- **You added or turned on Terminal for this:** select **Terminal** and click **−**. Before macOS 27.3, turn it off instead.
+- **Terminal was on or in the list before:** leave it there. On macOS 27.3 or later, click **ⓘ** beside it and remove only the applications that you added.
 
 ## Update It
 
