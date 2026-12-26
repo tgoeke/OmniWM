@@ -3,6 +3,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -26,6 +28,46 @@ PID = 86
 DISPLAY = 1
 FOCUS_CASE = "focus-same-app-cover"
 METRICS_PROTOCOL_VERSION = 23
+
+
+RUNNING_COPY_CHECK = """
+import Foundation
+let bench = URL(fileURLWithPath: CommandLine.arguments[1] + "/link/OmniWM")
+let copies: [(String?, String?)] = [
+    ("works.summitcode.omnispacewm", "/Applications/OmniSpaceWM.app/Contents/MacOS/OmniSpaceWM"),
+    (nil, CommandLine.arguments[1] + "/products/OmniWM"),
+    ("com.barut.OmniWM", "/Applications/OmniWM.app/Contents/MacOS/OmniWM"),
+    ("com.barut.OmniWM.dev", "/Applications/OmniWM Dev.app/Contents/MacOS/OmniWM"),
+    (nil, "/elsewhere/OmniWM"),
+    (nil, nil)
+]
+print(copies.map { bundle, path in
+    RunningCopy(pid: 1, bundleIdentifier: bundle, executable: path.map { URL(fileURLWithPath: $0) })
+        .mayBeQuit(benchmark: bench)
+})
+print(OmniWMProcess.executableNames.sorted())
+"""
+
+
+@unittest.skipUnless(sys.platform == "darwin", "The benchmark runs on macOS")
+class RunningCopyTests(unittest.TestCase):
+    def test_only_our_own_copies_may_be_quit(self):
+        with tempfile.TemporaryDirectory(prefix="omniwm-running-copy-") as raw:
+            folder = Path(raw)
+            (folder / "products").mkdir()
+            (folder / "products/OmniWM").touch()
+            (folder / "link").symlink_to(folder / "products")
+            (folder / "main.swift").write_text(RUNNING_COPY_CHECK)
+            source = ROOT / "Scripts/interaction-baseline/Driver/RunningCopy.swift"
+            subprocess.run(
+                ["xcrun", "swiftc", "-swift-version", "6", "-module-cache-path", folder / "cache",
+                 source, folder / "main.swift", "-o", folder / "check"],
+                check=True,
+            )
+            result = subprocess.run([folder / "check", folder], capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.splitlines(), [
+            "[true, true, false, false, false, false]", '["OmniSpaceWM", "OmniWM"]'
+        ])
 
 
 def trial(case=FOCUS_CASE, pass_name="attribution"):

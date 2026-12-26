@@ -18,7 +18,7 @@ Timing needs an idle machine. Pause other work first.
 .build/interaction-baseline/bin/interaction-baseline run --quit-running-omniwm
 ```
 
-- Without `--quit-running-omniwm` the tool refuses to start while an OmniWM runs. With it, OmniWM is asked to quit normally, never by a signal.
+- Without `--quit-running-omniwm` the tool refuses to start while OmniSpaceWM or an earlier benchmark copy runs. With it, that copy is asked to quit normally, never by a signal. The tool never quits any other OmniWM, such as the official one: it stops, and you quit that app yourself.
 - The benchmark OmniWM uses its own settings, state and IPC socket inside a fresh run folder, so your settings and saved state are not touched. Its settings turn on IPC, workspace slides and floating windows in the workspace bar; without the last one OmniWM publishes no `windows-changed` event when a floating window appears or closes. It does manage your open windows while it runs. Start your own OmniWM again afterwards.
 - macOS attributes Accessibility and Input Monitoring to the app that launches the tool, such as your terminal, so that app needs both. Keep "Displays have separate Spaces" as your own OmniWM expects it.
 - Fixture windows open on empty workspaces of the main display. Focus and raise cases are skipped while a floating window that is not a fixture sits on any visible workspace, since it would change the scene. Before each raise block the tool also asks OmniWM for its own visible windows, through a short trace capture, and skips the block if one of them is a utility window the command would raise.

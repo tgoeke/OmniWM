@@ -28,18 +28,26 @@ enum Deadline {
     }
 }
 
-enum OmniWMProcess {
-    static let executableName = "OmniWM"
-
-    static func running() -> [pid_t] {
+extension OmniWMProcess {
+    static func running() -> [RunningCopy] {
         let capacity = proc_listallpids(nil, 0)
         guard capacity > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(capacity))
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         var name = [UInt8](repeating: 0, count: Int(MAXCOMLEN) + 1)
-        return pids.prefix(Int(max(count, 0))).filter { pid in
-            pid > 0 && proc_name(pid, &name, UInt32(name.count)) > 0
-                && String(decoding: name.prefix { $0 != 0 }, as: UTF8.self) == executableName
+        var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        return pids.prefix(Int(max(count, 0))).compactMap { pid in
+            guard pid > 0, proc_name(pid, &name, UInt32(name.count)) > 0,
+                  executableNames.contains(String(decoding: name.prefix { $0 != 0 }, as: UTF8.self))
+            else { return nil }
+            let length = Int(proc_pidpath(pid, &path, UInt32(path.count)))
+            return RunningCopy(
+                pid: pid,
+                bundleIdentifier: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                executable: length > 0
+                    ? URL(fileURLWithPath: String(decoding: path.prefix(length), as: UTF8.self))
+                    : nil
+            )
         }
     }
 
