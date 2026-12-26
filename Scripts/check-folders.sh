@@ -29,17 +29,19 @@ fail() {
 # Usage: expect STATUS TEXT PROGRAM ARGUMENTS   Leaves what it printed in `output`. Also looks at the other files.
 # Status 1 if parktest did nothing, because a real one runs now. Both use the same lock, whatever the home folder is.
 expect() {
-    local wanted="$1" text="$2" program="$3" status=0 folder
+    local wanted="$1" text="$2" program="$3" status=0 folder is_busy=false
     shift 3
     output="$("$guard" "$programs/$program" "$@" 2>&1)" || status=$?
-    [[ "$program $*" != "parktest restore" || "$output" != *"Another parktest is running."* ]] || return 1
+    if [[ "$program $*" == "parktest restore" && "$output" == *"Another parktest is running."* ]]; then
+        is_busy=true wanted=2 text=$'Another parktest is running. Wait until it has ended.\nNo window was moved.'
+    fi
     [[ $status -eq $wanted ]] || fail "$program $*: status $status, output: $output"
     [[ "$output" == *"$text"* ]] || fail "$program $*: no \"$text\" in: $output"
     for folder in "$home/.config/$old" "$home/Library/Logs/$old" "$support/$old"; do
         [[ "$output" != *"$folder"* ]] || fail "$program $* used an old folder: $output"
     done
     [[ "$(others)" == "$before" ]] || fail "$program $* changed a file that is not its own"
-    return 0
+    ! $is_busy
 }
 
 # Everything but the files of these tools: the number, mode, size, times and text of each.
@@ -70,6 +72,7 @@ expect 2 "Nothing was moved." gather-windows --dry-run
 expect 2 "Nothing was created or changed." parktest plan
 [[ ! -e "$settings" && ! -e "$logs" && ! -e "$saved" ]] || fail "a command that only reads made a file or folder"
 all_ran=true
+is_set_aside=false
 if expect 0 "No positions are saved, so there is nothing to restore." parktest restore; then
     [[ "$(ls -A "$logs")" == *-parktest-*.log ]] || fail "the log of parktest restore is not in $logs"
 else
@@ -80,6 +83,7 @@ echo "- With files of their own, they use those"
 mkdir -p "$saved"
 echo "damaged" > "$saved/parktest-positions.json"
 if expect 2 "The file was set aside, so the next test can start: $saved/parktest-positions-unusable-" parktest restore; then
+    is_set_aside=true
     [[ "$(cat "$saved"/parktest-positions-unusable-*.json)" == damaged ]] || fail "not the right file was set aside"
     expect 0 "$logs/" parktest log
     [[ "$output" == *"The file was set aside"* ]] || fail "parktest log printed another log: $output"
@@ -95,7 +99,7 @@ expect 2 "$mistake" parktest plan
 expect 2 "$mistake" ospark-check save
 expect 2 "$mistake" gather-windows --dry-run
 # It names the file that was set aside above.
-! $all_ran || expect 1 "$mistake" parktest restore || all_ran=false
+! $is_set_aside || expect 1 "$mistake" parktest restore || all_ran=false
 [[ "$(< "$settings")" == '{ "parking.timeHidden": 9999 }' ]] || fail "a command changed its settings file"
 
 echo "- Without the files of the app, they make none"
