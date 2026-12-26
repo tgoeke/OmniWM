@@ -295,6 +295,11 @@ for variables in "GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted" "GITHUB_ACTI
     stops "full is only for" env $variables Scripts/check-signing.sh full github-hosted "$folder/none"
     stops "GitHub's own machine" env $variables Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" github-hosted
 done
+mkdir "$folder/others"
+touch "$folder/others/"{root,root-key,intermediate,leaf,Application,Installer,mine}
+stops "Run make check first" env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+    Scripts/check-signing.sh full github-hosted "$folder/others" "$folder/none"
+[[ -e "$folder/others/mine" ]] || fail "it deleted a folder that it did not make"
 stops "GitHub's own machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
 reads() {

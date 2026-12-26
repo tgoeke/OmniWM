@@ -5,7 +5,7 @@
 # check.yml does that on GitHub's machine, between the other two forms, and `full` then signs the package too.
 # Usage: check-signing.sh [PACKAGE]
 #        check-signing.sh certificates FOLDER                   only makes the certificates, in a new FOLDER
-#        check-signing.sh full github-hosted FOLDER [PACKAGE]   uses and deletes them. Only with GitHub's two variables
+#        check-signing.sh full github-hosted FOLDER [PACKAGE]   uses a copy of them. Only with GitHub's two variables
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 set -euo pipefail
@@ -16,13 +16,15 @@ if [[ "${1:-}" == certificates ]]; then
     folder="$(cd "$2" && pwd)"
 elif [[ "${1:-}" == full ]]; then
     [[ "${2:-}/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes the list of keychains" >&2; exit 1; }
-    [[ -e "${3:-}/root" ]] || { echo "FAILED: the certificates are missing" >&2; exit 1; }
-    full=yes machine=(github-hosted) folder="$(cd "$3" && pwd)"
+    full=yes machine=(github-hosted) made="${3:?}"
     shift 3
 fi
 [[ "${1:-}" == certificates ]] || tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
-[[ -n "$folder" ]] || folder="$(mktemp -d)"
-[[ -z "${tested:-}" ]] || trap 'rm -rf "${folder:?}"' EXIT
+# Only a folder that was made here is deleted.
+if [[ -z "$folder" ]]; then
+    folder="$(mktemp -d)"
+    trap 'rm -rf "${folder:?}"' EXIT
+fi
 # Also reachable if the system has another one first.
 openssl=/usr/bin/openssl
 export SIGN_WITHOUT_TIMESTAMP=yes SIGNING_LIMIT="${SIGNING_LIMIT:-20s}" SIGNING_FOLDER="$folder/signing-keys"
@@ -91,6 +93,8 @@ if [[ $full == no ]]; then
     certificate intermediate "/CN=Throwaway Intermediate" intermediate-key root root-key 2
     certificate Application "$(name Application)" leaf intermediate intermediate-key 3
     certificate Installer "$(name Installer)" leaf intermediate intermediate-key 4
+else
+    cp "$made"/{root,root-key,intermediate,leaf,Application,Installer} "$folder/" || fail "the certificates are missing"
 fi
 # Also on your own Mac, which does not sign with this chain.
 for kind in Application Installer; do ssl verify -CAfile "$folder/root" -untrusted "$folder/intermediate" "$folder/$kind"; done

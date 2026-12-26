@@ -108,6 +108,7 @@ jobs:
           [[ "$MACHINE" == github-hosted ]] || { echo "::error::Trust is changed only on GitHub's own machines, not on: $MACHINE"; exit 1; }
           certificates="$RUNNER_TEMP/certificates"
           ./Scripts/check-signing.sh certificates "$certificates"
+          trap 'rm -rf "${certificates:?}"' EXIT
           # Only here, because it stays until GitHub deletes this machine. No script in this repository changes what macOS trusts.
           perl -e 'alarm shift; exec @ARGV' "$TRUST_LIMIT" sudo -n security add-trusted-cert -d -r trustRoot \
             -k /Library/Keychains/System.keychain "$certificates/root" < /dev/null ||
