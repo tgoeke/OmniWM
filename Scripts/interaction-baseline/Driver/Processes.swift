@@ -187,7 +187,7 @@ final class BenchOmniWM {
 
     func quit() throws {
         guard process.isRunning else { return }
-        try OmniWMProcess.quitGracefully(pid, application)
+        try OmniWMProcess.quitGracefully(pid, application ?? NSRunningApplication(processIdentifier: pid))
     }
 }
 

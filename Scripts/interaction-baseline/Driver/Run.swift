@@ -90,9 +90,13 @@ final class Runner {
     }
 
     func run() throws {
+        let benchmark = options.products.appending(path: OmniWMProcess.executableName)
+        let candidate = RunningCopy(pid: 0, bundleIdentifier: nil, executable: benchmark)
+        guard candidate.mayBeQuit(benchmark: benchmark) else {
+            throw DriverError("\(benchmark.path) belongs to an app; --products needs the folder that build.sh made")
+        }
         let running = OmniWMProcess.running()
         if !running.isEmpty {
-            let benchmark = options.products.appending(path: OmniWMProcess.executableName)
             let others = running.filter { !$0.mayBeQuit(benchmark: benchmark) }.map(\.pid)
             guard others.isEmpty else {
                 throw DriverError("OmniWM \(others) is running and is not OmniSpaceWM; quit it yourself first")
