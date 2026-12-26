@@ -44,7 +44,8 @@ class CheckOriginalTests(unittest.TestCase):
 
     def git(self, folder, *arguments, date="2026-01-01T12:00:00Z"):
         return subprocess.run(
-            ["git", "-C", str(folder), *arguments],
+            # Without the maintenance that a commit leaves running in the background.
+            ["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-C", str(folder), *arguments],
             env={**self.environment, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
             text=True,
             capture_output=True,
@@ -79,6 +80,10 @@ class CheckOriginalTests(unittest.TestCase):
             if path != self.scratch and not path.is_fifo()
         }
 
+    def assert_unchanged(self, before, after):
+        changed = [name for name in before.keys() | after.keys() if before.get(name) != after.get(name)]
+        self.assertEqual(sorted(changed), [])
+
     def check(self, *arguments, folder=None, address=None, limit=None, extra=None):
         before = self.snapshot()
         result = subprocess.run(
@@ -90,7 +95,7 @@ class CheckOriginalTests(unittest.TestCase):
             timeout=60,
             check=False,
         )
-        self.assertEqual(self.snapshot(), before)
+        self.assert_unchanged(before, self.snapshot())
         self.assertEqual(list(self.scratch.iterdir()), [])
         return result
 
@@ -348,6 +353,8 @@ class CheckOriginalTests(unittest.TestCase):
         return errors.decode()
 
     def test_stuck_connection_is_ended_at_the_limit_and_when_interrupted(self):
+        # A background job inherits an ignored SIGINT, and would pass that on.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
         reader, arguments, extra = self.stubborn_connection()
         before = {name: value for name, value in self.snapshot().items() if name != "arguments"}
         for limit, number, message in (
@@ -371,7 +378,7 @@ class CheckOriginalTests(unittest.TestCase):
                 self.assertNotIn("somebody", errors)
                 self.assertIn("-F /dev/null -o BatchMode=yes", arguments.read_text())
         after = {name: value for name, value in self.snapshot().items() if name != "arguments"}
-        self.assertEqual(after, before)
+        self.assert_unchanged(before, after)
 
     def test_original_without_releases_could_not_be_checked(self):
         self.git(self.original, "tag", "--delete", "v0.9.8")
