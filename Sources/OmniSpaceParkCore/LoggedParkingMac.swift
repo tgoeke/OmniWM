@@ -223,6 +223,7 @@ public final class LoggedParkingMac: ParkingMac {
 
     public func lock() -> LockResult { mac.lock() }
     public var applications: [Application] { mac.applications }
+    public var runningWindowManagers: [WindowManager] { mac.runningWindowManagers }
     public var gatherWindows: String? { mac.gatherWindows }
     public var missingDisplayParts: [String] { mac.missingDisplayParts }
     public var canNumberWindows: Bool { mac.canNumberWindows }

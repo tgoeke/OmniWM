@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import OmniSpaceParkSettings
 import TestAppCore
 
 public enum LockResult: Sendable { case taken, busy, failed }
@@ -11,6 +12,8 @@ public protocol ParkingMac: AnyObject {
     /// Kept until the program ends for any reason.
     func lock() -> LockResult
     var applications: [Application] { get }
+    /// Those that run at this moment. `applications` can lack one that was opened later.
+    var runningWindowManagers: [WindowManager] { get }
     /// The path of the rescue command, or nil if it cannot be found.
     var gatherWindows: String? { get }
     /// The private display classes and methods that this macOS lacks.

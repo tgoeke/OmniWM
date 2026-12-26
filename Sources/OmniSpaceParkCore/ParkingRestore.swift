@@ -71,7 +71,7 @@ public struct ParkingRestore {
         }
 
         var problems = mac.accessProblems
-        problems += mac.applications.windowManagers.map(String.isRunning)
+        problems += mac.runningWindowManagers.map(String.isRunning)
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
         guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
@@ -120,6 +120,9 @@ public struct ParkingRestore {
         guard var displays = steadyDisplays(like: saved, until: &end, parkingEnd: &parkingEnd) else {
             return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
+        // Somebody can have opened one during the wait.
+        let managers = mac.runningWindowManagers
+        guard managers.isEmpty else { return kept(managers.map(String.isRunning)) }
         var mark = mac.sleepMark
         var silent = SilentApplications(request: limits.request)
         var windows = saved.windows.map { window in
@@ -191,6 +194,14 @@ public struct ParkingRestore {
             return ParkingReport(
                 lines: [
                     "The displays changed or the Mac slept at the end, so the windows may not be in their place.",
+                    "The saved positions were kept. Run parktest restore again.",
+                ], status: 1)
+        }
+        let openedLater = mac.runningWindowManagers
+        guard openedLater.isEmpty else {
+            return ParkingReport(
+                lines: openedLater.map(String.isRunning) + [
+                    "It was opened during restore, so the windows may not be in their place.",
                     "The saved positions were kept. Run parktest restore again.",
                 ], status: 1)
         }
@@ -266,13 +277,15 @@ public struct ParkingRestore {
     private func moveOnce(
         _ windows: inout [Window], _ chosen: [Int], since mark: SleepMark, while mayMove: () -> Bool = { true }
     ) {
+        // A window manager can be opened at any time, and both would move the same windows.
+        func mayGoOn() -> Bool { mac.runningWindowManagers.isEmpty && mayMove() }
         var silent = SilentApplications(request: limits.request)
         // An application that did not answer before comes last, so that it does not hold up the others.
         let turns = chosen.sorted { one, other in
             let isLate = [one, other].map { if case .noAnswer = windows[$0].state { 1 } else { 0 } }
             return (isLate[0], one) < (isLate[1], other)
         }
-        for index in turns where !mac.hasSlept(since: mark) && mayMove() {
+        for index in turns where !mac.hasSlept(since: mark) && mayGoOn() {
             let saved = windows[index].saved
             // The owner can have hidden or minimized it while the others returned.
             windows[index].state = mac.state(of: saved, skipping: &silent)
@@ -287,13 +300,13 @@ public struct ParkingRestore {
                 mac.wait(limits.pause)
                 isInPlace = look(at: &windows[index])
             }
-            guard isInPlace == false, !windows[index].isLeftAlone, mayMove(), !mac.hasSlept(since: mark)
+            guard isInPlace == false, !windows[index].isLeftAlone, mayGoOn(), !mac.hasSlept(since: mark)
             else { continue }
             windows[index].wasAsked = true
             windows[index].selfMoves.forget()
             let start = mac.awake
             do {
-                try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen && mayMove() }
+                try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen && mayGoOn() }
                 _ = look(at: &windows[index])
             } catch {
                 windows[index].state = .noAnswer
@@ -337,7 +350,7 @@ public struct ParkingRestore {
         guard !edge.isEmpty, start < end else { return true }
         mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
         defer { mac.note(.watchEnded) }
-        while mac.awake < end, !mac.hasSlept(since: mark) {
+        while mac.awake < end, !mac.hasSlept(since: mark), mac.runningWindowManagers.isEmpty {
             mac.wait(limits.returnPause)
             guard isUnchanged(displays, like: saved) else { return false }
             // Every window, because the displays can change after the owner moved one.

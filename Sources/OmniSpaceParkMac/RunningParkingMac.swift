@@ -67,6 +67,11 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
             return application
         }
     }
+    public var runningWindowManagers: [WindowManager] {
+        WindowManager.allCases.filter { manager in
+            manager.bundleIDs.contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+        }
+    }
     public var isTrusted: Bool { mac.isTrusted }
     public var terminalName: String? { mac.terminalName }
     public var terminalPid: Int32? { mac.terminalPid }

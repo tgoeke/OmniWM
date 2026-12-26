@@ -38,6 +38,7 @@ final class FakeParkingMac: ParkingMac {
 
     var lockResult = LockResult.taken
     var applications = [notes, safari]
+    var runningWindowManagers: [WindowManager] { applications.windowManagers }
     var gatherWindows: String? = "/tools/gather-windows"
     var missingDisplayParts: [String] = []
     var canNumberWindows = true

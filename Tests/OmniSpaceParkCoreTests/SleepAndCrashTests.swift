@@ -1231,6 +1231,32 @@ import Testing
     }
 
     // MARK: 11 and other refusals
+    // MARK: A window manager is opened during restore
+
+    @Test func movesNothingIfAWindowManagerIsOpenedDuringTheWait() throws {
+        let crashed = try crash()
+        let (before, hidden) = (crashed.saved, places(crashed))
+        crashed.at(.seconds(1)) { crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM")) }
+        let report = restore(crashed)
+        #expect(report.isRefusal && report.text.contains("OmniWM is running") && report.text.contains("were kept"), "\(report.text)")
+        #expect(crashed.now > .seconds(1) && crashed.actions.isEmpty && crashed.saved == before && places(crashed) == hidden)
+    }
+
+    /// After the first request to move a window.
+    @Test func movesNoMoreIfAWindowManagerIsOpenedMeanwhile() throws {
+        let crashed = try crash()
+        let before = crashed.saved
+        crashed.onMove = { _ in
+            guard crashed.runningWindowManagers.isEmpty else { return }
+            // Not in its place yet, so that a correction would follow.
+            crashed.windowsByNumber[1]?.frame.origin.x += 40
+            crashed.applications.append(app(8, "OmniSpaceWM", id: "works.summitcode.omnispacewm"))
+        }
+        let report = restore(crashed)
+        #expect(report.status == 1 && report.text.contains("OmniSpaceWM is running"), "\(report.text)")
+        #expect(crashed.requestCount == 1 && crashed.movedWindows == [1] && crashed.saved == before)
+    }
+
 
     @Test func c11_explainsAMissingPermission() throws {
         let crashed = try crash()
