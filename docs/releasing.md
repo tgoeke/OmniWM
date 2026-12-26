@@ -37,7 +37,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
-8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters.
+8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters. The two commands need [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`.
 
    **Is it still on `ospark`?** Paste this command, but do not press Return yet. Paste the commit directly behind it, without a space, and press Return:
 
@@ -55,7 +55,10 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    The answer must be exactly the commit that you copied, all 40 characters.
 
-   After any other answer, do not publish. Find out who moved the tag or rewrote the branch, delete the draft and make a new version. If both are right, go on at once.
+   **If both are right,** go on at once. Otherwise do not publish:
+
+   - **An error or no answer:** keep the draft, and try again later.
+   - **Clearly another answer,** such as `diverged`, `ahead` or another commit: find out who moved the tag or rewrote the branch, delete the draft and make a new version.
 9. Edit the draft, turn **Set as the latest release** off, and publish it.
 
 **The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
