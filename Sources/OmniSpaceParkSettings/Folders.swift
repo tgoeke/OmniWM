@@ -9,7 +9,7 @@ public enum Folders {
     /// so nobody knows whether the file exists.
     public static func isBehindBrokenLink(_ missing: String) -> Bool {
         var (place, about) = (missing, stat())
-        while lstat(place, &about) != 0, errno == ENOENT, place != "/" {
+        while lstat(place, &about) != 0, errno == ENOENT, !["/", ""].contains(place) {
             place = (place as NSString).deletingLastPathComponent
         }
         return about.st_mode & S_IFMT == S_IFLNK && stat(place, &about) != 0

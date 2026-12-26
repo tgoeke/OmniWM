@@ -318,6 +318,13 @@ import Testing
         #expect(time < .seconds(5))
     }
 
+    @Test func c6_aMissingRelativePathIsNoMistake() {
+        for path in ["missing-\(UUID()).json", "missing-\(UUID())/ospark.json", "../missing-\(UUID()).json", ""] {
+            #expect(!Folders.isBehindBrokenLink(path))
+        }
+        #expect(SettingsFile(path: "missing-\(UUID()).json").problem == nil)
+    }
+
     /// The file can be on a disk that is not there now, so the defaults would be a guess.
     @Test func c6_aFolderBehindABrokenLinkIsAMistake() throws {
         let (link, disk) = (folder.path + "/link", folder.path + "/disk")
