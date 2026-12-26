@@ -116,8 +116,12 @@ import Testing
     /// The scripts end by themselves, so that a mistake in the program holds up no test for ever. But that is later
     /// than any test gives up, or the end of a script could hide what was missing.
     private var untilTooLate: String { "end=$(($(date +%s)+240)); while [ $(date +%s) -lt $end ]" }
-    private var waitUntilDone: String { "\(untilTooLate) && [ ! -e '\(done)' ]; do sleep 0.02; done" }
-    private var waitForCtrlC: String { "\(untilTooLate); do sleep 0.02; done; echo 'no Ctrl-C'; exit 9" }
+    /// No test expects this output or this status.
+    private let giveUp = "echo 'gave up'; exit 9"
+    private var waitUntilDone: String {
+        "\(untilTooLate) && [ ! -e '\(done)' ]; do sleep 0.02; done; [ -e '\(done)' ] || { \(giveUp); }"
+    }
+    private var waitForCtrlC: String { "\(untilTooLate); do sleep 0.02; done; \(giveUp)" }
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
     deinit { try? FileManager.default.removeItem(at: folder) }
@@ -157,7 +161,8 @@ import Testing
         var quietLooks = 0
         let end = ContinuousClock.now + longestWait
         var isLate = false
-        return ParktestRun(
+        var tookAllSteps = false
+        let result = ParktestRun(
             shell, ["-c", "trap ': > \"\(asked)\"' INT; \(sayReady); \(waitUntilDone); \(script)"], limit: limit,
             settings: settings, children: children, now: { self.time }, stillRuns: { self.answers += 1 }
         ) {
@@ -166,16 +171,23 @@ import Testing
             let isRight = isReady && wasAsked == (current?.isAsked ?? false) && answers == (current?.answers ?? 0)
             quietLooks = isRight ? quietLooks + 1 : 0
             if ContinuousClock.now >= end {
-                Issue.record("\(current?.name ?? "The start"): asked to stop: \(wasAsked), answers: \(answers)")
                 isLate = true
                 return finish()
             }
             guard quietLooks == 5 else { return }
             quietLooks = 0
-            guard let next = left.popFirst() else { return finish() }
+            guard let next = left.popFirst() else {
+                tookAllSteps = true
+                return finish()
+            }
             current = next
             next.act()
         }
+        // Here, because the check could also stop looking.
+        if !tookAllSteps {
+            Issue.record("\(current?.name ?? "The start"): asked to stop: \(wasAsked), answers: \(answers)")
+        }
+        return result
     }
 
     private func settings(stops: Double = 5) throws -> Settings {
