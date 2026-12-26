@@ -157,6 +157,47 @@ differs() {
     if output="$(Scripts/compare-packages.sh "$1" "$2" "${source[@]}" 2>&1)"; then fail "the comparison did not see: $3"; fi
     [[ "$output" == *"$3"* ]] || fail "the comparison said: $output, and not: $3"
 }
+echo "- A signature that fails once is tried again, and only once"
+# They change or leave a file, as a program does that is stopped halfway. `always` is for a server that stays away.
+export SIGNING_PAUSE=1s TRIES="$folder/tries"
+cat > "$folder/stand-in" <<'STAND_IN'
+#!/bin/bash
+echo try >> "$TRIES"
+for file in "$@"; do :; done
+[[ "$(cat "$file" 2> /dev/null | tail -c 7)" != partial ]] || { echo "the first try is still there"; exit 1; }
+if [[ "$(basename "$0")" == always* || "$(wc -l < "$TRIES")" -eq 1 ]]; then
+    printf partial >> "$file"
+    printf partial > "$(dirname "$file")/other"
+    echo "The timestamp service is not available. Developer ID Installer: Throwaway Test (TEST000000)"
+    exit 1
+fi
+[[ "$(basename "$0")" == *-program ]] || { cp "${@: -2:1}" "$file"; exit; }
+exec /usr/bin/codesign "$@"
+STAND_IN
+chmod +x "$folder/stand-in"
+for name in once-program once-package always-program always-package; do cp "$folder/stand-in" "$folder/$name"; done
+tried() { [[ "$(($(wc -l < "$TRIES")))" == "$1" ]] || fail "$2: $(($(wc -l < "$TRIES"))) tries"; rm "$TRIES"; }
+# In a subshell, so that the setting ends with it.
+sign_with() { export "${1?}"; shift; signs "$folder/both.p12" "$password" "$@"; }
+(sign_with CODESIGN="$folder/once-program" program "$tested" "$folder/again.pkg") || { cat "$folder/said" >&2; fail "no second try"; }
+tried 2 "the program, once"
+Scripts/compare-packages.sh "$tested" "$folder/again.pkg" "${source[@]}"
+# This stand-in only copies the package, so it needs no trust.
+(sign_with PRODUCTSIGN="$folder/once-package" sign "$tested" "$folder/copied.pkg") || { cat "$folder/said" >&2; fail "no second try"; }
+tried 2 "the package, once"
+Scripts/compare-packages.sh "$tested" "$folder/copied.pkg" "${source[@]}"
+for kind in "CODESIGN program" "PRODUCTSIGN package"; do
+    if (sign_with "${kind% *}=$folder/always-${kind#* }" sign "$tested" "$folder/never.pkg"); then fail "a failed signature counts"; fi
+    grep -q "The ${kind#* } could not be signed" "$folder/said" || { cat "$folder/said" >&2; fail "it did not say what failed"; }
+    [[ ! -e "$folder/never.pkg" ]] || fail "it left a package"
+    tried 2 "the ${kind#* }, always"
+done
+for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
+    output="$(env -u SIGN_WITHOUT_TIMESTAMP GITHUB_JOB=sign "$name=$folder/once-program" Scripts/sign-package.sh clean 2>&1)" &&
+        fail "a release accepts $name"
+    [[ "$output" == *"$name is only for tests"* && ! -e "$TRIES" ]] || fail "$name: $output"
+done
+
 # As if the owner exported Apple's certificate too. Without it, the script adds its own.
 ssl x509 -inform der -in Installer/DeveloperIDG2CA.cer -out "$folder/between"
 bundle "$folder/between.p12" "${both[@]}" "$folder/between"

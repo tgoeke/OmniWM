@@ -27,7 +27,9 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    - **It is on `omnipark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniWM/commits/omnipark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
    - **Its check on `omnipark`** is green, and so is the first job of this run.
 
-   If anything is different, reject it. Approve within seven days, because GitHub deletes the tested package after that.
+   Then look at the [Actions page](https://github.com/tgoeke/OmniWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
+
+   **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
 6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right. Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
@@ -73,6 +75,7 @@ No failure publishes anything. The message in the run says what is wrong.
 | The tag does not fit `VERSION`, or is not on `omnipark` | Delete the tag, correct it and push it again. Nothing was signed |
 | The version has a release already | Make a new version. A published file is never replaced |
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |
+| The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
 | GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Choose **Re-run all jobs**, and delete an unfinished draft first |
 | The tag moved during the run | Delete an unfinished draft. Find out who moved the tag, then make a new version |

@@ -7,12 +7,14 @@
 #
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
 # SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
+# SIGNING_PAUSE    Before the second try, if a signature failed. Default: 10s
 # For signing:     DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD
 # For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
 # NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
 #                  other answer. Default: 10m, 30m, 1m
 # STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the time between. Default: 5, 15s
-# Only for tests:  SIGN_WITHOUT_TIMESTAMP=yes, NOTARYTOOL, STAPLER
+# Only for tests, and refused in the job that signs a release:
+#                  SIGN_WITHOUT_TIMESTAMP=yes, CODESIGN, PRODUCTSIGN, NOTARYTOOL, STAPLER
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
@@ -28,6 +30,12 @@ fail() {
     echo "::error::$1"
     exit 1
 }
+
+if [[ "${GITHUB_JOB:-}" == sign ]]; then
+    for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
+        [[ -z "${!name+set}" ]] || fail "$name is only for tests, not for a release."
+    done
+fi
 
 # Usage: seconds NAME DEFAULT   Turns a setting like 30m into seconds.
 seconds() {
@@ -71,6 +79,23 @@ quoted() {
 }
 # Apple's tools print the name on the certificate.
 without_names() { sed -E 's/(Developer ID (Application|Installer)): [^"”]*/\1: …/g' "$folder/output"; }
+
+# Usage: signature FILE COMMAND   Runs COMMAND, which makes or changes $attempt. If it fails, it runs once more, because
+# it needs Apple's server for the time. The second try starts anew. FILE is copied to $attempt first, if it is not empty.
+signature() {
+    local file="$1" try
+    shift
+    for try in first second; do
+        rm -rf "${folder:?}/attempt"
+        mkdir "$folder/attempt"
+        [[ -z "$file" ]] || cp -p "$file" "$attempt"
+        ! limited "$@" < /dev/null > "$folder/output" 2>&1 || return 0
+        without_names
+        echo "The $try try to sign failed."
+        [[ $try == second ]] || background sleep "$signing_pause"
+    done
+    return 1
+}
 
 start() {
     [[ ! -e "$folder" ]] || fail "The folder for the keys exists already."
@@ -136,6 +161,8 @@ open_keychain() {
 sign() {
     local what="$1" package="$2" signed="$3" timestamp=--timestamp
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
+    local signing_pause attempt="$folder/attempt/file"
+    signing_pause="$(seconds SIGNING_PAUSE 10s)"
     [[ ! -e "$signed" ]] || fail "$signed exists already."
     start
     open_keychain
@@ -145,9 +172,10 @@ sign() {
     pkgutil --expand "$package" "$folder/product"
     mkdir "$root"
     (cd "$root" && gunzip -c "$parts/Payload" | cpio -idm --quiet)
-    limited codesign --force --options runtime "$timestamp" --identifier omnipark.gather-windows \
-        --keychain "$keychain" --sign "$application" "$root/$path" < /dev/null > "$folder/output" 2>&1 ||
-        { without_names; fail "The program could not be signed."; }
+    signature "$root/$path" "${CODESIGN:-codesign}" --force --options runtime "$timestamp" \
+        --identifier omnipark.gather-windows --keychain "$keychain" --sign "$application" "$attempt" ||
+        fail "The program could not be signed."
+    mv -f "$attempt" "$root/$path"
 
     # The package again, as make-package.sh does it. Only the program and its size and checksum are new.
     # PackageInfo keeps the size before signing, which macOS uses only to see whether there is enough space.
@@ -164,11 +192,11 @@ sign() {
         return
     fi
 
-    limited productsign "$timestamp" --keychain "$keychain" --sign "$installer" "$folder/unsigned.pkg" "$folder/signed.pkg" \
-        < /dev/null > "$folder/output" 2>&1 || { without_names; fail "The package could not be signed."; }
+    signature "" "${PRODUCTSIGN:-productsign}" "$timestamp" --keychain "$keychain" --sign "$installer" \
+        "$folder/unsigned.pkg" "$attempt" || fail "The package could not be signed."
     # Only a warning for productsign, but macOS can refuse such a package later.
     ! grep -qi "unable to build chain" "$folder/output" || fail "The signature of the package lacks a certificate up to Apple's root."
-    mv "$folder/signed.pkg" "$signed"
+    mv "$attempt" "$signed"
     echo "Signed the program and the package."
 }
 

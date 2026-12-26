@@ -108,6 +108,8 @@ wrong("another file is uploaded, or kept longer") unless
   up.(testing) == [["tested-package", ".build/package/gather-windows-${{ steps.package.outputs.version }}.pkg", 7]] &&
   up.(sign) == [["signed-package", "signed/${{ env.PACKAGE }}", 1]] && up.(draft).empty? &&
   sign["env"]["PACKAGE"] == "gather-windows-${{ needs.check.outputs.version }}.pkg"
+tests = %w[SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER GITHUB_JOB]
+wrong("a release uses something that is only for tests") if tests.any? { |name| [release, check].any? { |file| file.to_s.include?(name) } }
 wrong("another file is downloaded") unless down.(sign) == [{ "name" => "tested-package", "path" => "tested" }] &&
   down.(draft) == [{ "name" => "signed-package", "path" => "signed" }]
 wrong("the signed file is uploaded before it is checked") unless sign["steps"].index(uses.(sign, "upload-artifact")[0]) > order.last[1][0]
@@ -118,7 +120,8 @@ wrong("the checksum of the draft is not that of the signed package") unless
 # Every limit of sign-package.sh together, so that it ends and deletes the keys before GitHub stops it.
 time = ->(name) { seconds(sign["env"][name]) }
 tries = sign["env"]["STAPLE_TRIES"].to_i
-signing = 10 * time.("SIGNING_LIMIT")
+# Ten commands, and a second try for the two that sign.
+signing = 12 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE")
 apple = time.("NOTARY_SUBMIT") + time.("NOTARY_WAIT") + 3 * time.("NOTARY_ANSWER") + tries * time.("NOTARY_ANSWER") + (tries - 1) * time.("STAPLE_PAUSE")
 limits = with.map { |step| step["timeout-minutes"].to_i }
 wrong("the signing step ends before its commands do") unless limits[0] * 60 > signing
