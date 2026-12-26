@@ -8,7 +8,7 @@ fork="$root/OmniWM"
 luau="$fork/Sources/OmniWMLuau"
 check="$fork/.cache/flake-tools/bin/luau-check"
 definitions="Sources/OmniWM/Resources/omniwm-config.d.luau"
-branch="${OMNIWM_BRANCH:-wp6-display-ranks}"
+branch="${OMNIWM_BRANCH:-omni-dev}"
 build="${TMPDIR:-/tmp}/omniwm-config-tests"
 mkdir -p "$build/obj"
 

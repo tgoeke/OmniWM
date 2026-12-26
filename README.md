@@ -43,7 +43,7 @@ Before copying an edited file, run the checks:
 ~/current/omni/omniwm-config/tests/run.sh
 ```
 
-This type-checks against the definitions in the `wp6-display-ranks` branch and runs the behavior tests with a stub of the
+This type-checks against the definitions in the `omni-dev` branch and runs the behavior tests with a stub of the
 OmniWM API, in the Luau VM that OmniWM vendors. It needs `make setup-tools` in `OmniWM/` and a C++ compiler. The tests use
 their own group, so adding groups does not require changing them.
 
@@ -100,7 +100,7 @@ would take you back to the group. An app that takes focus again after its window
 
 ## Settings for OmniWM Dev
 
-**The `rank` form below needs the WP6 build.** Release 0.9.6, and the fork before WP6, reject the whole file if it contains
+**The `rank` form below needs our own build.** The official releases, including 0.9.7, reject the whole file if it contains
 `type = "rank"`. Never copy these settings to a release install.
 
 Edit the `settings.luau` that OmniWM generated. Do not replace the file with these fragments: a list you supply replaces
@@ -156,7 +156,7 @@ monitorAssignment = { type = "rank", rank = 4 },    -- the fourth display; ranks
   `name`. Keep that `id` from then on. Default shortcuts cover 1 to 9, so set the new ones in
   **Settings > Keyboard Shortcuts**.
 
-The `rank` form matches the WP6 branch `wp6-display-ranks`. It has not been tried in a running Dev build yet.
+The `rank` form matches the branch `omni-dev`. It has not been tried in a running Dev build yet.
 
 ## Roll back
 
