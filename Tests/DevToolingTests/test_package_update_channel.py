@@ -46,6 +46,7 @@ class PackageUpdateChannelTests(unittest.TestCase):
         luau.mkdir(parents=True)
         for name in ("LICENSE.txt", "lua_LICENSE.txt"):
             (luau / name).touch()
+        (self.root / "LICENSE").write_text("GPL text")
         with (self.root / "Info.plist").open("wb") as handle:
             plistlib.dump({"CFBundleShortVersionString": "0.7.6", "CFBundleVersion": "88"}, handle)
         self.environment = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "OMNIWM_TEST_ROOT": str(self.root),
@@ -88,6 +89,28 @@ class PackageUpdateChannelTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         programs = self.root / "dist/OmniSpaceWM.app/Contents/MacOS"
         self.assertEqual(sorted(path.name for path in programs.iterdir()), ["OmniSpaceWM", "osctl"])
+
+    def test_package_contains_our_license(self):
+        self.command(self.root / "tools/codesign", 'cat "$OMNIWM_TEST_ROOT/dist/OmniSpaceWM.app/Contents/Resources/'
+                     'Licenses/OmniSpaceWM-LICENSE.txt" > "$OMNIWM_TEST_ROOT/signed-license"\n')
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "signed-license").read_text(), "GPL text")
+
+    def test_python_cache_stops_before_signing(self):
+        for name in ("__pycache__/helper.pyc", "helper.pyc", "__pycache__/other"):
+            with self.subTest(name=name):
+                cache = self.root / "build/OmniWM_OmniWM.bundle" / name
+                cache.parent.mkdir(exist_ok=True)
+                cache.touch()
+                self.command(self.root / "tools/codesign", 'touch "$OMNIWM_TEST_ROOT/signed"\n')
+                result = self.package()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Python caches", result.stderr)
+                self.assertFalse((self.root / "signed").exists())
+                cache.unlink()
+                if cache.parent.name == "__pycache__":
+                    cache.parent.rmdir()
 
     def test_notarized_package_needs_an_explicit_signer(self):
         for key in ("OMNIWM_SIGNING_IDENTITY", "OMNIWM_NOTARIZE_PROFILE"):

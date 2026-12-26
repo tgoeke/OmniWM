@@ -66,12 +66,20 @@ if command -v plutil >/dev/null 2>&1; then
 fi
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP_DIR/Contents/Resources/Licenses"
+cp "$ROOT_DIR/LICENSE" "$APP_DIR/Contents/Resources/Licenses/OmniSpaceWM-LICENSE.txt"
 cp "$ROOT_DIR/Sources/OmniWMLuau/LICENSE.txt" "$APP_DIR/Contents/Resources/Licenses/Luau-LICENSE.txt"
 cp "$ROOT_DIR/Sources/OmniWMLuau/lua_LICENSE.txt" "$APP_DIR/Contents/Resources/Licenses/Lua-LICENSE.txt"
 cp "$ROOT_DIR/Resources/Licenses/"*.txt "$APP_DIR/Contents/Resources/Licenses/"
 cp -R "$BUILD_DIR/OmniWM_OmniWM.bundle" "$APP_DIR/Contents/Resources/"
 mkdir -p "$APP_DIR/Contents/Frameworks"
 cp "$BUILD_DIR/libOmniWMNowPlaying.dylib" "$APP_DIR/Contents/Frameworks/libOmniWMNowPlaying.dylib"
+
+PYTHON_CACHES="$(find "$APP_DIR" -name __pycache__ -o -name '*.pyc')"
+if [ -n "$PYTHON_CACHES" ]; then
+  echo "package-app: delete these Python caches from Sources and .build, then try again:" >&2
+  echo "$PYTHON_CACHES" >&2
+  exit 1
+fi
 
 if command -v plutil >/dev/null 2>&1; then
   plutil -lint "$APP_DIR/Contents/Info.plist" >/dev/null

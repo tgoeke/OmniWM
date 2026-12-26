@@ -21,6 +21,8 @@ CONFIG_FIELDS = (
     "override_exclusive_zone hide_on_focus_loss"
 )
 LayerShellConfig = namedtuple("LayerShellConfig", CONFIG_FIELDS)
+# The helper lies in the app's resources, so its compiled copy would get into the app.
+sys.dont_write_bytecode = True
 HELPER_PATH = pathlib.Path(__file__).resolve().parents[2] / "Sources/OmniWM/Resources/kitty-quake-control.py"
 
 
