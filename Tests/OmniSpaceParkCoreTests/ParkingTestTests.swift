@@ -90,7 +90,7 @@ import Testing
 
     /// macOS gives the ID of the parking display to a monitor right before the first or the second placing. Every key and
     /// place stays the same. The monitor must not go to the parking place.
-    @Test(arguments: [1, 2], ["other ID", "other serial number", "not listed"])
+    @Test(arguments: [1, 2], ["other ID", "other serial number", "twin", "not listed"])
     func c2_neverPlacesAMonitorWithTheOldID(_ placing: Int, _ change: String) throws {
         /// `last` is the last look before the placing. Gives the number of looks until then.
         func run(_ mac: FakeParkingMac, last: Int?) throws -> Int {
@@ -108,6 +108,10 @@ import Testing
                     mac.change(FakeParkingMac.parkingID) { $0.id = 100 }
                     mac.change(4) { $0.id = FakeParkingMac.parkingID }
                 case "other serial number": mac.change(FakeParkingMac.parkingID) { $0.serial += 1 }
+                case "twin":
+                    guard var twin = mac.displays.first(where: \.hasParkingNumbers) else { return }
+                    (twin.id, twin.key) = (100, "twin")
+                    mac.displays.insert(twin, at: 0)
                 default: mac.cannotListDisplays = true
                 }
             }
@@ -121,6 +125,23 @@ import Testing
         #expect(parkingIDs == Array(repeating: FakeParkingMac.parkingID, count: placing - 1) + (change == "other ID" ? [100] : []))
         #expect(mac.displays.first { $0.name == "LG Ultra HD" }?.frame.origin != parkingCorner)
         #expect(change == "other ID" || mac.movedWindows.isEmpty)
+    }
+
+    /// It is in its place, but it is not certain any more that it is ours.
+    @Test(arguments: [true, false]) func c2_hidesNothingOnADoubtfulDisplay(_ isTwin: Bool) throws {
+        var isChanged = false
+        mac.onReadings = { [mac] in
+            guard !isChanged, !mac.origins.isEmpty else { return }
+            isChanged = true
+            guard isTwin, var twin = mac.displays.first(where: \.hasParkingNumbers) else {
+                return mac.change(FakeParkingMac.parkingID) { $0.serial += 1 }
+            }
+            (twin.id, twin.key) = (100, "twin")
+            mac.displays.insert(twin, at: 0)
+        }
+        let report = try run()
+        #expect(report.status == 2 && report.text.contains("The parking display moved or disappeared"), "\(report.text)")
+        #expect(mac.movedWindows.isEmpty && mac.origins.count == 1)
     }
 
     @Test func c2_stopsIfTheParkingDisplayIsAMirror() throws {

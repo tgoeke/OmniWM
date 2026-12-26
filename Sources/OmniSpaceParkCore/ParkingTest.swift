@@ -627,12 +627,15 @@ public final class ParkingTest {
     }
 
     private func parkingDisplay(in displays: [ConnectedDisplay]) -> ConnectedDisplay? {
-        displays.first { isVerified ? $0.hasParkingNumbers : $0.id == newParkingID }
+        guard isVerified else { return displays.first { $0.id == newParkingID } }
+        // With two, nobody knows which one is ours.
+        let found = displays.filter(\.hasParkingNumbers)
+        return found.count == 1 && found[0].serial == ParkingDisplay.serial ? found[0] : nil
     }
 
     /// From the last look, because macOS can give the ID that it had before to a physical display.
     private func parkingID() throws(Stop) -> UInt32 {
-        guard let parking = parkingDisplay(in: last), parking.serial == ParkingDisplay.serial else { throw .parkingDisplayChanged }
+        guard let parking = parkingDisplay(in: last) else { throw .parkingDisplayChanged }
         return parking.id
     }
 
