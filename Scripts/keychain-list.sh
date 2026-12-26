@@ -1,4 +1,4 @@
-# For `source` in check-signing.sh and sign-package.sh, which have `limited`.
+# For `source` in sign-package.sh, which has `limited`, and in its test.
 # Usage: read_keychains FILE   Sets `keychains` to the user's list. FILE is for the answer of macOS. It fails without a list
 # that is complete, so that nothing replaces a list that could not be read, and `problem` says why.
 read_keychains() {

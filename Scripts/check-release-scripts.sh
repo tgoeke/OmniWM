@@ -316,6 +316,7 @@ broken release 's/ref: .*/ref: omnipark/' "something else than the tested commit
 broken release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken release 's/retention-days: 1/retention-days: 90/' "kept longer"
 broken release 's/SIGNING_PAUSE: 10s/SIGNING_PAUSE: 1m/' "the signing step ends before its commands do"
+broken release 's/TRUSTD_PAUSE: 2s/TRUSTD_PAUSE: 1m/' "the signing step ends before its commands do"
 broken release 's/STAPLE_TRIES: 5/&\n      PRODUCTSIGN: other/' "only for tests"
 broken release '/timeout-minutes: 3$/d' "has no time limit"
 broken release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"

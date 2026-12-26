@@ -6,10 +6,11 @@
 #        sign-package.sh clean                   deletes what a run that was killed may have left
 #
 # github-hosted    Says that GitHub throws this machine away, so the temporary keychain goes on its list of keychains.
-#                  A release cannot leave it out: codesign finds Apple's certificates in between only with that list.
+#                  A release cannot leave it out, because the signing programs look there for Apple's certificate in between.
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
 # SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
 # SIGNING_PAUSE    Before the second try, if a signature failed. Default: 10s
+# TRUSTD_PAUSE     After the restart of trustd, only with github-hosted. Default: 2s
 # For signing:     DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD
 # For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
 # NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
@@ -141,11 +142,6 @@ open_keychain() {
         limited security import "$between" -k "$keychain" < /dev/null > "$folder/output" 2>&1 ||
             fail "Apple's intermediate certificate could not be added."
     fi
-    # codesign looks for that one only in the keychains of this list. Deleting the keychain takes it off the list.
-    if [[ "$machine" == github-hosted ]]; then
-        limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
-    fi
-
     limited security find-identity "$keychain" < /dev/null > "$folder/output" 2>&1 || fail "The temporary keychain could not be read."
     identities="$(grep -oE '[0-9A-F]{40} "Developer ID (Application|Installer): .*"' "$folder/output" | sort -u)" ||
         fail "The file has no Developer ID certificate with its key."
@@ -159,6 +155,15 @@ open_keychain() {
     done
     application="$(sed -nE 's/^([0-9A-F]{40}) "Developer ID Application: .*/\1/p' <<< "$identities")"
     installer="$(sed -nE 's/^[0-9A-F]{40} "(Developer ID Installer: .*)"$/\1/p' <<< "$identities")"
+
+    # The signing programs find the certificate in between through trustd, and only in the keychains of this list. GitHub's
+    # machine has Apple's in its System keychain too, but no release should depend on that. A trustd that runs already does
+    # not notice the change. killall reaches only the one of this user, and macOS starts it again. Deleting the keychain
+    # takes it off the list.
+    [[ "$machine" == github-hosted ]] || return 0
+    limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
+    limited killall trustd < /dev/null || echo "trustd was not restarted, so a certificate up to the root could be missing. The signing shows it."
+    background sleep "$trustd_pause"
 }
 
 sign() {
@@ -166,8 +171,9 @@ sign() {
     [[ "$machine" == github-hosted || ( "$machine" == none && "${GITHUB_JOB:-}" != sign ) ]] ||
         fail "A release is signed only on a github-hosted machine, and this one is: ${machine:-unknown}."
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
-    local signing_pause attempt="$folder/attempt/file"
+    local signing_pause trustd_pause attempt="$folder/attempt/file"
     signing_pause="$(seconds SIGNING_PAUSE 10s)"
+    trustd_pause="$(seconds TRUSTD_PAUSE 2s)"
     [[ ! -e "$signed" ]] || fail "$signed exists already."
     start
     open_keychain
