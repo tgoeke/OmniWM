@@ -8,7 +8,7 @@
 > - It has been tested on one Mac only, and the changed app has never been used live.
 > - It comes without support or warranty.
 
-The remix is for people who often change displays. It adds ideas from [Spaceman](https://github.com/anomalyco/spaceman) and [omacosy](https://github.com/paulsp94/omacosy) to [OmniWM](https://github.com/OmniNull/OmniWM). None of these projects supports it: please do not report its problems to them. For everyday use, get the official OmniWM.
+The remix is for people who often change displays. It adds ideas from [Spaceman](https://github.com/anomalyco/spaceman) and [omacosy](https://github.com/paulsp94/omacosy) to [OmniWM](https://github.com/OmniNull/OmniWM). None of these projects supports it: do not report its problems to them. For everyday use, get the official OmniWM.
 
 **Lost a window?** Use the [rescue command](https://github.com/tgoeke/OmniWM/blob/omnipark/docs/gather-windows.md). It works without OmniWM.
 
@@ -31,10 +31,10 @@ As of December 25, 2026:
 
 There are no downloads. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniWM/blob/omni-docs/user-guide.md#before-you-start).
 
-1. Run `git clone https://github.com/tgoeke/OmniWM.git`, then `cd OmniWM`. Stay on `main`.
+1. Run `git clone https://github.com/tgoeke/OmniWM.git OmniWM-remix && cd OmniWM-remix`. Stay on `main`.
 2. Do step 1 of [CONTRIBUTING.md](CONTRIBUTING.md). Of its step 2, run only `swiftly install` and `swift --version`: the rest gets the original app.
-3. Save your work, and do steps 3 to 5, including the first-launch permissions. `make run` quits a running OmniWM and opens the remix, which rearranges your windows. Leave out step 6.
-4. Use the new display ranks only in `~/.config/omniwm-dev/settings.luau`. OmniWM 0.9.6 rejects a file that has them.
+3. Save your work, and do steps 3 to 5, including the first-launch permissions. `make run` quits a running OmniWM and opens the remix, which rearranges your windows. Skip step 6.
+4. Use the new display ranks only in `~/.config/omniwm-dev/settings.luau` (or under `$XDG_CONFIG_HOME`, if set). OmniWM 0.9.6 rejects a file with them.
 
 ## Branches
 
