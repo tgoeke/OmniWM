@@ -31,7 +31,11 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
-6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right. Connect again.
+6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right.
+
+   **Is it signed by you?** Type `pkgutil --check-signature` and a space, drag the package into the Terminal window, and press Return. The line that starts with `1. Developer ID Installer:` must have your name. Otherwise do not publish.
+
+   Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
 8. **Just before you publish, check that nobody moved the tag.** This prints the commit that it is on now, with your version:
 

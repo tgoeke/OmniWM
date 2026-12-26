@@ -50,6 +50,7 @@ jobs:
     steps:
       # Before any step that has a key.
       - name: Is this a machine that GitHub throws away?
+        id: machine
         timeout-minutes: 1
         env:
           MACHINE: ${{ runner.environment }}
@@ -101,7 +102,8 @@ jobs:
         run: exec ./Scripts/sign-package.sh notarize "signed/$PACKAGE"
 
       - name: Leave no key behind
-        if: always()
+        # Also after a failed or cancelled signing, but not on a machine that was refused.
+        if: always() && steps.machine.outcome == 'success'
         timeout-minutes: 2
         run: |
           ./Scripts/sign-package.sh clean

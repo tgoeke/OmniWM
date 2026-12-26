@@ -107,7 +107,8 @@ order = [
 ].map { |text, command| [text, at.(sign, command)] }
 order.each { |text, found| wrong(text) unless found }
 wrong("the steps of the signing are in another order") unless ordered.(order.map(&:last))
-wrong("the keys are not always deleted") unless sign["steps"][order[4][1][0]]["if"] == "always()"
+wrong("the keys are not always deleted") unless sign["steps"][0]["id"] == "machine" &&
+  sign["steps"][order[4][1][0]]["if"] == "always() && steps.machine.outcome == 'success'"
 others = sign["steps"].each_with_index.reject { |_, index| index == order[4][1][0] }.map(&:first)
 wrong("a step of a release can be left out") if [*others, *draft["steps"]].any? { |step| step.key?("if") }
 

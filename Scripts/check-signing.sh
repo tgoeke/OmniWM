@@ -3,7 +3,7 @@
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
 # It signs only the program, because productsign wants a certificate that macOS trusts. With `full` it makes macOS trust
 # one, and signs the package too. Only for a machine that GitHub throws away, because that stays trusted.
-# Usage: check-signing.sh [full github-hosted] [PACKAGE]
+# Usage: check-signing.sh [full github-hosted] [PACKAGE]   `full` also needs GITHUB_ACTIONS=true, which GitHub sets.
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 # TRUST_WAIT      How long GitHub's machine may take until it signs with the new root. Default: 2m
@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 source Scripts/keychain-list.sh
 full=no machine=()
 if [[ "${1:-}" == full ]]; then
-    [[ "${2:-}" == github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
+    [[ "${2:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
     full=yes machine=(github-hosted)
     shift 2
 fi

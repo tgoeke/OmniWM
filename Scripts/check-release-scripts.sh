@@ -268,6 +268,7 @@ for machine in "" self-hosted; do
     stops "full is only for" Scripts/check-signing.sh full "$machine" "$folder/none"
     stops "only on a github-hosted machine" Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" "$machine"
 done
+stops "full is only for" env GITHUB_ACTIONS= Scripts/check-signing.sh full github-hosted "$folder/none"
 stops "only on a github-hosted machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
 reads() {
@@ -302,6 +303,8 @@ broken release 's/^  contents: read/  contents: write/' "the token can do more"
 broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
 broken release 's/exec (.*) notarize/echo ${{ secrets.NOTARY_KEY_ID }}; \1 notarize/' "a secret is in a command"
 broken release 's/if: always\(\)/if: success()/' "not always deleted"
+broken release 's/if: always\(\) .*/if: always()/' "not always deleted"
+broken release 's/id: machine/id: other/' "not always deleted"
 broken release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
 broken release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
 broken release 's/tools-v\*/*/' "something else than a tag"
