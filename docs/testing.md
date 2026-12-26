@@ -60,7 +60,7 @@ This is the only way that `make check` accepts, with the reason in one line of t
 make package
 ```
 
-This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. For the same reason, the first command for removing it prints a message, which you can ignore for a package that you built yourself. Only a [release](releasing.md) is signed. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
 
 - **To make a new version,** change the number in `VERSION`. It is written nowhere else.
 - **Only packages that were built on GitHub are published,** because a local one names the account that built it.
