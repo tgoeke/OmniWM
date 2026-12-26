@@ -1,6 +1,6 @@
 # Make a Release
 
-How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniWM/releases). GitHub does the work in [`release.yml`](../.github/workflows/release.yml), the owner approves the signing, and only the owner publishes.
+How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). GitHub does the work in [`release.yml`](../.github/workflows/release.yml), the owner approves the signing, and only the owner publishes.
 
 - [Steps](#steps)
 - [What Happens on GitHub](#what-happens-on-github)
@@ -24,10 +24,10 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    - **The tag** is the one that you just pushed, and you expected this run.
    - **The commit** in the summary of the run is the one that you tagged.
-   - **It is on `ospark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniWM/commits/ospark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
+   - **It is on `ospark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniSpaceWM/commits/ospark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
    - **Its check on `ospark`** is green, and so is the first job of this run.
 
-   Then look at the [Actions page](https://github.com/tgoeke/OmniWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
+   Then look at the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions): **no other run may be waiting for a Mac.** The signing needs one too. If none is free within about 15 minutes, GitHub stops the job, and you have to approve again.
 
    **To approve,** open the run and click **Review deployments**. Select `release-signing`, then click **Approve and deploy**. If anything was different, click **Reject** instead. Approve within seven days, because GitHub deletes the tested package after that.
 5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
@@ -40,7 +40,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 8. **Just before you publish, check that nobody moved the tag.** This prints the commit that it is on now, with your version:
 
    ```sh
-   gh api repos/tgoeke/OmniWM/commits/tags/tools-v0.1.0 --jq .sha
+   gh api repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0 --jq .sha
    ```
 
    Go on only if all 40 characters are the same as in the notes of the draft, under **Source**. Otherwise do not publish. Find out who moved the tag, delete the draft and make a new version.

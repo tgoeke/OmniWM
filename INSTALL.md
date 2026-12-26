@@ -18,7 +18,7 @@ Read also [what it changes on your Mac](#what-it-changes-on-your-mac).
 
 ## 1. Download It
 
-Open the [Releases page](https://github.com/tgoeke/OmniWM/releases). It belongs to a larger project, OmniSpaceWM, that you do not need. Click the newest file named `gather-windows-….pkg`, but do not open it yet.
+Open the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). It belongs to a larger project, OmniSpaceWM, that you do not need. Click the newest file named `gather-windows-….pkg`, but do not open it yet.
 
 ## 2. Check the Download
 
@@ -142,7 +142,7 @@ This shows your version:
 gather-windows --version
 ```
 
-If the [Releases page](https://github.com/tgoeke/OmniWM/releases) has a newer one, repeat steps 1 to 3 with it.
+If the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases) has a newer one, repeat steps 1 to 3 with it.
 
 If you still see the old version, this shows the one that you installed. Use this longer name in every command:
 

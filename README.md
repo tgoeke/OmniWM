@@ -14,7 +14,7 @@
 | `parktest` | Tries hiding windows on a display that exists only in software. A trial, not for daily use | [Parking test](docs/parktest.md) |
 | `ospark-check` | Measures what the other two really do, with test windows | [Testing](docs/testing.md) |
 
-The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tgoeke/OmniWM) of OmniWM that they belong to. [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md) says what was tried, and on which Mac and displays.
+The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tgoeke/OmniSpaceWM) of OmniWM that they belong to. [Tested Configurations](https://github.com/tgoeke/OmniSpaceWM/blob/docs/tested-configurations.md) says what was tried, and on which Mac and displays.
 
 ## Bring Lost Windows Back
 
@@ -41,7 +41,7 @@ Is an earlier version installed? Then follow [Update](#update).
 You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`. The build itself downloads and installs nothing.
 
 ```sh
-git clone --branch ospark --single-branch https://github.com/tgoeke/OmniWM.git ospark
+git clone --branch ospark --single-branch https://github.com/tgoeke/OmniSpaceWM.git ospark
 cd ospark
 xcrun swift build -c release
 mkdir -p ~/.local/bin
