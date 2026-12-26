@@ -3,7 +3,7 @@
 > [!WARNING]
 > **This is an experimental personal project, without support or warranty.** It has been tested on one Mac only, and any macOS update can break it.
 
-**There is no installer package yet.** Steps 1 to 3 are for the first one. Until then, [build the tools from source](README.md#install) and go on with step 4.
+**There is no installer package yet.** Until there is one, [build the tools from source](README.md#install), skip steps 1 to 3 and go on with [step 4](#4-give-the-permission). To update or remove what you built, use [Update](README.md#update) and [Remove](README.md#remove) there, not the parts of this page.
 
 `gather-windows` brings back Mac windows that you can no longer see or reach, for example after you unplugged a display. It moves them to your main display. You type its name in **Terminal**, which is already on your Mac.
 
@@ -115,7 +115,7 @@ gather-windows --all
 | `Would move 2 windows to the main display:` | Nothing has moved yet. To move them, repeat the same command without `--dry-run` |
 | `Terminal needs permission to control other applications.` | Follow [step 4](#4-give-the-permission) |
 | `Terminal may not control Notes, so its windows could not be checked.` | If the missing window could belong to Notes, click **ⓘ** beside Terminal in the list of [step 4](#4-give-the-permission) and add Notes. Otherwise nothing |
-| `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`. If that works, use this longer name in every command. Repeat step 3 only if it is not found either |
+| `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`, or `~/.local/bin/gather-windows --dry-run` if you built it from source. If that works, use this longer name in every command, and keep what follows it, such as `--dry-run`. If it is not found either, install it again |
 | `gather-windows: unknown option --dryrun` | Copy the command from this page |
 | `Moved 1 window to the main display, but not wholly into view, or with the wrong size:` | Drag the window or change its size yourself |
 | `Could not move 1 window:` | Run it again. If that does not help, save your work, quit the application and open it again |
@@ -141,6 +141,8 @@ Take back only what you added for this, in the list of [step 4](#4-give-the-perm
 
 ## Update It
 
+**Only for the installer package.** If you built it from source, see [Update](README.md#update).
+
 This shows your version:
 
 ```sh
@@ -149,13 +151,15 @@ gather-windows --version
 
 If the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases) has a newer one, repeat steps 1 to 3 with it.
 
-If you still see the old version, this shows the one that you installed. Use this longer name in every command:
+If you still see the old version, this shows the one that you installed. Use this longer name in every command, and keep what follows it, such as `--dry-run`:
 
 ```sh
 /usr/local/bin/gather-windows --version
 ```
 
 ## Remove It
+
+**Only for the installer package.** If you built it from source, see [Remove](README.md#remove).
 
 Paste these commands one at a time, and press Return after each. Terminal may ask for your password, but shows nothing while you type it. **If one of the first two fails, stop** and ask whoever sent you the link.
 

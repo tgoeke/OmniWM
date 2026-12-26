@@ -45,7 +45,8 @@ This prints the version:
     gather-windows --version
 
 If it is still the old one, or the command is not found, this shows the one that
-you installed. Use this longer name in every command:
+you installed. Use this longer name in every command, and keep what follows it,
+such as --dry-run:
 
     /usr/local/bin/gather-windows --version
 

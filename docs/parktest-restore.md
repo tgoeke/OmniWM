@@ -1,13 +1,34 @@
 # When `parktest restore` Cannot Return a Window
 
-Start with the steps in [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test). This page is for what they leave open. If `parktest` is not installed, run it as `.build/release/parktest` in the main folder of this repository.
+Start with the steps in [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test). This page is for what they leave open. If `parktest` is not installed, run `.build/release/parktest restore` in the main folder of this repository.
 
+- [Before You Update or Remove](#before-you-update-or-remove)
 - [If a Window Does Not Return](#if-a-window-does-not-return)
 - [If No Window Moves at All](#if-no-window-moves-at-all)
 - [If the Saved File Cannot Be Used](#if-the-saved-file-cannot-be-used)
 - [What Restore Does](#what-restore-does)
 - [Windows That Keep Moving Themselves](#windows-that-keep-moving-themselves)
 - [The Saved Positions](#the-saved-positions)
+
+## Before You Update or Remove
+
+Do this while the version that you have is still installed. Another version cannot always use its saved places.
+
+1. If a `parktest` is running, wait until it ends.
+2. In Finder, choose **Go > Go to Folder** and look into each of these folders. It is fine if one does not exist.
+   - `~/Library/Application Support/omnispacewm/ospark`
+   - `~/Library/Application Support/omnipark`, which versions from before the renaming used
+3. If neither has a file whose name begins with `parktest-positions`, nothing is saved. You can update or remove.
+4. Otherwise, copy those files to a new folder of your own. Also copy `gather-windows` and `parktest` from `~/.local/bin` to it, so that you keep the version that saved them.
+5. Run the installed version:
+
+   ```sh
+   ~/.local/bin/parktest restore; echo $?
+   ```
+
+6. Update or remove only if the last line is `0` and all your windows are back. Otherwise stop, and use the rest of this page. A version from after the renaming does not look into the second folder: a file there needs the version that saved it.
+
+If a window cannot be returned, put it back by hand. When all your windows are where you want them, you no longer need the saved places, and can update or remove.
 
 ## If a Window Does Not Return
 
@@ -47,7 +68,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 - **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
 - **A file that an earlier version set aside can still be usable.** Then the output says so. If there is no `parktest-positions.json` in the folder, give the file that name, and run `restore` again before the Mac restarts.
 - **If another program changes or replaces the file** while `restore` or a test runs, it is left as it is, and the exit status is not `0`. The next `restore` says what is wrong with it.
-- **If a window is out of reach,** run `gather-windows`.
+- **If a window is out of reach,** [look first and then bring it back](gather-windows.md).
 
 Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnispacewm/ospark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
 

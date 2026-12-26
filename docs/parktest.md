@@ -17,10 +17,10 @@ This is also for a test that crashed or was killed. Do not touch the windows mea
 
 1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
 2. If a window is missing then, run `parktest restore` and read its output. If you have just run it, read that output instead. It returns the windows that `apps` hid to their places. If it names a file that it could not use, see [If the Saved File Cannot Be Used](parktest-restore.md#if-the-saved-file-cannot-be-used).
-3. If a window is still out of reach, run `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
+3. If a window is still out of reach, save your work and run `gather-windows --dry-run`, which moves nothing. Then run `gather-windows`. There is no undo, and a window that is too large for the display gets smaller. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
 4. Run `parktest plan` to see the displays.
 
-If `parktest` is not installed, run it as `.build/release/parktest` in the main folder of this repository, and `gather-windows` as `.build/release/gather-windows`.
+If the commands are not installed, go to the main folder of this repository, put `.build/release/` before the name and keep what follows it: `.build/release/parktest restore`, `.build/release/gather-windows --dry-run`.
 
 After a crash, macOS should remove the parking display and undo its display changes. It did so when this was tested on December 25, 2026.
 
