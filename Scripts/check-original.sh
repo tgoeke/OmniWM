@@ -42,7 +42,8 @@ finish() {
     reason="the temporary folder $work could not be deleted."
   fi
   if [ "$result" -eq 2 ]; then
-    printf 'Could not check: %s' "$reason" | tr -d '[:cntrl:]' | sed -E 's#[^/[:space:]]*@##g' >&2
+    printf 'Could not check: %s' "$reason" | tr -d '[:cntrl:]' |
+      sed -E 's/[?#][^[:space:]]*//g; s#[^/[:space:]]*@##g' >&2
     echo >&2
   fi
   exit "$result"
@@ -72,7 +73,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/check-original.XXXXXX")"
 
 environment=(
   "PATH=$PATH" "HOME=$work" "TMPDIR=$work" LC_ALL=C
-  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1
   GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false SSH_ASKPASS=/usr/bin/false
   "GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes"
 )
@@ -105,7 +106,7 @@ in_copy symbolic-ref HEAD refs/heads/checked
 
 trap 'cannot_check "no complete answer from $address within $limit seconds (OMNIWM_ORIGINAL_TIMEOUT)."' ALRM
 set -m
-in_copy fetch --quiet --no-tags -- "$address" 'refs/tags/*:refs/tags/*' < /dev/null 2> "$work/errors" &
+in_copy fetch --quiet --no-tags --update-shallow -- "$address" 'refs/tags/*:refs/tags/*' < /dev/null 2> "$work/errors" &
 connection=$!
 (sleep "$limit" && kill -ALRM "$$") &
 timer=$!
@@ -117,6 +118,7 @@ kill -KILL -- "-$timer"
 wait "$timer" 2>/dev/null || true
 [ "$status" -eq 0 ] ||
   cannot_check "$address did not answer as expected. $(sed -nE '/^(fatal|error):/{p;q;}' "$work/errors")"
+[ "$(in_copy rev-parse --is-shallow-repository)" = false ] || cannot_check "$address does not have its full history."
 
 newest_first() {
   LC_ALL=C sort -r -t . -k 1,1nr -k 2,2nr -k 3,3nr -k 4,4nr
@@ -156,18 +158,24 @@ describe_newer() {
     seen+=("^refs/tags/v$version")
   done
   echo
-  in_copy merge-tree --write-tree --name-only --no-messages \
+  in_copy merge-tree --write-tree --name-only \
     refs/heads/checked "refs/tags/v$highest" > "$work/merge" 2> "$work/errors" || status=$?
   case "$status" in
     0) echo "Merging $highest, the newest release: no conflicts." ;;
     1)
-      echo "Merging $highest, the newest release: these files conflict:"
-      sed -e 1d -e 's/^/  /' "$work/merge"
+      sed -e 1d -e '/^$/,$d' -e 's/^/  /' "$work/merge" > "$work/conflicts"
+      if [ -s "$work/conflicts" ]; then
+        echo "Merging $highest, the newest release: these files conflict:"
+      else
+        echo "Merging $highest, the newest release: a conflict that Git ties to no file:"
+        sed -n 's/^CONFLICT/  &/p' "$work/merge" | tr -d '\000-\011\013-\037\177' > "$work/conflicts"
+      fi
+      cat "$work/conflicts"
       ;;
     *) cannot_check "the merge of $highest could not be tried. $(head -n 1 "$work/errors")" ;;
   esac
-  in_copy diff-tree -r --merge-base refs/heads/checked "refs/tags/v$highest" > "$work/changes"
-  awk -F '\t' '$1 ~ /[: ]160000 / { print "Submodule changed, which this check cannot judge: " $2 }' "$work/changes"
+  in_copy diff-tree -r refs/heads/checked "refs/tags/v$highest" > "$work/changes"
+  awk -F '\t' '$1 ~ /[: ]160000 / { print "Submodule differs, which this check cannot judge: " $2 }' "$work/changes"
 }
 
 if [ "$contained" = "$highest" ]; then
@@ -179,6 +187,7 @@ elif [ "${#newer[@]}" -gt 0 ]; then
 else
   cannot_check "the releases could not be compared."
 fi
-[ ! -s "$work/ignored" ] || echo "Ignored tags:" $(cat "$work/ignored") >> "$work/report"
+ignored="$(cat "$work/ignored")"
+[ -z "$ignored" ] || echo "Ignored tags:" $ignored >> "$work/report"
 cat "$work/report"
 result="$answer"

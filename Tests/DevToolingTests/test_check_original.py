@@ -1,8 +1,8 @@
 import http.server
 import os
 from pathlib import Path
-import shutil
 import select
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -213,7 +213,41 @@ class CheckOriginalTests(unittest.TestCase):
         result = self.check()
 
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Submodule changed, which this check cannot judge: library\n", result.stdout)
+        self.assertIn("Submodule differs, which this check cannot judge: library\n", result.stdout)
+
+    def test_conflict_without_a_file_shows_the_reason(self):
+        (self.original / "folder").mkdir()
+        self.commit(self.original, "folder/first.txt", "first\n")
+        self.commit(self.original, "folder/second.txt", "second\n")
+        self.git(self.remix, "pull", "--quiet", "--no-rebase", "--no-tags", str(self.original), "main")
+        self.commit(self.remix, "folder/ours.txt", "added\n")
+        for name in ("first", "second"):
+            (self.original / name).mkdir()
+            self.git(self.original, "mv", f"folder/{name}.txt", f"{name}/{name}.txt")
+        self.git(self.original, "commit", "--quiet", "--message", "Split folder")
+        self.git(self.original, "tag", "v0.9.9")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("a conflict that Git ties to no file:\n  CONFLICT (directory rename split)", result.stdout)
+
+    def test_two_merge_bases_can_be_compared(self):
+        self.git(self.original, "switch", "--quiet", "--create", "side")
+        self.commit(self.original, "side.txt", "side\n")
+        self.git(self.original, "switch", "--quiet", "main")
+        self.commit(self.original, "one.txt", "1\n")
+        for branch in ("main", "side"):
+            self.git(self.remix, "pull", "--quiet", "--no-rebase", "--no-tags", str(self.original), branch)
+        self.git(self.original, "merge", "--quiet", "--message", "Merge side", "side")
+        self.git(self.original, "tag", "v0.9.9")
+        self.git(self.remix, "fetch", "--quiet", "--no-tags", str(self.original), "main")
+        self.assertEqual(len(self.git(self.remix, "merge-base", "--all", "omni-dev", "FETCH_HEAD").split()), 2)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Merging 0.9.9, the newest release: no conflicts.", result.stdout)
 
     def test_existing_merge_result_keeps_its_time_stamps(self):
         self.commit(self.original, "one.txt", "1\n")
@@ -257,9 +291,9 @@ class CheckOriginalTests(unittest.TestCase):
 
     def test_unreachable_original_could_not_be_checked(self):
         address = "http://127.0.0.1:1/original"
-        self.assert_could_not_check(self.check(address=address), address)
+        self.assert_could_not_check(self.check(address=address), f"{address} did not answer as expected")
         missing = self.root / "missing"
-        self.assert_could_not_check(self.check(address=missing), str(missing))
+        self.assert_could_not_check(self.check(address=missing), f"{missing} did not answer as expected")
 
     def test_download_that_fails_after_the_list_could_not_be_checked(self):
         self.commit(self.original, "one.txt", "1\n")
@@ -267,7 +301,7 @@ class CheckOriginalTests(unittest.TestCase):
         blob = self.git(self.original, "rev-parse", "v0.9.9:one.txt")
         (self.original / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
 
-        self.assert_could_not_check(self.check(), str(self.original))
+        self.assert_could_not_check(self.check(), f"{self.original} did not answer as expected")
 
     def test_password_is_never_asked_for(self):
         class Refusal(http.server.BaseHTTPRequestHandler):
@@ -287,9 +321,6 @@ class CheckOriginalTests(unittest.TestCase):
 
         address = f"http://127.0.0.1:{server.server_port}/original"
         self.assert_could_not_check(self.check(address=address), address)
-
-
-
 
     def stubborn_connection(self):
         alive = self.root / "alive"
@@ -366,6 +397,38 @@ class CheckOriginalTests(unittest.TestCase):
 
         self.assert_could_not_check(self.check(folder=shallow), "full history")
 
+    def test_original_with_incomplete_history_could_not_be_checked(self):
+        for name in ("one.txt", "two.txt"):
+            self.commit(self.original, name, "text\n")
+        self.git(self.original, "tag", "v0.9.9")
+        shallow = self.root / "shallow"
+        self.git(self.root, "clone", "--quiet", "--depth=1", f"file://{self.original}", str(shallow))
+        self.git(
+            shallow, "fetch", "--quiet", "--depth=1", "origin", "refs/tags/v0.9.8:refs/tags/v0.9.8",
+            "refs/tags/v0.9.9:refs/tags/v0.9.9",
+        )
+
+        self.assert_could_not_check(self.check(address=shallow), "does not have its full history")
+
+    def test_missing_objects_are_never_downloaded(self):
+        self.git(self.remix, "config", "uploadpack.allowFilter", "true")
+        partial = self.root / "partial"
+        self.git(
+            self.root, "clone", "--quiet", "--filter=blob:none", "--branch=omni-dev", f"file://{self.remix}",
+            str(partial),
+        )
+        self.install_script(partial)
+        self.commit(self.remix, "later.txt", "later\n")
+        commit = self.git(self.remix, "rev-parse", "HEAD")
+
+        self.assert_could_not_check(self.check(commit, folder=partial), f"no branch or commit hash {commit}")
+
+    def test_unreadable_list_of_ignored_tags_could_not_be_checked(self):
+        self.git(self.original, "tag", "experiment")
+        extra = self.fake_tool("cat", '[[ "$1" != */ignored ]] || exit 1\nexec /bin/cat "$@"\n')
+
+        self.assert_could_not_check(self.check(extra=extra), "a step failed")
+
     def test_inherited_git_settings_are_not_used(self):
         self.commit(self.original, "one.txt", "1\n")
         self.git(self.original, "tag", "v0.9.9")
@@ -408,10 +471,10 @@ class CheckOriginalTests(unittest.TestCase):
         self.assert_could_not_check(self.check(extra=extra), "a step failed")
 
     def test_address_is_printed_without_user_or_control_characters(self):
-        result = self.check(address="http://somebody:secret@127.0.0.1:1/\x1b[31moriginal")
+        result = self.check(address="http://somebody:secret@127.0.0.1:1/\x1b[31moriginal?token=hidden#part")
 
         self.assert_could_not_check(result, "http://127.0.0.1:1/")
-        for hidden in ("somebody", "secret", "\x1b"):
+        for hidden in ("somebody", "secret", "token", "hidden", "part", "\x1b"):
             self.assertNotIn(hidden, result.stderr)
 
     def test_wrong_input_could_not_be_checked(self):
