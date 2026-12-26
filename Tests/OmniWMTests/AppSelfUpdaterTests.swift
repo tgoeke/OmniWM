@@ -7,7 +7,8 @@ import Synchronization
 import XCTest
 
 private let identifier = "test.omniwm.selfupdate"
-private let newTag = "canary-20261025-0437-40161156174-1"
+private let newTag = "omnispacewm-v0.7.8"
+private let oldTag = "omnispacewm-v0.7.7"
 
 @MainActor
 final class AppSelfUpdaterTests: XCTestCase {
@@ -47,33 +48,41 @@ final class AppSelfUpdaterTests: XCTestCase {
 
     func testArchiveAcceptsOnlyTheReleaseAppAssetWithASha256Digest() {
         let digest = "sha256:" + String(repeating: "f", count: 64)
-        let canaryName = "OmniWM-canary-\(newTag).zip"
-        let canaryURL = URL(string: ReleaseArchive.downloadPrefix + "\(newTag)/\(canaryName)")!
-        XCTAssertNotNil(ReleaseArchive(name: canaryName, url: canaryURL, digest: digest, tag: newTag))
+        for tag in ["canary-20261025-0437-40161156174-1", "tools-v0.7.7", "v0.7.7"] {
+            let name = "OmniSpaceWM-\(tag).zip"
+            let url = URL(string: ReleaseArchive.downloadPrefix + "\(tag)/\(name)")!
+            XCTAssertNil(ReleaseArchive(name: name, url: url, digest: digest, tag: tag), tag)
+        }
 
-        let name = "OmniWM-v0.7.7.zip"
-        let url = URL(string: ReleaseArchive.downloadPrefix + "v0.7.7/\(name)")!
-        XCTAssertNotNil(ReleaseArchive(name: name, url: url, digest: digest, tag: "v0.7.7"))
+        let name = "OmniSpaceWM-v0.7.7.zip"
+        XCTAssertNil(ReleaseArchive(
+            name: name,
+            url: URL(string: "https://github.com/OmniNull/OmniWM/releases/download/\(oldTag)/\(name)")!,
+            digest: digest,
+            tag: oldTag
+        ))
+        let url = URL(string: ReleaseArchive.downloadPrefix + "\(oldTag)/\(name)")!
+        XCTAssertNotNil(ReleaseArchive(name: name, url: url, digest: digest, tag: oldTag))
         XCTAssertNil(ReleaseArchive(
             name: name,
             url: URL(string: "https://evil.example/\(name)")!,
             digest: digest,
-            tag: "v0.7.7"
+            tag: oldTag
         ))
-        XCTAssertNil(ReleaseArchive(name: "GhosttyKit.xcframework-v0.7.7.zip", url: url, digest: digest, tag: "v0.7.7"))
-        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: digest, tag: "v0.7.6"))
-        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: nil, tag: "v0.7.7"))
-        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: "sha256:abc", tag: "v0.7.7"))
+        XCTAssertNil(ReleaseArchive(name: "GhosttyKit.xcframework-v0.7.7.zip", url: url, digest: digest, tag: oldTag))
+        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: digest, tag: "omnispacewm-v0.7.6"))
+        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: nil, tag: oldTag))
+        XCTAssertNil(ReleaseArchive(name: name, url: url, digest: "sha256:abc", tag: oldTag))
         XCTAssertNil(ReleaseArchive(
             name: name,
             url: url,
             digest: "md5:" + String(repeating: "f", count: 64),
-            tag: "v0.7.7"
+            tag: oldTag
         ))
     }
 
     func testInstallReplacesBundleWithVerifiedDownload() async throws {
-        let installed = try makeApp(in: "installed", tag: "canary-20261024-0439-40061526227-1")
+        let installed = try makeApp(in: "installed", tag: oldTag)
         let (release, session) = try await publish(makeApp(in: "build", tag: newTag))
         defer { session.invalidateAndCancel() }
 
@@ -93,21 +102,20 @@ final class AppSelfUpdaterTests: XCTestCase {
     }
 
     func testInstallLeavesBundleAloneWhenDownloadFailsAnyCheck() async throws {
-        let oldTag = "canary-20261024-0439-40061526227-1"
         let installed = try makeApp(in: "installed", tag: oldTag)
         let (release, session) = try await publish(makeApp(in: "build", tag: newTag))
         defer { session.invalidateAndCancel() }
         let otherDigest = "sha256:" + String(repeating: "0", count: 64)
         var wrongDigest = release
         wrongDigest.archive = ReleaseArchive(
-            name: "OmniWM-canary-\(newTag).zip",
+            name: "OmniSpaceWM-v0.7.8.zip",
             url: release.archive!.url,
             digest: otherDigest,
             tag: newTag
         )
         let wrongVersion = GitHubRelease(
-            tagName: "canary-20261026-0437-40161156174-1", name: nil, body: "",
-            releasePageURL: release.releasePageURL, publishedAt: Date(), isPrerelease: true, archive: release.archive
+            tagName: "omnispacewm-v0.7.9", name: nil, body: "",
+            releasePageURL: release.releasePageURL, publishedAt: Date(), archive: release.archive
         )
 
         let ours = "identifier \"\(identifier)\""
@@ -204,7 +212,7 @@ final class AppSelfUpdaterTests: XCTestCase {
         try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"\(opened.path)\"\n"
             .write(to: opener, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
-        let app = root.appendingPathComponent("OmniWM.app")
+        let app = root.appendingPathComponent("OmniSpaceWM.app")
         let processIdentifier: pid_t = 4242
 
         for confirmed in [false, true] {
@@ -248,7 +256,7 @@ final class AppSelfUpdaterTests: XCTestCase {
 
     func testRelaunchReportsASpawnFailureWithoutQuitting() throws {
         let updater = AppSelfUpdater(
-            bundleURL: root.appendingPathComponent("OmniWM.app"),
+            bundleURL: root.appendingPathComponent("OmniSpaceWM.app"),
             opener: root.appendingPathComponent("missing-open"),
             terminate: { XCTFail("quit although the relaunch could not be prepared") }
         )
@@ -292,11 +300,11 @@ final class AppSelfUpdaterTests: XCTestCase {
     }
 
     func testStartupWithoutARelaunchArgumentDoesNotWait() {
-        AppRelaunch.awaitPredecessor(arguments: ["OmniWM"])
-        AppRelaunch.awaitPredecessor(arguments: ["OmniWM", AppRelaunch.argument])
-        AppRelaunch.awaitPredecessor(arguments: ["OmniWM", AppRelaunch.argument, "not-a-pid"])
-        AppRelaunch.awaitPredecessor(arguments: ["OmniWM", AppRelaunch.argument, "0"])
-        AppRelaunch.awaitPredecessor(arguments: ["OmniWM", AppRelaunch.argument, "-1"])
+        AppRelaunch.awaitPredecessor(arguments: ["OmniSpaceWM"])
+        AppRelaunch.awaitPredecessor(arguments: ["OmniSpaceWM", AppRelaunch.argument])
+        AppRelaunch.awaitPredecessor(arguments: ["OmniSpaceWM", AppRelaunch.argument, "not-a-pid"])
+        AppRelaunch.awaitPredecessor(arguments: ["OmniSpaceWM", AppRelaunch.argument, "0"])
+        AppRelaunch.awaitPredecessor(arguments: ["OmniSpaceWM", AppRelaunch.argument, "-1"])
     }
 
     private final class Flag {
@@ -309,17 +317,21 @@ final class AppSelfUpdaterTests: XCTestCase {
     }
 
     private func tag(of app: URL) -> String? {
-        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["OMNIWMCanaryTag"] as? String
+        let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+        return (info?["CFBundleShortVersionString"] as? String).map { GitHubRelease.tagPrefix + $0 }
     }
 
     private func makeApp(in directory: String, tag: String) throws -> URL {
-        let app = root.appendingPathComponent(directory).appendingPathComponent("OmniWM.app")
+        let app = root.appendingPathComponent(directory).appendingPathComponent("OmniSpaceWM.app")
         let macOS = app.appendingPathComponent("Contents/MacOS")
         try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: macOS.appendingPathComponent("OmniWM").path)
+        try FileManager.default.copyItem(
+            atPath: "/usr/bin/true",
+            toPath: macOS.appendingPathComponent("OmniSpaceWM").path
+        )
         let info: [String: String] = [
-            "CFBundleExecutable": "OmniWM", "CFBundleIdentifier": identifier,
-            "CFBundleShortVersionString": "0.7.7", "OMNIWMCanaryTag": tag
+            "CFBundleExecutable": "OmniSpaceWM", "CFBundleIdentifier": identifier,
+            "CFBundleShortVersionString": ReleaseVersion.displayString(tag)
         ]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             .write(to: app.appendingPathComponent("Contents/Info.plist"))
@@ -331,10 +343,10 @@ final class AppSelfUpdaterTests: XCTestCase {
         let zip = root.appendingPathComponent("update.zip")
         try run("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
         try ZipProtocol.body.withLock { $0 = try Data(contentsOf: zip) }
-        let name = "OmniWM-canary-\(newTag).zip"
+        let name = "OmniSpaceWM-v0.7.8.zip"
         let url = URL(string: ReleaseArchive.downloadPrefix + "\(newTag)/\(name)")!
         var release = GitHubRelease(
-            tagName: newTag, name: newTag, body: "", releasePageURL: url, publishedAt: Date(), isPrerelease: true
+            tagName: newTag, name: newTag, body: "", releasePageURL: url, publishedAt: Date()
         )
         let digest = try await AppSelfUpdater.sha256(of: zip)
         release.archive = ReleaseArchive(name: name, url: url, digest: "sha256:" + digest, tag: newTag)

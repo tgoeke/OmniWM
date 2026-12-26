@@ -27,8 +27,6 @@ struct UpdatePopupConfiguration {
     let publishedDateText: String?
     let releaseNotes: String
     let openReleasePage: () -> Void
-    let homebrewUpdateCommand: String
-    let copyCommand: () -> Void
     let skipThisVersion: () -> Void
     let notNow: () -> Void
     var installUpdate: (() -> Void)?
@@ -40,6 +38,9 @@ struct ReleaseVersion: Comparable, Equatable {
 
     static func displayString(_ rawValue: String) -> String {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix(GitHubRelease.tagPrefix) {
+            return String(trimmed.dropFirst(GitHubRelease.tagPrefix.count))
+        }
         if let first = trimmed.first, first == "v" || first == "V" {
             return String(trimmed.dropFirst())
         }
@@ -90,6 +91,8 @@ struct ReleaseVersion: Comparable, Equatable {
 }
 
 struct GitHubRelease: Equatable {
+    static let tagPrefix = "omnispacewm-v"
+
     let tagName: String
     let name: String?
     let body: String
@@ -100,7 +103,12 @@ struct GitHubRelease: Equatable {
     var archive: ReleaseArchive?
 
     var version: ReleaseVersion? {
-        ReleaseVersion(tagName)
+        Self.version(ofTag: tagName)
+    }
+
+    static func version(ofTag tag: String) -> ReleaseVersion? {
+        tag.range(of: #"^omnispacewm-v\d+\.\d+\.\d+$"#, options: .regularExpression) == nil
+            ? nil : ReleaseVersion(tag)
     }
 
     var releaseTitle: String {
@@ -119,12 +127,12 @@ struct GitHubRelease: Equatable {
         !isDraft && isPrerelease && publishedAt != nil && Self.isCanaryTag(tagName)
     }
 
-    var skipKey: String {
-        version?.normalizedString ?? tagName
+    var isPublishedRelease: Bool {
+        !isDraft && !isPrerelease && publishedAt != nil && version != nil
     }
 
-    var homebrewUpdateCommand: String {
-        Self.isCanaryTag(tagName) ? "brew upgrade --cask omniwm@canary" : "brew upgrade omniwm"
+    var skipKey: String {
+        version?.normalizedString ?? tagName
     }
 
     func matches(installedVersion: String) -> Bool {
@@ -153,7 +161,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         case manual
     }
 
-    static let releasesPageURL = URL(string: "https://github.com/OmniNull/OmniWM/releases")!
+    static let releasesPageURL = URL(string: "https://github.com/tgoeke/OmniSpaceWM/releases")!
 
     private let settings: SettingsStore
     private let runtimeState: RuntimeStateStore
@@ -163,7 +171,6 @@ final class UpdateCoordinator: AppUpdateCoordinating {
     private let windowController: any UpdateWindowControlling
     private let infoAlertPresenter: (String, String) -> Void
     private let openURL: (URL) -> Void
-    private let copyCommandToPasteboard: (String) -> Void
     private let installer: any AppUpdateInstalling
 
     private var automaticChecksStarted = false
@@ -174,7 +181,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         settings: SettingsStore,
         runtimeState: RuntimeStateStore = RuntimeStateStore(),
         releaseService: any GitHubReleaseFetching = GitHubReleaseService(
-            userAgent: "OmniWM/" + (Bundle.main.appVersion ?? "unknown")
+            userAgent: "OmniSpaceWM/" + (Bundle.main.appVersion ?? "unknown")
         ),
         currentVersionProvider: @escaping () -> String? = {
             Bundle.main.canaryReleaseTag ?? Bundle.main.appVersion
@@ -193,11 +200,6 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         openURL: @escaping (URL) -> Void = { url in
             NSWorkspace.shared.open(url)
         },
-        copyCommandToPasteboard: @escaping (String) -> Void = { command in
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(command, forType: .string)
-        },
         installer: any AppUpdateInstalling = AppSelfUpdater()
     ) {
         self.settings = settings
@@ -208,7 +210,6 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         self.windowController = windowController
         self.infoAlertPresenter = infoAlertPresenter
         self.openURL = openURL
-        self.copyCommandToPasteboard = copyCommandToPasteboard
         self.installer = installer
     }
 
@@ -249,7 +250,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             if source == .manual {
                 infoAlertPresenter(
                     "Could Not Check for Updates",
-                    "OmniWM could not determine its current version."
+                    "OmniSpaceWM could not determine its current version."
                 )
             }
             return
@@ -284,12 +285,22 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         currentVersion: String,
         source: AutomaticCheckSource
     ) {
-        guard let release, release.isNewer(than: currentVersion) else {
+        guard let release else {
+            knownAvailableRelease = nil
+            if source == .manual {
+                infoAlertPresenter(
+                    "No Updates Available",
+                    "OmniSpaceWM has no published releases yet. This copy is version \(currentVersion)."
+                )
+            }
+            return
+        }
+        guard release.isNewer(than: currentVersion) else {
             knownAvailableRelease = nil
             if source == .manual {
                 infoAlertPresenter(
                     "You're Up to Date",
-                    "OmniWM \(currentVersion) is already the latest available release."
+                    "OmniSpaceWM \(currentVersion) is already the latest available release."
                 )
             }
             return
@@ -333,10 +344,6 @@ final class UpdateCoordinator: AppUpdateCoordinating {
                 openReleasePage: { [weak self] in
                     self?.handleOpenReleasePage(for: release)
                 },
-                homebrewUpdateCommand: release.homebrewUpdateCommand,
-                copyCommand: { [weak self] in
-                    self?.copyCommandToPasteboard(release.homebrewUpdateCommand)
-                },
                 skipThisVersion: { [weak self] in
                     self?.handleSkipThisVersion(for: release)
                 },
@@ -365,7 +372,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
                 guard !Task.isCancelled else { return }
                 windowController.close(markingActionHandled: true)
                 let title = installer.isInstalled(release)
-                    ? "Could Not Relaunch OmniWM"
+                    ? "Could Not Relaunch OmniSpaceWM"
                     : "Could Not Install Update"
                 infoAlertPresenter(title, error.localizedDescription)
             }
@@ -415,7 +422,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         let url = release.releasePageURL
         guard let host = url.host,
               host.caseInsensitiveCompare("github.com") == .orderedSame,
-              url.path.hasPrefix("/OmniNull/OmniWM/releases")
+              url.path.hasPrefix("/tgoeke/OmniSpaceWM/releases")
         else {
             return Self.releasesPageURL
         }
@@ -438,7 +445,7 @@ enum UpdateCoordinatorError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidTag:
-            return "GitHub returned an update tag OmniWM could not parse."
+            return "GitHub returned an update tag OmniSpaceWM could not parse."
         case .invalidResponse:
             return "GitHub returned an invalid response."
         case let .badStatus(statusCode):

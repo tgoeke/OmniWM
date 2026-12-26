@@ -5,31 +5,32 @@ import Foundation
 
 struct GitHubReleaseService: GitHubReleaseFetching, Sendable {
     var session: URLSession = .shared
-    var repositoryURL = URL(string: "https://api.github.com/repos/OmniNull/OmniWM")!
-    var userAgent = "OmniWM"
+    var repositoryURL = URL(string: "https://api.github.com/repos/tgoeke/OmniSpaceWM")!
+    var userAgent = "OmniSpaceWM"
 
     func fetchLatestRelease(forCanary: Bool) async throws -> GitHubRelease? {
-        if !forCanary {
-            let release = try await fetchRelease(at: repositoryURL.appendingPathComponent("releases/latest"))
-            guard !release.isDraft, !release.isPrerelease, release.version != nil else {
-                throw UpdateCoordinatorError.invalidTag
-            }
-            return release
-        }
+        guard !forCanary else { return nil }
 
-        let data = try await fetch(repositoryURL.appendingPathComponent("git/matching-refs/tags/canary-"))
+        let data: Data
+        do {
+            data = try await fetch(
+                repositoryURL.appendingPathComponent("git/matching-refs/tags/\(GitHubRelease.tagPrefix)")
+            )
+        } catch UpdateCoordinatorError.badStatus(404) {
+            return nil
+        }
         let references = try JSONDecoder().decode([GitHubReference].self, from: data)
-        let tags = references.compactMap { reference -> String? in
+        let tags = references.compactMap { reference -> (tag: String, version: ReleaseVersion)? in
             let prefix = "refs/tags/"
             guard reference.ref.hasPrefix(prefix) else { return nil }
             let tag = String(reference.ref.dropFirst(prefix.count))
-            return GitHubRelease.isCanaryTag(tag) ? tag : nil
-        }.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            return GitHubRelease.version(ofTag: tag).map { (tag, $0) }
+        }.sorted { $0.version > $1.version }
 
-        for tag in tags {
+        for (tag, _) in tags {
             do {
                 let release = try await fetchRelease(at: repositoryURL.appendingPathComponent("releases/tags/\(tag)"))
-                if release.tagName == tag, release.isPublishedCanary {
+                if release.tagName == tag, release.isPublishedRelease {
                     return release
                 }
             } catch UpdateCoordinatorError.badStatus(404) {

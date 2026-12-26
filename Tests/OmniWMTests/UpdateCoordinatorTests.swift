@@ -9,23 +9,24 @@ import XCTest
 
 private let installedCanaryTag = "canary-20261024-0439-40061526227-1"
 private let nextCanaryTag = "canary-20261025-0437-40161156174-1"
+private let nextStableTag = "omnispacewm-v0.8.0"
 
 private func makeRelease(_ tag: String, published: Double, draft: Bool = false) -> GitHubRelease {
     GitHubRelease(
         tagName: tag,
         name: tag,
         body: "Release notes",
-        releasePageURL: URL(string: "https://github.com/OmniNull/OmniWM/releases/tag/\(tag)")!,
+        releasePageURL: URL(string: "https://github.com/tgoeke/OmniSpaceWM/releases/tag/\(tag)")!,
         publishedAt: Date(timeIntervalSince1970: published),
         isPrerelease: tag.hasPrefix("canary-") || tag.hasPrefix("beta-"),
         isDraft: draft
     )
 }
 
-private func canaryArchive() -> ReleaseArchive? {
-    let url = URL(string: ReleaseArchive.downloadPrefix + "\(nextCanaryTag)/OmniWM-canary-\(nextCanaryTag).zip")!
+private func releaseArchive() -> ReleaseArchive? {
+    let url = URL(string: ReleaseArchive.downloadPrefix + "\(nextStableTag)/OmniSpaceWM-v0.8.0.zip")!
     return ReleaseArchive(
-        name: url.lastPathComponent, url: url, digest: "sha256:" + String(repeating: "a", count: 64), tag: nextCanaryTag
+        name: url.lastPathComponent, url: url, digest: "sha256:" + String(repeating: "a", count: 64), tag: nextStableTag
     )
 }
 
@@ -35,7 +36,6 @@ final class GitHubReleaseUpdateTests: XCTestCase {
         XCTAssertTrue(newer.isNewer(than: installedCanaryTag))
         XCTAssertFalse(newer.isNewer(than: nextCanaryTag))
         XCTAssertFalse(makeRelease(installedCanaryTag, published: 900).isNewer(than: nextCanaryTag))
-        XCTAssertEqual(newer.homebrewUpdateCommand, "brew upgrade --cask omniwm@canary")
         XCTAssertEqual(newer.skipKey, nextCanaryTag)
     }
 
@@ -47,7 +47,7 @@ final class GitHubReleaseUpdateTests: XCTestCase {
     }
 
     func testStableKeepsNumericComparisonAndRejectsCrossChannelUpdates() {
-        let stable = makeRelease("v0.7.10", published: 100)
+        let stable = makeRelease("omnispacewm-v0.7.10", published: 100)
         let canary = makeRelease(nextCanaryTag, published: 200)
         XCTAssertTrue(stable.isNewer(than: "0.7.9"))
         XCTAssertFalse(stable.isNewer(than: "0.7.10"))
@@ -56,8 +56,24 @@ final class GitHubReleaseUpdateTests: XCTestCase {
         XCTAssertFalse(canary.isNewer(than: "0.7.6"))
         XCTAssertFalse(canary.isNewer(than: "canary-invalid"))
         XCTAssertFalse(makeRelease(nextCanaryTag, published: 300, draft: true).isNewer(than: installedCanaryTag))
-        XCTAssertEqual(stable.homebrewUpdateCommand, "brew upgrade omniwm")
         XCTAssertEqual(stable.skipKey, "0.7.10")
+    }
+
+    func testReleasesOfOmniWMAndOurToolsAreNeverNewer() {
+        for tag in [
+            "v99.0.0",
+            "99.0.0",
+            "tools-v99.0.0",
+            "omnispacewm-v99",
+            "omnispacewm-v99.0.0-beta",
+            "xomnispacewm-v99.0.0"
+        ] {
+            let release = makeRelease(tag, published: 100)
+            XCTAssertFalse(release.isNewer(than: "0.7.9"), tag)
+            XCTAssertFalse(release.matches(installedVersion: "99.0.0"), tag)
+            XCTAssertFalse(release.isPublishedRelease, tag)
+        }
+        XCTAssertTrue(makeRelease("omnispacewm-v99.0.0", published: 100).isNewer(than: "0.7.9"))
     }
 
     func testBundleChannelComesFromExplicitCanaryMetadata() throws {
@@ -157,7 +173,7 @@ final class UpdateCoordinatorTests: XCTestCase {
     }
 
     func testInstallIsOfferedOnlyForWritableBundleWithVerifiedArchive() async throws {
-        let archive = canaryArchive()
+        let archive = releaseArchive()
         let offers: [String: (ReleaseArchive?, Bool)] = [
             "archive and writable": (archive, true),
             "no archive": (nil, true),
@@ -169,7 +185,12 @@ final class UpdateCoordinatorTests: XCTestCase {
             window.onEvent = { shown.fulfill() }
             let installer = InstallerStub()
             installer.canInstall = writable
-            let (coordinator, _) = makeCoordinator(window: window, canary: true, archive: archive, installer: installer)
+            let (coordinator, _) = makeCoordinator(
+                window: window,
+                canary: false,
+                archive: archive,
+                installer: installer
+            )
             coordinator.checkForUpdatesManually()
             await fulfillment(of: [shown], timeout: failureBound)
             XCTAssertEqual(window.configuration?.installUpdate != nil, name == "archive and writable", name)
@@ -202,7 +223,7 @@ final class UpdateCoordinatorTests: XCTestCase {
                 XCTAssertEqual(installer.events, expectedEvents, mode)
                 let title: String? = switch mode {
                 case "install fails": "Could Not Install Update"
-                case "relaunch fails": "Could Not Relaunch OmniWM"
+                case "relaunch fails": "Could Not Relaunch OmniSpaceWM"
                 default: nil
                 }
                 XCTAssertEqual(window.alertTitle, title, mode)
@@ -309,7 +330,7 @@ final class UpdateCoordinatorTests: XCTestCase {
         let shown = expectation(description: "shown")
         window.onEvent = { shown.fulfill() }
         let (coordinator, _) = makeCoordinator(
-            window: window, canary: true, archive: canaryArchive(), installer: installer
+            window: window, canary: false, archive: releaseArchive(), installer: installer
         )
         coordinator.checkForUpdatesManually()
         await fulfillment(of: [shown], timeout: failureBound)
@@ -317,12 +338,11 @@ final class UpdateCoordinatorTests: XCTestCase {
         return try XCTUnwrap(window.configuration?.installUpdate)
     }
 
-    func testCanaryPopupCopiesCanaryCommandAndSkipsOnlyItsExactRelease() async throws {
+    func testCanaryPopupSkipsOnlyItsExactRelease() async throws {
         let window = WindowStub()
         let shown = expectation(description: "Canary update shown")
         window.onEvent = { shown.fulfill() }
-        var command: String?
-        let (coordinator, runtime) = makeCoordinator(window: window, canary: true, copiedCommand: { command = $0 })
+        let (coordinator, runtime) = makeCoordinator(window: window, canary: true)
 
         coordinator.checkForUpdatesManually()
         await fulfillment(of: [shown], timeout: failureBound)
@@ -330,8 +350,6 @@ final class UpdateCoordinatorTests: XCTestCase {
         let configuration = try XCTUnwrap(window.configuration)
         XCTAssertEqual(configuration.currentVersion, installedCanaryTag)
         XCTAssertEqual(configuration.latestVersion, nextCanaryTag)
-        configuration.copyCommand()
-        XCTAssertEqual(command, "brew upgrade --cask omniwm@canary")
         configuration.skipThisVersion()
         XCTAssertEqual(runtime.updaterSkippedReleaseTag, nextCanaryTag)
 
@@ -341,18 +359,20 @@ final class UpdateCoordinatorTests: XCTestCase {
         XCTAssertEqual(window.configuration?.latestVersion, nextCanaryTag)
     }
 
-    func testStablePopupKeepsStableChannelAndCommand() async throws {
+    func testStablePopupKeepsStableChannelAndOpensOurReleasePage() async throws {
         let window = WindowStub()
         let shown = expectation(description: "Stable update shown")
         window.onEvent = { shown.fulfill() }
-        let (coordinator, runtime) = makeCoordinator(window: window, canary: false)
+        var opened: URL?
+        let (coordinator, runtime) = makeCoordinator(window: window, canary: false, openedURL: { opened = $0 })
 
         coordinator.checkForUpdatesManually()
         await fulfillment(of: [shown], timeout: failureBound)
 
         let configuration = try XCTUnwrap(window.configuration)
         XCTAssertEqual(configuration.latestVersion, "0.8.0")
-        XCTAssertEqual(configuration.homebrewUpdateCommand, "brew upgrade omniwm")
+        configuration.openReleasePage()
+        XCTAssertEqual(opened?.absoluteString, "https://github.com/tgoeke/OmniSpaceWM/releases/tag/\(nextStableTag)")
         configuration.skipThisVersion()
         XCTAssertEqual(runtime.updaterSkippedReleaseTag, "0.8")
     }
@@ -390,16 +410,19 @@ final class UpdateCoordinatorTests: XCTestCase {
         }
     }
 
-    func testMissingPublishedCanaryShowsUpToDateWithoutPopup() async {
+    func testMissingReleaseIsReportedCalmlyWithoutPopup() async {
         let window = WindowStub()
-        let checked = expectation(description: "No Canary update available")
+        let checked = expectation(description: "No release available")
         window.onEvent = { checked.fulfill() }
-        let (coordinator, _) = makeCoordinator(window: window, canary: true, noRelease: true)
+        let (coordinator, _) = makeCoordinator(window: window, canary: false, noRelease: true)
 
         coordinator.checkForUpdatesManually()
         await fulfillment(of: [checked], timeout: failureBound)
 
-        XCTAssertEqual(window.alertTitle, "You're Up to Date")
+        XCTAssertEqual(window.alertTitle, "No Updates Available")
+        XCTAssertEqual(
+            window.alertMessage, "OmniSpaceWM has no published releases yet. This copy is version 0.7.6."
+        )
         XCTAssertNil(window.configuration)
     }
 
@@ -467,7 +490,7 @@ final class UpdateCoordinatorTests: XCTestCase {
 
     private func makeCoordinator(
         window: WindowStub, canary: Bool, noRelease: Bool = false,
-        currentVersion: (() -> String?)? = nil, copiedCommand: @escaping (String) -> Void = { _ in },
+        currentVersion: (() -> String?)? = nil, openedURL: @escaping (URL) -> Void = { _ in },
         archive: ReleaseArchive? = nil, installer: InstallerStub = InstallerStub(), failure: (any Error)? = nil
     ) -> (UpdateCoordinator, RuntimeStateStore) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -477,7 +500,7 @@ final class UpdateCoordinatorTests: XCTestCase {
             persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
             runtimeState: runtime, autosaveEnabled: false
         )
-        var release = makeRelease(canary ? nextCanaryTag : "v0.8.0", published: 200)
+        var release = makeRelease(canary ? nextCanaryTag : nextStableTag, published: 200)
         release.archive = archive
         let service = ReleaseStub(noRelease ? nil : release, expectedCanary: canary, failure: failure)
         return (UpdateCoordinator(
@@ -489,7 +512,7 @@ final class UpdateCoordinatorTests: XCTestCase {
                 window.alertMessage = message
                 window.onEvent?()
             },
-            openURL: { _ in }, copyCommandToPasteboard: copiedCommand, installer: installer
+            openURL: openedURL, installer: installer
         ), runtime)
     }
 }

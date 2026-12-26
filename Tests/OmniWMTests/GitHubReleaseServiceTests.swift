@@ -45,26 +45,38 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         override func stopLoading() {}
     }
 
-    func testStableUsesLatestEndpointAndPreservesRequestHeaders() async throws {
+    private let refs = "git/matching-refs/tags/omnispacewm-v"
+
+    func testDefaultServiceAsksOnlyThisProjectsRepository() {
+        XCTAssertEqual(
+            GitHubReleaseService().repositoryURL.absoluteString, "https://api.github.com/repos/tgoeke/OmniSpaceWM"
+        )
+    }
+
+    func testReadsOwnTagsAndPreservesRequestHeaders() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        try respond(to: "releases/latest", in: service, with: payload("v0.7.7"))
+        try respond(to: refs, in: service, with: [["ref": "refs/tags/omnispacewm-v0.7.7"]])
+        try respond(to: "releases/tags/omnispacewm-v0.7.7", in: service, with: payload("omnispacewm-v0.7.7"))
 
         let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.tagName, "v0.7.7")
+        XCTAssertEqual(release?.tagName, "omnispacewm-v0.7.7")
         let requests = requests(for: service)
-        XCTAssertEqual(requests.count, 1)
-        XCTAssertEqual(requests.first?.url, service.repositoryURL.appendingPathComponent("releases/latest"))
-        XCTAssertEqual(requests.first?.value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
-        XCTAssertEqual(requests.first?.value(forHTTPHeaderField: "User-Agent"), "OmniWM test")
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.first?.url, service.repositoryURL.appendingPathComponent(refs))
+        for request in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/vnd.github+json")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "OmniSpaceWM test")
+        }
     }
 
     func testReleaseArchiveComesOnlyFromItsOwnDigestedAppAsset() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        let download = "https://github.com/OmniNull/OmniWM/releases/download/v0.7.7/"
-        var json = payload("v0.7.7")
+        let tag = "omnispacewm-v0.7.7"
+        let download = "https://github.com/tgoeke/OmniSpaceWM/releases/download/\(tag)/"
+        var json = payload(tag)
         json["assets"] = [
             [
                 "name": "GhosttyKit.xcframework-v0.7.7.zip",
@@ -72,96 +84,106 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
                 "digest": "sha256:" + String(repeating: "b", count: 64)
             ],
             [
-                "name": "OmniWM-v0.7.7.zip",
-                "browser_download_url": download + "OmniWM-v0.7.7.zip",
+                "name": "OmniSpaceWM-v0.7.7.zip",
+                "browser_download_url": download + "OmniSpaceWM-v0.7.7.zip",
                 "digest": "sha256:" + String(repeating: "A", count: 64)
             ]
         ]
-        try respond(to: "releases/latest", in: service, with: json)
+        try respond(to: refs, in: service, with: [["ref": "refs/tags/\(tag)"]])
+        try respond(to: "releases/tags/\(tag)", in: service, with: json)
 
         let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniWM-v0.7.7.zip")
+        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniSpaceWM-v0.7.7.zip")
         XCTAssertEqual(release?.archive?.sha256, String(repeating: "a", count: 64))
     }
 
-    func testCanaryFindsNewestTagWithoutReleaseHistoryOrInstalledTag() async throws {
+    func testFindsNewestOwnTagAndIgnoresAllOthers() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        let newest = "canary-20261025-0437-40161156174-10"
-        let older = "canary-20261025-0437-40161156174-9"
-        try respond(to: "git/matching-refs/tags/canary-", in: service, with: [
-            "refs/tags/\(older)", "refs/tags/v99.0.0", "refs/tags/canary-invalid",
-            "refs/heads/canary-20261026-0437", "refs/tags/\(newest)", "refs/tags/canary-20261025-0437"
+        let newest = "omnispacewm-v0.10.0"
+        try respond(to: refs, in: service, with: [
+            "refs/tags/omnispacewm-v0.9.10", "refs/tags/v99.0.0", "refs/tags/tools-v99.0.0",
+            "refs/tags/omnispacewm-v99", "refs/tags/omnispacewm-v99.0.0-beta", "refs/tags/omnispacewm-vnext",
+            "refs/heads/omnispacewm-v99.0.0", "refs/tags/\(newest)", "refs/tags/omnispacewm-v0.9.9"
         ].map { ["ref": $0] })
         try respond(to: "releases/tags/\(newest)", in: service, with: payload(newest))
 
-        let release = try await service.fetchLatestRelease(forCanary: true)
+        let release = try await service.fetchLatestRelease(forCanary: false)
 
         XCTAssertEqual(release?.tagName, newest)
         XCTAssertEqual(requests(for: service).compactMap(\.url), [
-            service.repositoryURL.appendingPathComponent("git/matching-refs/tags/canary-"),
+            service.repositoryURL.appendingPathComponent(refs),
             service.repositoryURL.appendingPathComponent("releases/tags/\(newest)")
         ])
     }
 
-    func testCanarySkipsUnpublishedTagsDraftsAndOtherReleaseTypes() async throws {
+    func testSkipsUnpublishedTagsDraftsAndOtherReleaseTypes() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        let tags = (1 ... 5).reversed().map { "canary-20261025-0437-40161156174-\($0)" }
-        try respond(to: "git/matching-refs/tags/canary-", in: service, with: tags.map { ["ref": "refs/tags/\($0)"] })
+        let tags = (1 ... 6).reversed().map { "omnispacewm-v0.1.\($0)" }
+        try respond(to: refs, in: service, with: tags.map { ["ref": "refs/tags/\($0)"] })
         try respond(to: "releases/tags/\(tags[0])", in: service, with: [:], status: 404)
         var draft = payload(tags[1])
         draft["draft"] = true
         try respond(to: "releases/tags/\(tags[1])", in: service, with: draft)
-        try respond(to: "releases/tags/\(tags[2])", in: service, with: payload(tags[2], prerelease: false))
+        try respond(to: "releases/tags/\(tags[2])", in: service, with: payload(tags[2], prerelease: true))
         var unpublished = payload(tags[3])
         unpublished["published_at"] = NSNull()
         try respond(to: "releases/tags/\(tags[3])", in: service, with: unpublished)
-        try respond(to: "releases/tags/\(tags[4])", in: service, with: payload(tags[4]))
+        try respond(to: "releases/tags/\(tags[4])", in: service, with: payload("tools-v0.1.2"))
+        try respond(to: "releases/tags/\(tags[5])", in: service, with: payload(tags[5]))
 
-        let release = try await service.fetchLatestRelease(forCanary: true)
+        let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.tagName, tags[4])
-        XCTAssertEqual(requests(for: service).count, 6)
+        XCTAssertEqual(release?.tagName, tags[5])
+        XCTAssertEqual(requests(for: service).count, 7)
     }
 
-    func testNoPublishedCanaryReturnsNoUpdate() async throws {
+    func testNoPublishedReleaseReturnsNoUpdate() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        for references in [[], [["ref": "refs/tags/canary-20261025-0437"]]] {
-            try respond(to: "git/matching-refs/tags/canary-", in: service, with: references)
-            try respond(to: "releases/tags/canary-20261025-0437", in: service, with: [:], status: 404)
-            let release = try await service.fetchLatestRelease(forCanary: true)
+        let tag = "omnispacewm-v0.1.0"
+        for references in [[], [["ref": "refs/tags/tools-v1.0.0"]], [["ref": "refs/tags/\(tag)"]]] {
+            try respond(to: refs, in: service, with: references)
+            try respond(to: "releases/tags/\(tag)", in: service, with: [:], status: 404)
+            let release = try await service.fetchLatestRelease(forCanary: false)
             XCTAssertNil(release)
         }
     }
 
-    func testStableRejectsCanaryOrDraftPayload() async throws {
+    func testMissingRepositoryReturnsNoUpdate() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        var draft = payload("v0.7.7")
-        draft["draft"] = true
-        for invalid in [payload("canary-20261025-0437"), payload("invalid"), draft] {
-            try respond(to: "releases/latest", in: service, with: invalid)
-            do {
-                _ = try await service.fetchLatestRelease(forCanary: false)
-                XCTFail("Expected an invalid tag error")
-            } catch UpdateCoordinatorError.invalidTag {
-            }
-        }
+        try respond(to: refs, in: service, with: [:], status: 404)
+
+        let release = try await service.fetchLatestRelease(forCanary: false)
+
+        XCTAssertNil(release)
+    }
+
+    func testCanaryChannelOffersNothingAndAsksNobody() async throws {
+        let service = service()
+        defer { service.session.invalidateAndCancel() }
+
+        let release = try await service.fetchLatestRelease(forCanary: true)
+
+        XCTAssertNil(release)
+        XCTAssertTrue(requests(for: service).isEmpty)
     }
 
     func testHTTPFailureIsReportedInsteadOfFallingBack() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
-        let tag = "canary-20261025-0437"
-        try respond(to: "git/matching-refs/tags/canary-", in: service, with: [["ref": "refs/tags/\(tag)"]])
-        try respond(to: "releases/latest", in: service, with: [:], status: 403)
+        let older = "omnispacewm-v0.1.0"
+        let tag = "omnispacewm-v0.2.0"
+        try respond(to: "releases/tags/\(older)", in: service, with: payload(older))
         try respond(to: "releases/tags/\(tag)", in: service, with: [:], status: 403)
-        for canary in [false, true] {
+        for refsStatus in [403, 200] {
+            let references = [older, tag].map { ["ref": "refs/tags/\($0)"] }
+            try respond(to: refs, in: service, with: references, status: refsStatus)
             do {
-                _ = try await service.fetchLatestRelease(forCanary: canary)
+                _ = try await service.fetchLatestRelease(forCanary: false)
                 XCTFail("Expected an HTTP error")
             } catch UpdateCoordinatorError.badStatus(403) {
             }
@@ -171,13 +193,15 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
     func testRateLimitReportsItsResetAndTheNextCheckStillReachesGitHub() async throws {
         let service = service()
         defer { service.session.invalidateAndCancel() }
+        let tag = "omnispacewm-v0.7.7"
         let reset = Date.distantFuture
         let headers = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Int(reset.timeIntervalSince1970))]
         for status in [403, 429] {
-            for (canary, path) in [(false, "releases/latest"), (true, "git/matching-refs/tags/canary-")] {
+            for path in [refs, "releases/tags/\(tag)"] {
+                try respond(to: refs, in: service, with: [["ref": "refs/tags/\(tag)"]])
                 try respond(to: path, in: service, with: [:], status: status, headers: headers)
                 do {
-                    _ = try await service.fetchLatestRelease(forCanary: canary)
+                    _ = try await service.fetchLatestRelease(forCanary: false)
                     XCTFail("Expected a rate limit error")
                 } catch let error as CommunityGitHubBudget.Throttled {
                     XCTAssertEqual(error.until, reset)
@@ -185,14 +209,15 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
             }
         }
 
-        try respond(to: "releases/latest", in: service, with: payload("v0.7.7"))
+        try respond(to: refs, in: service, with: [["ref": "refs/tags/\(tag)"]])
+        try respond(to: "releases/tags/\(tag)", in: service, with: payload(tag))
         let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.tagName, "v0.7.7")
+        XCTAssertEqual(release?.tagName, tag)
     }
 
     private func service() -> GitHubReleaseService {
-        let base = URL(string: "https://\(UUID().uuidString.lowercased()).example/repos/OmniNull/OmniWM")!
+        let base = URL(string: "https://\(UUID().uuidString.lowercased()).example/repos/tgoeke/OmniSpaceWM")!
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ProtocolStub.self]
         addTeardownBlock {
@@ -201,7 +226,7 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         }
         return GitHubReleaseService(
             session: URLSession(configuration: configuration),
-            repositoryURL: base, userAgent: "OmniWM test"
+            repositoryURL: base, userAgent: "OmniSpaceWM test"
         )
     }
 
@@ -219,12 +244,12 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    private func payload(_ tag: String, prerelease: Bool? = nil) -> [String: Any] {
+    private func payload(_ tag: String, prerelease: Bool = false) -> [String: Any] {
         [
             "tag_name": tag, "name": tag, "body": "Release notes",
-            "html_url": "https://github.com/OmniNull/OmniWM/releases/tag/\(tag)",
+            "html_url": "https://github.com/tgoeke/OmniSpaceWM/releases/tag/\(tag)",
             "published_at": "2026-10-25T04:37:16Z", "draft": false,
-            "prerelease": prerelease ?? tag.hasPrefix("canary-")
+            "prerelease": prerelease
         ]
     }
 }

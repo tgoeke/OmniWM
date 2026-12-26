@@ -8,14 +8,14 @@ import Security
 import Synchronization
 
 struct ReleaseArchive: Equatable {
-    static let downloadPrefix = "https://github.com/OmniNull/OmniWM/releases/download/"
+    static let downloadPrefix = "https://github.com/tgoeke/OmniSpaceWM/releases/download/"
 
     let url: URL
     let sha256: String
 
     init?(name: String, url: URL, digest: String?, tag: String) {
-        let expectedName = GitHubRelease.isCanaryTag(tag) ? "OmniWM-canary-\(tag).zip" : "OmniWM-\(tag).zip"
-        guard name == expectedName,
+        let expectedName = "OmniSpaceWM-v\(ReleaseVersion.displayString(tag)).zip"
+        guard GitHubRelease.version(ofTag: tag) != nil, name == expectedName,
               url.absoluteString == Self.downloadPrefix + "\(tag)/\(name)",
               let digest, digest.hasPrefix("sha256:")
         else { return nil }
@@ -47,7 +47,7 @@ enum AppSelfUpdateError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingArchive:
-            return "This release has no OmniWM download to install."
+            return "This release has no OmniSpaceWM download to install."
         case let .badStatus(statusCode):
             return "GitHub returned HTTP \(statusCode) while downloading the update."
         case .digestMismatch:
@@ -55,13 +55,13 @@ enum AppSelfUpdateError: LocalizedError {
         case let .extractionFailed(status):
             return "The downloaded update could not be unpacked (ditto exited with \(status))."
         case .missingApp:
-            return "The downloaded update does not contain OmniWM.app."
+            return "The downloaded update does not contain OmniSpaceWM.app."
         case let .versionMismatch(version):
             return "The downloaded update contains version \(version), not the release that was offered."
         case let .untrustedSignature(status):
-            return "The downloaded update is not signed and notarized like this copy of OmniWM (error \(status))."
+            return "The downloaded update is not signed and notarized like this copy of OmniSpaceWM (error \(status))."
         case let .relaunchUnavailable(status):
-            return "The update is installed, but OmniWM could not prepare to reopen (error \(status)). Quit OmniWM and open it again to finish."
+            return "The update is installed, but OmniSpaceWM could not prepare to reopen (error \(status)). Quit OmniSpaceWM and open it again to finish."
         }
     }
 }
@@ -232,7 +232,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
         }
         try Task.checkCancellation()
         guard status == 0 else { throw AppSelfUpdateError.extractionFailed(status) }
-        let app = destination.appendingPathComponent("OmniWM.app")
+        let app = destination.appendingPathComponent("OmniSpaceWM.app")
         guard FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Info.plist").path) else {
             throw AppSelfUpdateError.missingApp
         }
@@ -292,7 +292,7 @@ public enum AppRelaunch {
               let predecessor = pid_t(arguments[flag + 1]), predecessor > 0
         else { return }
         guard awaitExit(of: predecessor) else {
-            Log.diagnostics.error("OmniWM could not wait for the copy it replaced (pid \(predecessor)) to quit")
+            Log.diagnostics.error("OmniSpaceWM could not wait for the copy it replaced (pid \(predecessor)) to quit")
             exit(EXIT_FAILURE)
         }
     }

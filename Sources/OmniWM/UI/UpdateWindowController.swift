@@ -75,8 +75,6 @@ struct UpdatePopupView: View {
 
     let configuration: UpdatePopupConfiguration
 
-    @State private var copiedCommand = false
-
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             header
@@ -95,7 +93,7 @@ struct UpdatePopupView: View {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.tint)
-                Text("OmniWM Update Available")
+                Text("OmniSpaceWM Update Available")
                     .font(.system(size: 28, weight: .bold))
             }
 
@@ -118,7 +116,6 @@ struct UpdatePopupView: View {
                 versionCard(label: "Current", value: configuration.currentVersion)
                 versionCard(label: "Latest", value: configuration.latestVersion)
             }
-            commandChip
         }
     }
 
@@ -138,32 +135,6 @@ struct UpdatePopupView: View {
         .padding(.vertical, 10)
         .background(.primary.opacity(0.05))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private var commandChip: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Homebrew command")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 10) {
-                Text(configuration.homebrewUpdateCommand)
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.primary.opacity(0.08))
-                    .clipShape(Capsule())
-
-                Button(copiedCommand ? "Copied" : "Copy Command") {
-                    configuration.copyCommand()
-                    copiedCommand = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        copiedCommand = false
-                    }
-                }
-                .buttonStyle(.omniGlass)
-            }
-        }
     }
 
     private var releaseNotesSection: some View {
@@ -190,11 +161,11 @@ struct UpdatePopupView: View {
             Group {
                 if configuration.installUpdate == nil {
                     Text(
-                        "Updates stay manual. OmniWM can open the release page or copy the Homebrew upgrade command for you."
+                        "Updates stay manual. OmniSpaceWM can open the release page for you."
                     )
                 } else {
                     Text(
-                        "Install and Relaunch downloads this release from GitHub, checks its signature, replaces this copy of OmniWM and relaunches it."
+                        "Install and Relaunch downloads this release from GitHub, checks its signature, replaces this copy of OmniSpaceWM and relaunches it."
                     )
                 }
             }
