@@ -257,6 +257,15 @@ import Testing
         #expect(try Data(contentsOf: url) == Data(text.utf8))
     }
 
+    @Test func c5_noticesThatItsFileIsGone() throws {
+        #expect(folder.save(Data("one".utf8)) == .done)
+        try FileManager.default.moveItem(atPath: folder.file, toPath: root.path + "/moved")
+        #expect(folder.save(Data("two".utf8)) == .replaced && folder.delete() == .replaced && folder.setAside(at: Date()).change == .replaced)
+        #expect(names == [])
+        // Once it has seen that there is none, it can save again.
+        #expect(try folder.read() == nil && folder.save(Data("two".utf8)) == .done && folder.delete() == .done)
+    }
+
     @Test func c5_savesNothingOverAFileThatItNeverRead() throws {
         #expect(folder.save(Data("one".utf8)) == .done)
         let other = SavedFolder(path: folder.path)

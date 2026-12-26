@@ -14,7 +14,7 @@ final class SavedFolder: Sendable {
     private let account: uid_t
     var file: String { path + "/parktest-positions.json" }
     private var newFile: String { file + ".new" }
-    /// The one that was read or saved last.
+    /// The one that was read or saved last. Nil if there should be none.
     private let known = Mutex<Identity?>(nil)
 
     init(path: String, account: uid_t = geteuid()) { (self.path, self.account) = (path, account) }
@@ -33,10 +33,10 @@ final class SavedFolder: Sendable {
         }
     }
 
-    /// Whether there is another file than the one that was read or saved last, or that one has changed since.
+    /// Whether there is another file than the one that was read or saved last, or that one has changed or gone since.
     private var isOther: Bool {
         switch SavedPlace(of: file) {
-        case .absent: false
+        case .absent: known.withLock { $0 } != nil
         case .present(let about): known.withLock { $0 } != Identity(about)
         case .unknown: true
         }
@@ -79,6 +79,7 @@ final class SavedFolder: Sendable {
         if isOther { return .replaced }
         guard unlink(file) == 0 || errno == ENOENT else { return .failed }
         unlink(newFile)
+        known.withLock { $0 = nil }
         return .done
     }
 
@@ -90,7 +91,10 @@ final class SavedFolder: Sendable {
         for count in 1... {
             let aside = "\(path)/parktest-positions-unusable-\(stamp)\(count > 1 ? "_\(count)" : "").json"
             // Fails if the name is taken, also by another program at the same moment.
-            if renamex_np(file, aside, UInt32(RENAME_EXCL)) == 0 { return (.done, aside) }
+            if renamex_np(file, aside, UInt32(RENAME_EXCL)) == 0 {
+                known.withLock { $0 = nil }
+                return (.done, aside)
+            }
             guard errno == EEXIST else { break }
         }
         return (.failed, file)

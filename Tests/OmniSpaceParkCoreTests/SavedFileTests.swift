@@ -463,6 +463,19 @@ import Testing
         for _ in 1...2 {
             let report = restore(mac)
             #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.text.contains("link"), "\(report.text)")
+    /// The owner moves the file away while `restore` waits. It is not written again, and its end is not taken for success.
+    @Test(arguments: [true, false]) func c5_aFileThatIsMovedAwayIsNotWrittenAgain(isLeft: Bool) throws {
+        let mac = try crash()
+        if isLeft { mac.ignoresMoves = [1] }
+        let (path, moved) = (folder.file, root.path + "/moved.json")
+        mac.after(.seconds(1)) { rename(path, moved) }
+        let report = restore(mac)
+        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)) && !report.text.contains("Still saved"), "\(report.text)")
+        #expect(names == [] && FileManager.default.fileExists(atPath: moved))
+        // It was moved on purpose, so the next one starts anew.
+        #expect(restore(mac).status == 0)
+    }
+
             #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
         }
         #expect(identity(other + "/parktest-positions.json") == before && mac.actions.isEmpty)

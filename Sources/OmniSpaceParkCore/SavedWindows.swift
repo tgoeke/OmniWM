@@ -127,7 +127,7 @@ public struct Unreadable: Error, Equatable {
 /// What came of saving, moving or deleting the saved positions.
 public enum SavedChange: Sendable {
     case done, failed
-    /// It is not the file that was read or saved last, or that one has changed since. It stays as it is.
+    /// It is not the file that was read or saved last, or that one has changed or gone since. Nothing was done.
     case replaced
 }
 

@@ -193,7 +193,7 @@ extension String {
 
     /// Nobody knows what is in it now, so it must not be deleted.
     static func savedReplaced(_ path: String) -> String {
-        "The file with the saved positions was changed or replaced meanwhile, so it was left as it is: \(path)"
+        "The file with the saved positions was changed, replaced or moved meanwhile, so it was left as it is: \(path)"
     }
 
     static let savedDamaged = "The saved positions are damaged."
