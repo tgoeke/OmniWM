@@ -15,7 +15,12 @@ elif [[ "$source" == *"unknown)" ]]; then
     exit 1
 fi
 
-build=(xcrun swift build ${flags[@]+"${flags[@]}"} -c release --product gather-windows)
+# From a new copy of the commit, because Git does not report every file here that a build would use.
+checkout=.build/package-source
+rm -rf "$checkout"
+git clone -q --no-checkout . "$checkout"
+git -C "$checkout" checkout -q --detach "$(git rev-parse HEAD)"
+build=(xcrun swift build ${flags[@]+"${flags[@]}"} --package-path "$checkout" -c release --product gather-windows)
 "${build[@]}"
 program="$("${build[@]}" --show-bin-path)/gather-windows"
 
@@ -24,7 +29,7 @@ trap 'rm -rf "$folder"' EXIT
 documents="$folder/root/usr/local/share/doc/gather-windows"
 mkdir -p "$folder/root/usr/local/bin" "$documents"
 cp "$program" "$folder/root/usr/local/bin/"
-cp LICENSE Installer/Instructions.txt "$documents/"
+cp "$checkout/LICENSE" "$checkout/Installer/Instructions.txt" "$documents/"
 installed="$folder/root/usr/local/bin/gather-windows"
 # The names for a debugger contain the folder of the build. Removing them breaks the signature that makes
 # macOS start the program, so it gets the same kind again, without a certificate.
@@ -33,10 +38,10 @@ codesign --force --sign - --identifier omnipark.gather-windows "$installed"
 # Whatever the settings of the shell are.
 chmod -R u=rwX,go=rX "$folder/root"
 
-# The source could have changed during the build.
+# The commit could have changed since the check.
 says="$(Scripts/without-windows.sh "$installed" --version)"
-if [[ "$says" != "gather-windows $source" || "$(Scripts/source-version.sh)" != "$source" ]]; then
-    echo "No package was made: the source changed during the build." >&2
+if [[ "$says" != "gather-windows $source" ]]; then
+    echo "No package was made: the program says \"$says\", and not \"gather-windows $source\"." >&2
     exit 1
 fi
 
@@ -50,9 +55,11 @@ lsbom "$folder/parts/Bom" | grep -v '/\._' > "$folder/list"
 rm "$folder/parts/Bom"
 mkbom -i "$folder/list" "$folder/parts/Bom"
 (cd "$folder/root" && find . | sort | cpio -o --quiet --format odc -R 0:0 | gzip -9n) > "$folder/parts/Payload"
-sed -i '' -E "s/numberOfFiles=\"[0-9]+\"/numberOfFiles=\"$(($(wc -l < "$folder/list")))\"/" "$folder/parts/PackageInfo"
+# Installing must not change the owner or mode of folders that exist, such as /usr/local/bin.
+sed -i '' -E "s/overwrite-permissions=\"true\"/overwrite-permissions=\"false\"/
+    s/numberOfFiles=\"[0-9]+\"/numberOfFiles=\"$(($(wc -l < "$folder/list")))\"/" "$folder/parts/PackageInfo"
 pkgutil --flatten "$folder/parts" "$folder/gather-windows.pkg"
-productbuild --distribution Installer/distribution.xml --package-path "$folder" "$folder/$package"
+productbuild --distribution "$checkout/Installer/distribution.xml" --package-path "$folder" "$folder/$package"
 mkdir -p .build/package
 mv -f "$folder/$package" .build/package/
 echo "Made .build/package/$package from commit ${source#*commit }" | tr -d ')'

@@ -59,11 +59,12 @@ make package
 
 This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
 
-- **Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit.
+- **Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit. The package is built from a new copy of that commit, in `.build/package-source`.
 - **To make a new version,** change the number in `VERSION`. It is written nowhere else.
+- **Only packages that were built on GitHub are published,** because a local one names the account that built it.
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
 
-`make check` builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, with `Scripts/try-package-on-github.sh`, which refuses to run on any other Mac.
+`make check` builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository installs anything.
 
 ## Build the Tools for Live Checks
 

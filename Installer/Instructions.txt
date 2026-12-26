@@ -35,11 +35,16 @@ copy stays. This shows every copy, and the first one is used:
 
 REMOVE IT
 
-Type these three commands in Terminal. They ask for your password:
+Copy these four commands and paste them into Terminal. The first one asks for
+your password:
 
     sudo rm /usr/local/bin/gather-windows
-    sudo rm -r /usr/local/share/doc/gather-windows
+    sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
+    sudo rmdir /usr/local/share/doc/gather-windows
     sudo pkgutil --forget omnipark.gather-windows
+
+If you put a file of your own into that folder, the third command says that the
+folder is not empty, and leaves it there.
 
 If you like, also delete your settings in ~/.config/omnipark and the logs in
 ~/Library/Logs/omnipark. The parktest command uses both folders too.

@@ -54,10 +54,44 @@ jobs:
         id: check
         run: make check 2>&1 | tee "$RUNNER_TEMP/check.log"
 
+      # Only here, because it changes the Mac. No script in this repository installs anything.
       - name: Install, update and remove the package of gather-windows
+        env:
+          MACHINE: ${{ runner.environment }}
         run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$MACHINE" == github-hosted ]] || fail "Packages are installed only on GitHub's own machines, not on: $MACHINE"
+          [[ -d /usr/local/bin ]] || fail "/usr/local/bin does not exist on this runner, so the test cannot see whether it changes"
+          check() { ./Scripts/check-installed-package.sh "$1" "$RUNNER_TEMP/before"; }
+          documents=/usr/local/share/doc/gather-windows
           packages=.build/package-check/.build/package
-          ./Scripts/try-package-on-github.sh "$packages/gather-windows-0.0.1.pkg" "$packages/gather-windows-$(< VERSION).pkg"
+
+          sudo chown "$(id -un)" /usr/local /usr/local/bin
+          sudo chmod 775 /usr/local /usr/local/bin
+          mkdir -p ~/.config/omnipark
+          echo '{ "rescue.moving": 5 }' > ~/.config/omnipark/settings.json
+          check before
+          for version in 0.0.1 "$(< VERSION)"; do
+            sudo installer -pkg "$packages/gather-windows-$version.pkg" -target /
+            check "$version"
+          done
+
+          # The commands of the instructions, with a file that somebody added.
+          diff - <(sed -nE 's/^ +(sudo .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
+          sudo rm /usr/local/bin/gather-windows
+          sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
+          sudo rmdir /usr/local/share/doc/gather-windows
+          sudo pkgutil --forget omnipark.gather-windows
+          COMMANDS
+          sudo touch "$documents/notes.txt"
+          sudo rm /usr/local/bin/gather-windows
+          sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
+          if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi
+          sudo pkgutil --forget omnipark.gather-windows
+          [[ "$(ls -A "$documents")" == notes.txt ]] || fail "Not only the added file is left"
+          sudo rm "$documents/notes.txt"
+          sudo rmdir /usr/local/share/doc/gather-windows
+          check removed
 
       - name: List what did not run
         if: always()

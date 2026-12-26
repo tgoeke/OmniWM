@@ -44,4 +44,4 @@ live-check: apps live-check-build
 
 clean:
 	$(SWIFT) package clean
-	rm -rf "$(APPS)" .build/live-check .build/package .build/package-check
+	rm -rf "$(APPS)" .build/live-check .build/package .build/package-check .build/package-source

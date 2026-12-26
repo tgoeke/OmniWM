@@ -18,7 +18,7 @@ gather-windows
 
 Leave the windows alone until the command ends. With the default [settings](settings.md#rescue-gather-windows), a rescue takes about eight seconds at most, and the command gives up after 9.5 seconds if macOS itself does not answer.
 
-To install the command, see the [README](../README.md#install). To build and try only this one, without installing it, run in the main folder of this repository:
+To install the command, see the [README](../README.md#install). If you installed it from a package, [its instructions](../Installer/Instructions.txt) say how to remove it. To build and try only this one, without installing it, run in the main folder of this repository:
 
 ```sh
 xcrun swift build -c release --product gather-windows
