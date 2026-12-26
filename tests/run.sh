@@ -4,12 +4,12 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-fork="$root/OmniWM"
+fork="$root/OmniSpaceWM"
 luau="$fork/Sources/OmniWMLuau"
 check="$fork/.cache/flake-tools/bin/luau-check"
 definitions="Sources/OmniWM/Resources/omniwm-config.d.luau"
-branch="${OMNIWM_BRANCH:-omni-dev}"
-build="${TMPDIR:-/tmp}/omniwm-config-tests"
+branch="${OMNIWM_BRANCH:-dev}"
+build="${TMPDIR:-/tmp}/omnispacewm-config-tests"
 mkdir -p "$build/obj"
 
 echo "type check: $branch"

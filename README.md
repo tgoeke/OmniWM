@@ -15,16 +15,16 @@ one.
 ## Install
 
 OmniSpaceWM uses `~/.config/omnispacewm`. Launch the app once first, so that the folder exists, and [make a
-backup](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/backup.md#make-a-backup) of it. The backup closes the app,
+backup](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#make-a-backup) of it. The backup closes the app,
 so open it again.
 
-1. In Terminal, go to the folder that holds your `OmniWM-remix` folder, and get the script:
+1. In Terminal, go to the folder that holds your `OmniSpaceWM` folder, and get the script:
 
    ```sh
-   git clone --branch omniwm-config --single-branch https://github.com/tgoeke/OmniWM.git omniwm-config
+   git clone --branch config --single-branch https://github.com/tgoeke/OmniSpaceWM.git config
    ```
 
-2. Read `init.luau` in the new `omniwm-config` folder. A script runs with your full rights, and OmniSpaceWM loads it as soon
+2. Read `init.luau` in the new `config` folder. A script runs with your full rights, and OmniSpaceWM loads it as soon
    as it is in the settings folder.
 3. In Finder, copy that file into `~/.config/omnispacewm`. If Finder says that an `init.luau` is already there, click
    **Stop**. Then add the parts that you want to the file that is already there.
@@ -41,22 +41,16 @@ give the old file its name back.
 
 ## Check a changed script
 
-This needs Xcode, the `OmniWM-remix` folder in which you built the app, and the edited `init.luau` in the `omniwm-config`
-folder. The check reads that copy, not the installed one. It looks for the source under the name `OmniWM`. In the folder
-that holds both, add a link with that name. If something else there is already called `OmniWM`, stop.
+This needs Xcode, the `OmniSpaceWM` folder in which you built the app, and the edited `init.luau` in the `config` folder. The
+check reads that copy, not the installed one. It looks for the source beside `config`, under the name `OmniSpaceWM`. In the
+folder that holds both, run:
 
 ```sh
-[ -e OmniWM ] || ln -s OmniWM-remix OmniWM
-```
-
-Then run the check:
-
-```sh
-[ OmniWM -ef OmniWM-remix ] && OMNIWM_BRANCH=main omniwm-config/tests/run.sh
+OMNIWM_BRANCH=main config/tests/run.sh
 ```
 
 This type-checks against the definitions in the `main` branch and runs the behavior tests with a stub of the OmniWM API, in
-the Luau VM that OmniWM vendors. Without `OMNIWM_BRANCH`, it uses the `omni-dev` branch. It needs the tools that `make setup`
+the Luau VM that OmniWM vendors. Without `OMNIWM_BRANCH`, it uses the `dev` branch. It needs the tools that `make setup`
 installed when you built the app. The tests use their own group, so adding groups does not require changing them, and your
 own groups are not tried.
 
@@ -180,13 +174,13 @@ monitorAssignment = { type = "rank", rank = 4 },
   a new `id` (`uuidgen` prints one) and the next number, in quotes, as `name`. Keep that `id` from then on.
 - Default shortcuts cover workspaces 1 to 9. Set others in **Settings > Keyboard Shortcuts**.
 
-The `rank` form matches the branches `main` and `omni-dev`. It has not been tried in the running app yet.
+The `rank` form matches the branches `main` and `dev`. It has not been tried in the running app yet.
 
 ## Roll back
 
 - **Script only:** in the config folder, rename `init.luau` to a name that is not used yet, such as `init.luau.off`, or
   put the previous one back. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
-- **Everything:** see [Restore Everything](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/backup.md#restore-everything).
+- **Everything:** see [Restore Everything](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#restore-everything).
 
 ## Not verified on the host
 
