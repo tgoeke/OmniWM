@@ -97,7 +97,7 @@ struct KnownLines {
         "Adding the parking display. The screens may blink.",
         "Hiding # window{|s} for # {second|minute}{|s}. Press Ctrl-C to stop.",
         "macOS moved windows because of the parking display. Returning them again: ^.",
-        "@ moved its window back by itself # time{|s}, so it was left there. It is in view \(place).",
+        "@ moved its window # back by itself # times, so it was left there. It is in view \(place).",
         "Watching for windows that macOS moves late. Do not touch anything yet.",
         "Stopping. The windows return or close first, and then the parking display is removed.",
         // Sleep

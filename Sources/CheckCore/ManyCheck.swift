@@ -39,8 +39,8 @@ enum ManyCriterion: Int, Judged {
     private var start: [Window] = []
     /// Windows of the owner that kept moving themselves after `parktest` had returned them, where they were then.
     private var movedThemselves: [Window] = []
-    /// Somebody started `parktest` by hand for the crash test, so that they can have moved themselves again.
-    private var wasRunByHand = false
+    /// Every window right before somebody started `parktest` by hand for the crash test. Nil if nobody did.
+    private var beforeCrashTest: [Window]?
     private var tests: Set<Int> = []
     /// Where the test windows are on the displays.
     private var places: [Int: CGPoint] = [:]
@@ -660,6 +660,7 @@ enum ManyCriterion: Int, Judged {
         var isLastCurrent = false
         /// The test windows before a parktest was started by hand.
         var home: [Window] = []
+        var all: [Window] = []
         var watch = CrashWatch()
         var saidAllHidden = false
         while !desk.wasStopped {
@@ -683,13 +684,17 @@ enum ManyCriterion: Int, Judged {
                     saidAllHidden = true
                     desk.say("All \(hidden) test windows are hidden. You can end parktest by force now.")
                 }
-                if running == [], !watch.hasCrashed, last.count(where: \.isOnScreen) == tests.count { home = last }
+                if running == [], !watch.hasCrashed, last.count(where: \.isOnScreen) == tests.count {
+                    home = last
+                    // Not after a parktest that ended normally, because it can have left a window somewhere else.
+                    if watch.mostHidden == 0 { all = windows }
+                }
             } else {
                 _ = watch.note(hidden: nil, running: running)
             }
             desk.wait(settings.time(.checkPauseBetweenWindowLists))
         }
-        wasRunByHand = watch.mostHidden > 0
+        if watch.mostHidden > 0 { beforeCrashTest = all }
         judgeCrash(last, isCurrent: isLastCurrent, home: home, watch)
     }
 
@@ -736,17 +741,31 @@ enum ManyCriterion: Int, Judged {
         if desk.displayStates.contains(where: { $0.mode == nil }) {
             results.couldNotRun(.leave, "macOS did not give the resolution of every display")
         }
-        let excused = windows.filter { window in
-            isWhollyInView(window) && movedThemselves.contains {
-                $0.number == window.number && $0.pid == window.pid
-                    && (wasRunByHand || $0.frame.isWithinOnePoint(of: window.frame))
+        var excused = windows.filter { window in
+            isWhollyInView(window) && movedThemselves.contains { $0.number == window.number && $0.pid == window.pid }
+        }
+        let earlier = beforeCrashTest ?? movedThemselves
+        let elsewhere = excused.filter { window in
+            !earlier.contains { $0.number == window.number && $0.pid == window.pid && $0.frame.isWithinOnePoint(of: window.frame) }
+                // One that is where it was at the start needs no excuse.
+                && !start.contains { $0.number == window.number && $0.frame.isWithinOnePoint(of: window.frame) }
+        }
+        if beforeCrashTest == nil {
+            excused.removeAll { window in elsewhere.contains { $0.number == window.number } }
+        } else {
+            for window in elsewhere {
+                let old = earlier.first { $0.number == window.number && $0.pid == window.pid }?.frame.text ?? "an unknown place"
+                results.couldNotRun(
+                    .leave, "\(window.label): \(old) before the crash test to \(window.frame.text). Compare this with the line "
+                        + "\"moved its window \(window.number) back by itself\" that parktest restore printed")
             }
         }
         let others = start.filter { old in !excused.contains { $0.number == old.number } }
         for change in Self.changes(others, windows) { results.failed(.leave, change) }
         results.measured(
             .leave, "no test window is left, the parking display is gone, and \(displays.count) displays and "
-                + "\(others.count) other windows are where they were\(Self.text(movedFrom: start, to: excused))")
+                + "\(others.count) other windows are where they were"
+                + Self.text(movedFrom: start, to: excused.filter { window in !elsewhere.contains { $0.number == window.number } }))
         if desk.parktestHasSavedPositions {
             results.notes.append("parktest still has saved positions. Run parktest restore.")
         }

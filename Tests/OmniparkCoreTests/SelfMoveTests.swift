@@ -19,7 +19,7 @@ import Testing
     private let across = rect(3000, 300, 800, 600)
 
     private func line(_ times: Int = 5) -> String {
-        "Notes moved its window back by itself \(times) times, so it was left there. It is in view at (-404, -541), 404 x 149 points."
+        "Notes moved its window 1 back by itself \(times) times, so it was left there. It is in view at (-404, -541), 404 x 149 points."
     }
 
     /// Moves window 1 away shortly after each return, so many times.
@@ -187,13 +187,86 @@ import Testing
         }
     }
 
-    /// When the displays change, macOS can move a window. Even a single move by itself would be too many here.
+    /// When the displays change, macOS can move a window. That one is not counted, and the later one is the first.
     @Test func doesNotCountAMoveWithTheDisplays() throws {
-        let outcome = try run(false, #"{ "parking.selfMoves": 1 }"#) { mac in
+        let outcome = try run(false, #"{ "parking.selfMoves": 2 }"#) { mac in
             mac.lookTakes = .milliseconds(1)
-            mac.onRemove = { [mac] in mac.windowsByNumber[1]?.frame.origin = away }
+            mac.onRemove = { [mac] in
+                mac.windowsByNumber[1]?.frame.origin = away
+                mac.after(.seconds(3)) { mac.windowsByNumber[1]?.frame.origin = away }
+            }
         }
         #expect(outcome.mac.frame(of: 1) == home && outcome.report.status == 0, "\(outcome.report.text)")
+    }
+
+    /// A display moves for a moment after the first time that the window left. Then two more times are not too many yet.
+    @Test(arguments: [false, true])
+    func aChangeOfTheDisplaysStartsTheCountAgain(_ isRestore: Bool) throws {
+        let outcome = try run(isRestore, #"{ "parking.selfMoves": 3 }"#) { mac in
+            makeRestless(mac, from: home, to: away, times: 4)
+            let restless = mac.onMove
+            var returns = 0
+            mac.onMove = { [mac] number in
+                restless(number)
+                guard mac.windowsByNumber[1]?.frame.origin == home.origin else { return }
+                returns += 1
+                guard returns == 2 else { return }
+                mac.after(.milliseconds(100)) { mac.move(4, to: CGPoint(x: 3400, y: -1079)) }
+                mac.after(.milliseconds(150)) { mac.move(4, to: CGPoint(x: 3360, y: -1079)) }
+            }
+        }
+        #expect(outcome.mac.frame(of: 1) == home && outcome.mac.saved == nil, "\(outcome.log.text)")
+        #expect(outcome.lines(with: "away by itself") == [], "\(outcome.report.text)")
+    }
+
+    /// It was given up before the change was seen, and is asked again on the displays as they are then.
+    /// Then a move during a click is known case 2 again.
+    @Test(arguments: [false, true]) func aChangeOfTheDisplaysEndsGivingUpInRestore(_ isClicked: Bool) throws {
+        let outcome = try run(true, #"{ "parking.selfMoves": 2 }"#) { mac in
+            makeRestless(mac, from: home, to: away, times: 2)
+            if isClicked {
+                mac.at(.milliseconds(11_200)) { [mac] in
+                    mac.lastInput = mac.awake
+                    mac.windowsByNumber[1]?.frame.origin = away
+                }
+            }
+            var isChanged = false
+            mac.onLook = { [mac] _ in
+                // At the end of the watch, which begins 5.8 seconds after the start and ends at 6.
+                guard !isChanged, mac.now >= .seconds(6), mac.windowsByNumber[1]?.frame.origin == away else { return }
+                isChanged = true
+                mac.move(4, to: CGPoint(x: 3400, y: -1079))
+                mac.move(4, to: CGPoint(x: 3360, y: -1079))
+            }
+        }
+        #expect(outcome.log.text.contains("is not asked to return any more"), "\(outcome.log.text)")
+        #expect((outcome.mac.frame(of: 1) == home) != isClicked && (outcome.mac.saved == nil) != isClicked, "\(outcome.log.text)")
+        #expect(outcome.log.text.contains("KNOWN CASE 2") == isClicked, "\(outcome.log.text)")
+    }
+
+    /// The further passes of `restore` are only for the restless window.
+    @Test func looksOnlyAtTheRestlessWindowAgain() throws {
+        func looks(_ times: Int) throws -> Int {
+            var looks = 0
+            _ = try run(true, #"{ "parking.selfMoves": 20 }"#, from: rect(3500, 1000, 400, 300), others: true) { mac in
+                makeRestless(mac, from: rect(3500, 1000, 400, 300), to: CGPoint(x: 3600, y: 1100), times: times)
+                mac.onLook = { if $0 == 3 { looks += 1 } }
+            }
+            return looks
+        }
+        #expect(try looks(1) == looks(15))
+    }
+
+    /// The owner clicks during the watch, so nothing is moved any more.
+    @Test func noFurtherPassAfterAClick() throws {
+        let place = CGPoint(x: 3600, y: 900)
+        let outcome = try run(true, #"{ "parking.windowsMoveLate": 20 }"#, from: inside, others: true) { mac in
+            makeRestless(mac, from: inside, to: place, times: 1)
+            mac.at(.seconds(7)) { [mac] in mac.lastInput = mac.awake }
+            // It was still back after the click, so the owner did not move it.
+            mac.at(.seconds(8)) { [mac] in mac.windowsByNumber[1]?.frame.origin = place }
+        }
+        #expect(requests(1, to: inside.origin, outcome.mac) == 2 && outcome.left == [1], "\(outcome.log.text)")
     }
 
     /// The first run finds the last question to the application, and the second has the event right then.
@@ -218,6 +291,8 @@ import Testing
             }
         }
         #expect(asks == count)
+        // Its place is still saved, so it was not left there.
+        #expect(outcome.lines(with: "so it was left there") == [], "\(outcome.report.text)")
         #expect(outcome.left == (event == "moves" ? [1] : [1, 2, 3]) && outcome.report.status == 1, "\(outcome.report.text)")
     }
 

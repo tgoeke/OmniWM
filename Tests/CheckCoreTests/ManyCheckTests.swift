@@ -363,8 +363,8 @@ import Testing
         }
     }
 
-    private func line(_ place: String, of application: String = "Notes") -> String {
-        "\(application) moved its window back by itself 5 times, so it was left there. It is in view at \(place) points."
+    private func line(_ place: String, of application: String = "Notes", window: Int = 1) -> String {
+        "\(application) moved its window \(window) back by itself 5 times, so it was left there. It is in view at \(place) points."
     }
 
     /// Across two displays. The line can be one point off.
@@ -384,6 +384,7 @@ import Testing
         let cases: [(String?, CGPoint)] = [
             (nil, CGPoint(x: 2500, y: 100)),
             (line(right, of: "Mail"), CGPoint(x: 2500, y: 100)),
+            (line(right, window: 9), CGPoint(x: 2500, y: 100)),
             (line("(2502, 100), 800 x 600"), CGPoint(x: 2500, y: 100)),
             (line("(2500, 100), 800 x 602"), CGPoint(x: 2500, y: 100)),
             // Past the right edge of the last display.
@@ -408,24 +409,25 @@ import Testing
 
     @Test func c3_aTestWindowMustReturn() throws {
         let desk = FakeCrowd()
-        moveItself(desk, 100, to: CGPoint(x: 500, y: 500), line: line("(500, 500), 300 x 200", of: "Omnipark Test Windows"))
+        moveItself(desk, 100, to: CGPoint(x: 500, y: 500), line: line("(500, 500), 300 x 200", of: "Omnipark Test Windows", window: 100))
         let report = try check(desk)
         #expect(numbers("FAILED", in: report) == [3], "\(report.lines)")
     }
 
-    @Test(arguments: [1, 2]) func c3_oneLineExcusesOneWindow(lines: Int) throws {
+    /// Two of one application at the same place.
+    @Test(arguments: [[1], [9], [1, 1], [1, 9]]) func c3_oneLineExcusesOneWindow(named: [Int]) throws {
         let desk = FakeCrowd()
         desk.list?.append(
             Window(
                 number: 9, pid: 1, application: "Notes", isTest: false, isOnScreen: true,
                 frame: CGRect(x: 200, y: 200, width: 800, height: 600)))
         let place = CGPoint(x: 2500, y: 100)
-        let text = Array(repeating: line("(2500, 100), 800 x 600"), count: lines).joined(separator: "\n")
+        let text = named.map { line("(2500, 100), 800 x 600", window: $0) }.joined(separator: "\n")
         moveItself(desk, 1, to: place, line: text)
         moveItself(desk, 9, to: place, line: text)
         let report = try check(desk)
-        #expect(numbers("FAILED", in: report) == (lines == 1 ? [3, 5] : []), "\(report.lines)")
-        #expect(report.lines.contains { $0.contains("1 window did not return") } == (lines == 1))
+        #expect(numbers("FAILED", in: report) == (named == [1, 9] ? [] : [3, 5]), "\(report.lines)")
+        #expect(report.lines.contains { $0.contains("1 window did not return") } == (named != [1, 9]))
     }
 
     @Test func c5_aWindowThatMovedItselfMustThenStay() throws {
@@ -440,27 +442,58 @@ import Testing
         #expect(numbers("FAILED", in: report) == [5], "\(report.lines)")
     }
 
-    /// Only a window that was excused before may be elsewhere after the crash test, and only wholly in view.
+    /// The window is at 2500 after criterion 3, and maybe somewhere else right before the crash test.
     @Test(arguments: [
-        (true, true, 1, 2400.0, true), (true, true, 1, 3800, false), (true, false, 1, 2400, false),
-        (false, true, 1, 2400, false), (true, true, 2, 200, false),
+        // Where it was before the crash
+        (true, true, 1, 2500.0, 2500.0, "passed"), (true, true, 1, 2450, 2450, "passed"),
+        // Elsewhere, but in view
+        (true, true, 1, 2500, 2400, "not run"), (true, true, 1, 2450, 2500, "not run"),
+        // As at the start
+        (true, true, 1, 2500, 100, "passed"),
+        // Past an edge, without a crash test, never excused, and another window
+        (true, true, 1, 2500, 3800, "FAILED"), (true, false, 1, 2500, 2400, "FAILED"),
+        (false, true, 1, 100, 2400, "FAILED"), (true, true, 2, 900, 200, "FAILED"),
     ])
-    func c5_afterTheCrashTestItMayBeElsewhere(
-        isExcused: Bool, isRunByHand: Bool, number: Int, x: Double, passes: Bool
+    func c5_afterTheCrashTestItMustBeWhereItWasBefore(
+        isExcused: Bool, isRunByHand: Bool, number: Int, before: Double, after: Double, result: String
     ) throws {
         let desk = FakeCrowd()
         if isExcused { moveItself(desk, to: CGPoint(x: 2500, y: 100), line: line("(2500, 100), 800 x 600")) }
         let report = try keepOpen(desk) { wait in
+            if wait == 1 { desk.change(number) { $0.frame.origin.x = before } }
             if isRunByHand {
                 if wait == 10 { desk.hideForACrash() }
                 if wait == 100 { desk.crash() }
                 if wait == 200 { desk.restore() }
             }
-            if wait == 201 { desk.change(number) { $0.frame.origin.x = x } }
+            if wait == 201 { desk.change(number) { $0.frame.origin.x = after } }
         }
-        #expect(numbers("FAILED", in: report) == (passes ? [] : [5]), "\(report.lines)")
-        #expect(numbers("not run", in: report) == (isRunByHand ? [] : [4]))
-        #expect(report.lines[4].contains("to 2400,100 800 x 600, moved itself, and is in view") == passes)
+        #expect(report.lines[4].hasPrefix(result) && report.lines[4].contains(" 5. "), "\(report.lines)")
+        let isMissing = (isRunByHand ? [] : [4]) + (result == "not run" ? [5] : [])
+        #expect(numbers("not run", in: report) == Set(isMissing))
+        if result == "not run" {
+            #expect(report.lines[4].contains(
+                "Notes, window 1 of process 1: \(Int(before)),100 800 x 600 before the crash test to \(Int(after)),100 800 x 600. "
+                    + "Compare this with the line \"moved its window 1 back by itself\" that parktest restore printed"), "\(report.lines)")
+            #expect(!report.lines[4].contains("moved itself, and is in view") && report.status == 2)
+        }
+    }
+
+    /// A first `parktest` by hand ended normally, but left the window somewhere else.
+    @Test func c5_onlyThePlaceBeforeTheFirstParktestByHandCounts() throws {
+        let desk = FakeCrowd()
+        moveItself(desk, to: CGPoint(x: 2500, y: 100), line: line("(2500, 100), 800 x 600"))
+        let report = try keepOpen(desk) { wait in
+            if wait == 10 || wait == 60 { desk.hideForACrash() }
+            if wait == 30 {
+                desk.change(1) { $0.frame.origin.x = 2400 }
+                desk.restore()
+            }
+            if wait == 40 { (desk.parkingDisplay, desk.parktestPids) = (nil, []) }
+            if wait == 100 { desk.crash() }
+            if wait == 200 { desk.restore() }
+        }
+        #expect(numbers("not run", in: report).contains(5), "\(report.lines)")
     }
 
     @Test func c3_namesEveryWindowThatDidNotReturn() throws {

@@ -354,6 +354,7 @@ public final class ParkingTest {
     private func deletePositions() -> String? {
         // Otherwise a window can be back where it belonged before, and its original place would be deleted.
         if savedCommand == .apps, wasCreated, haveDisplaysChanged() {
+            for index in windows.indices { windows[index].canStay = false }
             return "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
                 + "parktest restore to try again."
         }
@@ -409,6 +410,7 @@ public final class ParkingTest {
             let places = watch.start.map { (key: $0.key, frame: $0.frame) } + lastPlaces.map { (key: $0.key, frame: $0.value) }
             guard let displays = reading.displays?.recognizing(places).map({ $0.completed(from: last) }) else {
                 lastDifference = mac.awake
+                forgetSelfMoves()
                 continue
             }
             for original in watch.start {
@@ -417,11 +419,18 @@ public final class ParkingTest {
             watch.note(displays, at: reading.time, during: during)
             if during == nil, displays.physical.arrangement != expected { isChanged = true }
             if displays.arrangement != last.arrangement { lastDifference = mac.awake }
+            if displays.physical.arrangement != last.physical.arrangement { forgetSelfMoves() }
             last = displays
         }
         isCurrent = readings.last?.displays != nil
         if isChanged { acceptChange(last) }
         return last
+    }
+
+    /// macOS can have moved a window because of a change of the physical displays, and it was counted before the
+    /// change was seen.
+    private func forgetSelfMoves() {
+        for index in windows.indices { windows[index].selfMoves = SelfMoves() }
     }
 
     /// Since the last look at them. Also if they are back as they were, if the Mac slept, and if macOS lists none.
@@ -516,10 +525,8 @@ public final class ParkingTest {
         noteSleep(for: sleep.time - knownSleep.time, isSteady: isSteady)
         knownSleep = sleep
         if !isSteady || last.physical.arrangement != expected { acceptChange(last) }
-        for index in windows.indices {
-            windows[index].inPlaceAt = nil
-            windows[index].selfMoves.forget()
-        }
+        for index in windows.indices { windows[index].inPlaceAt = nil }
+        forgetSelfMoves()
         return isSteady
     }
 

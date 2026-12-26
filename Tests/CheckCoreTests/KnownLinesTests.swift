@@ -87,12 +87,12 @@ import Testing
     }
 
     /// The check reads the line of a window that keeps moving itself, so this is what `parktest` really prints.
-    @Test(arguments: [1, 5])
+    @Test(arguments: [2, 5])
     func c8_knowsWhatParktestPrintsAboutAWindowThatMovesItself(times: Int) throws {
-        let line = String.leftInView("Mail (Beta)", times: times, at: place)
+        let line = String.leftInView("Mail (Beta)", window: 4014, times: times, at: place)
         #expect(unknown([line]) == [])
         let move = try #require(SelfMove(line))
-        #expect(move.application == "Mail (Beta)" && move.frame == place)
+        #expect(move.application == "Mail (Beta)" && move.number == 4014 && move.frame == place)
 
         let window = ChosenWindow(number: 1, pid: 1, application: "Mail (Beta)", frame: .zero)
         var tested = TestedWindow(window: window, home: display("Main", 0), target: .zero)
@@ -172,10 +172,10 @@ import Testing
 
     @Test(arguments: [("Notes", true), ("Mail (Beta)", true), ("Private", false), ("Private Notes", false)])
     func c8_knowsAWindowThatMovedItself(application: String, isKnown: Bool) throws {
-        let line = "\(application) moved its window back by itself 5 times, so it was left there. It is in view at (-10.5, 20), 300 x 200 points."
+        let line = "\(application) moved its window 12 back by itself 5 times, so it was left there. It is in view at (-10.5, 20), 300 x 200 points."
         #expect(known.contains(line) == isKnown)
         let move = try #require(SelfMove(line))
-        #expect(move.application == application && move.frame == place)
+        #expect(move.application == application && move.number == 12 && move.frame == place)
         #expect(!known.contains(line + " Private") && SelfMove(line + " Private") == nil)
     }
 

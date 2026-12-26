@@ -109,8 +109,10 @@ public struct ParkingRestore {
         }
         while true {
             move(&windows, of: saved, on: displays, since: mark)
+            let start = mac.awake
             let wasUnchanged = isUnchanged(displays, like: saved) && watchForLateMoves(
                 &windows, of: saved, on: displays, since: mark, until: parkingEnd + limits.movingLate)
+            if wasUnchanged { returnRestless(&windows, since: mark) { mac.lastInput.map { $0 < start } ?? true } }
             if isUnchanged(displays, like: saved), wasUnchanged, !mac.hasSlept(since: mark) { break }
             // The places were chosen for other displays. After sleep, these get the whole time again.
             if mac.hasSlept(since: mark) { end = mac.awake + limits.waking }
@@ -126,7 +128,7 @@ public struct ParkingRestore {
             (displays, mark) = (now, mac.sleepMark)
             for index in windows.indices {
                 windows[index].inPlaceAt = nil
-                windows[index].selfMoves.forget()
+                windows[index].selfMoves = SelfMoves()
             }
         }
 
@@ -225,15 +227,18 @@ public struct ParkingRestore {
     ) {
         chooseTargets(&windows, on: displays.physical, before: saved.displays)
         moveOnce(&windows, Array(windows.indices), since: mark)
-        // For a window that changed a moment later. If one left by itself, all are looked at again, until it stays or
-        // has left too often.
-        var chosen = Array(windows.indices)
+        // For a window that changed a moment later.
+        moveOnce(&windows, Array(windows.indices), since: mark)
+    }
+
+    /// Only the windows that left by themselves, until each stays or has left too often. After the watch for late
+    /// moves, so that they take no time from it.
+    private func returnRestless(_ windows: inout [Window], since mark: SleepMark, while mayMove: () -> Bool) {
+        var chosen = windows.indices.filter { windows[$0].selfMoves.count > 0 && !windows[$0].isLeftAlone }
         while !chosen.isEmpty {
             let before = windows.map(\.selfMoves.count)
-            moveOnce(&windows, chosen, since: mark)
-            guard chosen.contains(where: { windows[$0].selfMoves.count > before[$0] && !windows[$0].isLeftAlone }) else { return }
-            // An application that does not answer would hold up every round.
-            chosen.removeAll { if case .noAnswer = windows[$0].state { true } else { false } }
+            moveOnce(&windows, chosen, since: mark, while: mayMove)
+            chosen = chosen.filter { windows[$0].selfMoves.count > before[$0] && !windows[$0].isLeftAlone }
         }
     }
 
@@ -360,7 +365,7 @@ public struct ParkingRestore {
 
         for window in windows where window.canStay {
             guard case .open(let frame) = window.state else { continue }
-            lines.append(.leftInView(window.saved.application, times: window.selfMoves.count, at: frame))
+            lines.append(.leftInView(window.saved.application, window: window.saved.number, times: window.selfMoves.count, at: frame))
         }
 
         var isDone = failed.isEmpty

@@ -152,6 +152,7 @@ import Testing
     }
 
     @Test func c6_wholeNumbers() {
+        #expect(mistakes(#"{ "parking.selfMoves": 1 }"#).count == 1 && mistakes(#"{ "parking.selfMoves": 2 }"#) == [])
         #expect(mistakes(#"{ "parking.fightMoves": 2.5 }"#) == ["parking.fightMoves must be a whole number from 1 to 100, not 2.5"])
         #expect(mistakes(#"{ "check.timeFrozen": 45.5 }"#).count == 1)
     }

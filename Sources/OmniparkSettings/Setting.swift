@@ -107,7 +107,7 @@ public enum Setting: String, CaseIterable, Sendable {
         case .parkingWindowsMoveLate:
             Definition(6, 0.5...60, "After the parking display is gone, for macOS to move windows that reach past an edge")
         case .parkingSelfMoves:
-            Definition(5, 1...100, .count, "How often a window may move away by itself after it was back. Then it is left there")
+            Definition(5, 2...100, .count, "How often a window may move away by itself after it was back. Then it is left there")
         case .parkingFightTime:
             Definition(10, 1...300, "The longest fight in fights-back")
         case .parkingFightMoves:

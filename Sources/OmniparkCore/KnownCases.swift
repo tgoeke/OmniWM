@@ -207,6 +207,7 @@ struct KnownCases: Sendable {
             }
         }
         history.request = Request(start: time, change: change)
+        history.isGivenUp = false
         history.forgetPlace()
         return lines
     }
