@@ -91,6 +91,7 @@ signature() {
         [[ -z "$file" ]] || cp -p "$file" "$attempt"
         ! limited "$@" < /dev/null > "$folder/output" 2>&1 || return 0
         without_names
+        ! grep -qi "unable to build chain" "$folder/output" || echo "macOS did not find every certificate up to the root."
         echo "The $try try to sign failed."
         [[ $try == second ]] || background sleep "$signing_pause"
     done

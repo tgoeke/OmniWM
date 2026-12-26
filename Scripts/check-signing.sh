@@ -4,11 +4,17 @@
 # On your own Mac it signs only the program, because productsign wants a certificate that macOS trusts. GitHub's
 # machine is thrown away, so there the test makes it trust one, and signs the package too.
 # Usage: check-signing.sh [PACKAGE]
+#
+# SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
+# TRUST_WAIT      How long GitHub's machine may take until it signs with the new root. Default: 2m
+# TRUST_PAUSE     Between two tries of that. Default: 1s
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
 folder="$(mktemp -d)"
-trap 'rm -rf "$folder"' EXIT
+trial="$folder/trial.keychain-db"
+# Deleting a keychain also takes it off the list of keychains.
+trap '[[ ! -e "$trial" ]] || limited security delete-keychain "$trial" > /dev/null 2>&1 || true; rm -rf "$folder"' EXIT
 on_github=no
 [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]] || on_github=yes
 # Also reachable if the system has another one first.
@@ -21,11 +27,21 @@ fail() {
 }
 
 [[ -e "$tested" ]] || fail "$tested is missing. Run make check first."
-limited() { perl -e 'alarm shift; exec @ARGV' 20 "$@"; }
+# Usage: seconds NAME DEFAULT   Turns a setting like 2m into seconds.
+seconds() {
+    local text="${!1:-$2}"
+    [[ "$text" =~ ^([1-9][0-9]*)([sm])$ ]] || fail "$1 must be like 2m or 45s, not $text."
+    if [[ "${BASH_REMATCH[2]}" == m ]]; then echo $((BASH_REMATCH[1] * 60)); else echo "${BASH_REMATCH[1]}"; fi
+}
+limit="$(seconds SIGNING_LIMIT 20s)"
+trust_wait="$(seconds TRUST_WAIT 2m)"
+trust_pause="$(seconds TRUST_PAUSE 1s)"
+limited() { perl -e 'alarm shift; exec @ARGV' "$limit" "$@" < /dev/null; }
 keychains() { security list-keychains; security default-keychain; }
 keychains > "$folder/keychains"
 
-# The certificates. One key is enough for both of them.
+# The certificates: a root, one in between, and two for signing. As with Apple's, each of the first two has its own key,
+# and each names the key above it. The two for signing share a key, because openssl puts only one into a file.
 cat > "$folder/openssl.cnf" <<CONFIG
 [ca]
 default_ca = test
@@ -39,37 +55,57 @@ policy = name
 distinguished_name = name
 [name]
 commonName = optional
-[authority]
+[root]
 basicConstraints = critical, CA:TRUE
 keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+[intermediate]
+basicConstraints = critical, CA:TRUE
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 [Application]
+basicConstraints = critical, CA:FALSE
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, codeSigning
 [Installer]
+basicConstraints = critical, CA:FALSE
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, 1.2.840.113635.100.4.13
 CONFIG
 ssl() { "$openssl" "$@" < /dev/null > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "openssl $1"; }; }
-ssl genrsa -out "$folder/leaf" 2048
 name() { echo "/CN=Developer ID $1: Throwaway Test (TEST000000)"; }
+# Usage: certificate KIND SUBJECT KEY ISSUER ISSUER-KEY SERIAL
+certificate() {
+    ssl req -new -key "$folder/$3" -subj "$2" -config "$folder/openssl.cnf" -out "$folder/request"
+    ssl x509 -req -in "$folder/request" -CA "$folder/$4" -CAkey "$folder/$5" -set_serial "$6" -days 2 \
+        -extfile "$folder/openssl.cnf" -extensions "$1" -out "$folder/$1"
+}
+# Usage: key_id FILE Subject|Authority
+key_id() { "$openssl" x509 -in "$folder/$1" -noout -text | grep -A 1 "X509v3 $2 Key Identifier" | grep -oE '([0-9A-F]{2}:){19}[0-9A-F]{2}'; }
+for key in root-key intermediate-key leaf; do ssl genrsa -out "$folder/$key" 2048; done
+ssl req -x509 -new -key "$folder/root-key" -days 2 -subj "/CN=Throwaway Root" -config "$folder/openssl.cnf" \
+    -extensions root -out "$folder/root"
+certificate intermediate "/CN=Throwaway Intermediate" intermediate-key root root-key 2
+certificate Application "$(name Application)" leaf intermediate intermediate-key 3
+certificate Installer "$(name Installer)" leaf intermediate intermediate-key 4
+# Also on your own Mac, which does not sign with this chain.
 for kind in Application Installer; do
-    if [[ $on_github == no ]]; then
+    ssl verify -CAfile "$folder/root" -untrusted "$folder/intermediate" "$folder/$kind"
+    [[ "$(key_id $kind Authority)" == "$(key_id intermediate Subject)" ]] || fail "$kind does not name the key above it"
+done
+[[ "$(key_id intermediate Authority)" == "$(key_id root Subject)" ]] || fail "the certificate in between does not name the root"
+[[ "$(key_id intermediate Subject)" != "$(key_id root Subject)" ]] || fail "the root and the certificate in between share a key"
+if [[ $on_github == no ]]; then
+    for kind in Application Installer; do
         ssl req -x509 -new -key "$folder/leaf" -days 2 -subj "$(name $kind)" -config "$folder/openssl.cnf" -extensions $kind \
             -out "$folder/$kind"
-        continue
-    fi
-    if [[ ! -e "$folder/root" ]]; then
-        ssl genrsa -out "$folder/authority" 2048
-        ssl req -x509 -new -key "$folder/authority" -days 2 -subj "/CN=Throwaway Root" -config "$folder/openssl.cnf" \
-            -extensions authority -out "$folder/root"
-        ssl req -new -key "$folder/authority" -subj "/CN=Throwaway Intermediate" -config "$folder/openssl.cnf" -out "$folder/request"
-        ssl x509 -req -in "$folder/request" -CA "$folder/root" -CAkey "$folder/authority" -set_serial 2 -days 2 \
-            -extfile "$folder/openssl.cnf" -extensions authority -out "$folder/intermediate"
-    fi
-    ssl req -new -key "$folder/leaf" -subj "$(name $kind)" -config "$folder/openssl.cnf" -out "$folder/request"
-    ssl x509 -req -in "$folder/request" -CA "$folder/intermediate" -CAkey "$folder/authority" -set_serial "0x${#kind}" -days 2 \
-        -extfile "$folder/openssl.cnf" -extensions $kind -out "$folder/$kind"
-done
+    done
+fi
 # Usage: bundle FILE CERTIFICATE ...   The first one must be of the key.
 password='a "long\ pass'\''word$1'
 bundle() {
@@ -111,7 +147,7 @@ bundle "$folder/one.p12" "$folder/Application"
 refuses "exactly one Developer ID Installer certificate" "$folder/one.p12" "$password"
 # `openssl req` cannot make one that has expired.
 : > "$folder/index"
-echo 03 > "$folder/serial"
+echo 05 > "$folder/serial"
 ssl req -new -key "$folder/leaf" -subj "$(name Installer)" -config "$folder/openssl.cnf" -out "$folder/request"
 ssl ca -batch -selfsign -keyfile "$folder/leaf" -config "$folder/openssl.cnf" -extensions Installer -notext \
     -startdate 200101000000Z -enddate 210101000000Z -in "$folder/request" -out "$folder/expired"
@@ -124,10 +160,55 @@ says="$(Scripts/without-windows.sh "$folder/content/gather-windows.pkg/Payload/u
 [[ "$says" =~ ^gather-windows\ ([0-9.]+)\ \(commit\ ([0-9a-f]{9})\)$ ]] || fail "the package to test says: $says"
 source=("${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
 
-echo "- The program is signed, and nothing else in the package changes"
+# Only for GitHub's machine. Makes it trust the root, and waits until it does and codesign finds the whole chain.
+# It signs a copy of a program of macOS with a keychain of its own, so a mistake in sign-package.sh cannot show up here.
+trust_root() {
+    local list=() line identity started=$SECONDS status=0 trusted=""
+    while IFS= read -r line; do
+        line="${line#*\"}"
+        list+=("${line%\"*}")
+    done < <(security list-keychains -d user)
+    # It can wait for a person after it added the root, so its status decides nothing. The tries below do.
+    limited sudo -n security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$folder/root" || status=$?
+    echo "  The root was added after $((SECONDS - started)) s, with status $status."
+
+    bundle "$folder/trial.p12" "$folder/Application" "$folder/intermediate"
+    limited security create-keychain -p trial "$trial"
+    limited security set-keychain-settings "$trial"
+    limited security unlock-keychain -p trial "$trial"
+    limited security import "$folder/trial.p12" -k "$trial" -f pkcs12 -P "$password" -T /usr/bin/codesign > /dev/null
+    limited security set-key-partition-list -S apple-tool:,apple: -s -k trial "$trial" > /dev/null
+    identity="$(security find-identity "$trial" | grep -oE '[0-9A-F]{40}' | head -1)" || fail "the keychain of the trial has no key"
+    limited security list-keychains -d user -s "$trial" ${list[@]+"${list[@]}"}
+
+    started=$SECONDS
+    while true; do
+        : > "$folder/trial-said"
+        if limited security verify-cert -c "$folder/Application" -c "$folder/intermediate" -p codeSign -k "$trial" >> "$folder/trial-said" 2>&1; then
+            [[ -n "$trusted" ]] || { trusted=yes; echo "  macOS trusts the root after $((SECONDS - started)) s."; }
+            cp /bin/echo "$folder/trial-program"
+            if limited codesign --force --timestamp=none --keychain "$trial" --sign "$identity" "$folder/trial-program" >> "$folder/trial-said" 2>&1 &&
+                codesign -dvv "$folder/trial-program" 2>&1 | grep -x "Authority=Throwaway Root" > /dev/null; then
+                break
+            fi
+        fi
+        if ((SECONDS - started >= trust_wait)); then
+            cat "$folder/trial-said" >&2
+            [[ -n "$trusted" ]] || fail "macOS does not trust the root of the test after $trust_wait s. sign-package.sh was not tried yet."
+            fail "codesign does not find the whole chain of the test after $trust_wait s. sign-package.sh was not tried yet."
+        fi
+        sleep "$trust_pause"
+    done
+    echo "  codesign finds the whole chain after $((SECONDS - started)) s."
+    limited security delete-keychain "$trial"
+    keychains | diff "$folder/keychains" - || fail "the trial changed the list of keychains or the default one"
+}
 if [[ $on_github == yes ]]; then
-    limited sudo -n security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$folder/root"
+    echo "- This machine trusts the root of the test"
+    trust_root
 fi
+
+echo "- The program is signed, and nothing else in the package changes"
 signed="$folder/signed.pkg"
 signs "$folder/both.p12" "$password" program "$tested" "$signed" || { cat "$folder/said" >&2; fail "the program was not signed"; }
 Scripts/compare-packages.sh "$tested" "$signed" "${source[@]}"
@@ -168,6 +249,7 @@ for file in "$@"; do :; done
 if [[ "$(basename "$0")" == always* || "$(wc -l < "$TRIES")" -eq 1 ]]; then
     printf partial >> "$file"
     printf partial > "$(dirname "$file")/other"
+    echo 'Warning: unable to build chain to self-signed root for signer "Developer ID Application: Throwaway Test (TEST000000)"'
     echo "The timestamp service is not available. Developer ID Installer: Throwaway Test (TEST000000)"
     exit 1
 fi
@@ -189,6 +271,7 @@ Scripts/compare-packages.sh "$tested" "$folder/copied.pkg" "${source[@]}"
 for kind in "CODESIGN program" "PRODUCTSIGN package"; do
     if (sign_with "${kind% *}=$folder/always-${kind#* }" sign "$tested" "$folder/never.pkg"); then fail "a failed signature counts"; fi
     grep -q "The ${kind#* } could not be signed" "$folder/said" || { cat "$folder/said" >&2; fail "it did not say what failed"; }
+    grep -q "macOS did not find every certificate up to the root" "$folder/said" || fail "it did not say that the chain is missing"
     [[ ! -e "$folder/never.pkg" ]] || fail "it left a package"
     tried 2 "the ${kind#* }, always"
 done
@@ -247,8 +330,8 @@ if [[ $on_github == yes ]]; then
         [[ "$chain" == *"$certificate"* ]] || { echo "$chain" >&2; fail "the signature lacks: $certificate"; }
     done
     Scripts/compare-packages.sh "$tested" "$folder/whole.pkg" "${source[@]}"
-    limited sudo -n security remove-trusted-cert -d "$folder/root" ||
-        echo "  The throwaway root stays trusted until GitHub deletes this machine."
+    # Removing it would open a dialog that nobody can answer. Its key is deleted with the folder.
+    echo "  The throwaway root stays trusted until GitHub deletes this machine."
 else
     echo "- Not run here: signing the package itself. GitHub does it."
 fi
