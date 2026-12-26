@@ -87,6 +87,38 @@ final class MonitorDisplayRankTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.editing(edited, to: export), original)
     }
 
+    func testHandWrittenRankSurvivesChangingTheTabRailPosition() throws {
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMRankAndTabRailTests")
+        func open() -> SettingsStore {
+            SettingsStore(
+                persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+                runtimeState: RuntimeStateStore(directory: directory, deferSaves: false)
+            )
+        }
+        let source = """
+        return {
+          workspaces = {
+            { id = '\(uuid(1))', name = '1', monitorAssignment = { type = "rank", rank = 4 }, layoutType = 'niri' },
+          },
+        }
+        """
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(source.utf8).write(to: directory.appendingPathComponent(SettingsFilePersistence.fileName))
+
+        let settings = open()
+        XCTAssertNil(settings.configNotice)
+        XCTAssertEqual(settings.workspaces.configurations.map(\.monitorAssignment), [.rank(4)])
+        XCTAssertEqual(settings.tabRailPosition, .left)
+
+        settings.tabRailPosition = .top
+        settings.flushNow()
+
+        let reopened = open()
+        XCTAssertNil(reopened.configNotice)
+        XCTAssertEqual(reopened.workspaces.configurations.map(\.monitorAssignment), [.rank(4)])
+        XCTAssertEqual(reopened.tabRailPosition, .top)
+    }
+
     func testOutOfRangeRanksNameTheRoleTypes() {
         for rank in ["-1", "0", "1", "2", "3", "9", "1000"] {
             XCTAssertThrowsError(try decodeAssignment("{ type = 'rank', rank = \(rank) }"), rank) { error in
