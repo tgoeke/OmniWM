@@ -58,9 +58,11 @@ judge "no log" 1 "did not run to the end"
 # The loop is for signal sources. It cannot cancel a test, because that needs `try` inside the braces.
 allowed='for source in sources \{ source\.cancel\(\) \}|@(Test|Suite)( *$| +[^ (]|\(arguments:|\(\.timeLimit\(\.minutes\([0-9]+\)\)(\)|, arguments:)|\(\.disabled\(if: isGitHubRunner\(\), "[^"]+"\)\))'
 # Whole words, wherever they are, because Swift can divide a call over several lines.
-refused='@ *([A-Za-z]+\.)?(Test|Suite)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(cancel|disabled|enabled|XCTSkip[A-Za-z]*|ConditionTrait)([^A-Za-z0-9_]|$)'
+refused='@ *([A-Za-z]+\.)?(Test|Suite)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(cancel|disabled|enabled|XCTSkip[A-Za-z]*|ConditionTrait|isGitHubRunner)([^A-Za-z0-9_]|$)'
+# Only the function's own files may use its name in another way. Elsewhere a test could return early with it.
+own='/^Tests\/GitHubRunner(Tests)?\/GitHubRunner(Tests)?\.swift:/s/isGitHubRunner//g'
 other_ways() {
-    { grep -rnE "$refused" --include='*.swift' "$1" || true; } | sed -E "s/$allowed//g" | { grep -E "$refused" || true; }
+    { grep -rnE "$refused" --include='*.swift' "$1" || true; } | sed -E -e "s/$allowed//g" -e "$own" | { grep -E "$refused" || true; }
 }
 for code in 'try Test.cancel("x")' 'try Test.Case.cancel("x")' 'throw XCTSkip("x")' '@Test(.enabled(if: x)) func a() {}' \
     '@Test(.disabled()) func a() {}' '@Test(.disabled("x")) func a() {}' '@Test(.disabled(if: x, "y")) func a() {}' \
@@ -71,7 +73,8 @@ for code in 'try Test.cancel("x")' 'try Test.Case.cancel("x")' 'throw XCTSkip("x
     'let only = ConditionTrait.disabled { true }' $'try Test\n    .cancel("x")' $'try Test.\n    cancel("x")' \
     $'@Test(\n    .disabled { true })' $'@Test\nfunc a() throws { try Test.cancel() }' \
     $'let source = Test.self\nif n == 2 { try source.cancel() }' 'source.cancel()' \
-    'for source in sources { try source.cancel() }' $'try\n    source.cancel()'; do
+    'for source in sources { try source.cancel() }' $'try\n    source.cancel()' \
+    '@Test func a() { if isGitHubRunner() { return } }' '@Test(arguments: isGitHubRunner() ? [] : [1]) func a(_ n: Int) {}'; do
     echo "$code" > "$folder/code.swift"
     [[ -n "$(other_ways "$folder")" ]] || fail "not refused: $code"
 done
