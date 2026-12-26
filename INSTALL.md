@@ -58,11 +58,11 @@ Double-click the same file and follow the steps. macOS asks for your password. N
 
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
 2. Click **+**. If a menu opens, click **Choose App…**. Choose Terminal in Applications > Utilities.
-3. Click **Choose Apps** and choose each application whose window could be missing. Select **Always** beside it, because `gather-windows` does not wait long for your answer.
+3. Click **Choose Apps** and choose each application whose window could be missing. Select **Always** ("At Any Time") beside it, because `gather-windows` does not wait long for your answer.
 
-**To add another application later,** click **ⓘ** beside Terminal, add it, and click **Done**.
+**To add another application later,** or if Terminal was in the list before, click **ⓘ** beside Terminal, add it, and click **Done**.
 
-**The full permission is the last resort.** Remove Terminal with **−** and add it again, but click **Override System Protections**. Read and confirm each warning, click **Allow System & App Protection Override** and enter your password. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data. [Take it back](#take-the-permission-back) right after step 6.
+**The full permission is the last resort.** Remove Terminal with **−** and add it again, but click **Override System Protections** ("Bypass System Protections"). Do not do this if Terminal was in the list before: its earlier choices would be lost. Read and confirm each warning, click **Allow System & App Protection Override** and enter your password. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data. [Take it back](#take-the-permission-back) right after step 6.
 
 ## 5. Look First
 
@@ -113,7 +113,7 @@ gather-windows --all
 | `Would move 2 windows to the main display:` | Nothing has moved yet. To move them, repeat the same command without `--dry-run` |
 | `Terminal needs permission to control other applications.` | Follow [step 4](#4-give-the-permission) |
 | `Terminal may not control Notes, so its windows could not be checked.` | If the missing window could belong to Notes, click **ⓘ** beside Terminal in the list of [step 4](#4-give-the-permission) and add Notes. Otherwise nothing |
-| `zsh: command not found: gather-windows` | Type `/usr/local/bin/gather-windows` instead of `gather-windows`. Repeat step 3 only if that is not found either |
+| `zsh: command not found: gather-windows` | Run `/usr/local/bin/gather-windows --dry-run`. If that works, use this longer name in every command. Repeat step 3 only if it is not found either |
 | `gather-windows: unknown option --dryrun` | Copy the command from this page |
 | `Moved 1 window to the main display, but not wholly into view, or with the wrong size:` | Drag the window or change its size yourself |
 | `Could not move 1 window:` | Run it again. If that does not help, save your work, quit the application and open it again |
@@ -132,7 +132,7 @@ gather-windows --all
 
 ## Take the Permission Back
 
-Take back only what you added for this. In the list of [step 4](#4-give-the-permission), select **Terminal** and click **−**, or turn it off before macOS 27.3. If Terminal was there before, click **ⓘ** beside it and remove only the applications that you added.
+Take back only what you added for this. In the list of [step 4](#4-give-the-permission), select **Terminal** and click **−**, or turn it off before macOS 27.3. If Terminal was on or in the list before, leave it there. On 27.3 or later, click **ⓘ** beside it and remove only the applications that you added.
 
 ## Update It
 
@@ -144,7 +144,11 @@ gather-windows --version
 
 If the [Releases page](https://github.com/tgoeke/OmniWM/releases) has a newer one, repeat steps 1 to 3 with it.
 
-If you still see the old version, type `/usr/local/bin/gather-windows` instead.
+If you still see the old version, this shows the one that you installed. Use this longer name in every command:
+
+```sh
+/usr/local/bin/gather-windows --version
+```
 
 ## Remove It
 

@@ -104,8 +104,8 @@ public protocol MacReader: Sendable {
     /// Front to back.
     func windows(of application: Application) throws(NoAnswer) -> [AppWindow]
     /// The number of a window in the CoreGraphics list. Nil if it is not known. The application is asked, so
-    /// this can take as long as any other request.
-    func number(of window: Int) -> Int?
+    /// this can take as long as any other request. Throws only if the terminal may not control the application.
+    func number(of window: Int) throws(NoAnswer) -> Int?
     /// Nil if macOS gives no list.
     func listedWindows() -> [ListedWindow]?
     /// Can include a window that is wholly outside every display. Nil if macOS does not say.

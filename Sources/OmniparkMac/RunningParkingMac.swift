@@ -174,7 +174,7 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
 
     public func windows(of application: Application) throws(NoAnswer) -> [AppWindow] {
         try mac.windows(of: application).compactMap { window in
-            guard let number = mac.number(of: window.id) else { return nil }
+            guard let number = try? mac.number(of: window.id) else { return nil }
             others[number] = window.id
             return AppWindow(id: number, kind: window.kind, frame: window.frame)
         }

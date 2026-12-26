@@ -1,4 +1,5 @@
 import ApplicationServices
+import Foundation
 import OmniparkCore
 import OmniparkSettings
 import Synchronization
@@ -28,6 +29,22 @@ import Testing
         #expect(!report.text.contains("in time") && !report.text.contains("Could not move"))
     }
 
+    /// The permission can go between reading a window and its number. The log passes the refusal on.
+    @Test func aRefusedNumberIsNotTakenForAMissingOne() throws {
+        for isLogged in [false, true] {
+            let mac = ForbiddingMac(.wholeRequest, at: .list, onlyNumbers: .apiDisabled, isInView: true)
+            let report = try gather(["--dry-run"], on: isLogged ? logged(mac) : mac)
+            #expect(report.status == 1)
+            #expect(report.lines.first == "Terminal may not control Notes, so its windows could not be checked.", "\(report.text)")
+        }
+    }
+
+    @Test(arguments: [AXError.cannotComplete, .attributeUnsupported, .failure])
+    func aMissingNumberDoesNotStopARescue(error: AXError) throws {
+        let report = try gather([], on: logged(ForbiddingMac(.wholeRequest, at: .list, onlyNumbers: error)))
+        #expect(report.status == 0 && report.lines.contains("  Notes: 1"), "\(report.text)")
+    }
+
     @Test func otherAnswersKeepTheirMeaning() throws {
         #expect(try RunningMac.values(nil, .invalidUIElement, count: 2) == nil)
         #expect(try RunningMac.values([error(.invalidUIElement), error(.invalidUIElement)], .success, count: 2) == nil)
@@ -41,7 +58,16 @@ import Testing
         try RunningMac.confirmAnswer(.illegalArgument)
     }
 
-    private func gather(_ arguments: [String], on mac: ForbiddingMac) throws -> Report {
+    private func logged(_ mac: ForbiddingMac) -> LoggedMac {
+        struct NoLog: LogWriter {
+            func write(_ text: String) {}
+            func catchUp() {}
+            func close() -> String? { nil }
+        }
+        return LoggedMac(mac, log: RunLog("test", pid: 1, to: NoLog(), start: Date()), start: .now) { nil }
+    }
+
+    private func gather(_ arguments: [String], on mac: any Mac) throws -> Report {
         var limits = Limits(Settings())
         limits.request = .milliseconds(100)
         return Gather(try GatherOptions(arguments), limits: limits, start: .now).run(on: mac)
@@ -57,9 +83,17 @@ private func error(_ error: AXError) -> AnyObject {
 private final class ForbiddingMac: Mac {
     private let form: ForbiddenTests.Form
     private let moment: ForbiddenTests.Moment
-    private let place = Mutex(CGRect(x: 5000, y: 5000, width: 400, height: 300))
+    /// Then only the question for a number gets this answer.
+    private let numbers: AXError?
+    private let place: Mutex<CGRect>
 
-    init(_ form: ForbiddenTests.Form, at moment: ForbiddenTests.Moment) { (self.form, self.moment) = (form, moment) }
+    init(
+        _ form: ForbiddenTests.Form, at moment: ForbiddenTests.Moment, onlyNumbers numbers: AXError? = nil,
+        isInView: Bool = false
+    ) {
+        (self.form, self.moment, self.numbers) = (form, moment, numbers)
+        place = Mutex(CGRect(x: isInView ? 100 : 5000, y: isInView ? 100 : 5000, width: 400, height: 300))
+    }
 
     let isTrusted = true
     let terminalName: String? = "Terminal"
@@ -77,7 +111,7 @@ private final class ForbiddingMac: Mac {
             AXValueCreate(.cgSize, &frame.size)!,
         ]
         var result = AXError.success
-        if moment == self.moment {
+        if numbers == nil, moment == self.moment {
             switch form {
             case .wholeRequest: (values, result) = (nil, .apiDisabled)
             case .eachValue: values = Array(repeating: error(.apiDisabled), count: 5)
@@ -104,7 +138,9 @@ private final class ForbiddingMac: Mac {
     func setSize(_ size: CGSize, of window: Int) throws(NoAnswer) { place.withLock { $0.size = size } }
 
     func isRunning(_ application: Application) -> Bool { true }
-    func number(of window: Int) -> Int? { nil }
+    func number(of window: Int) throws(NoAnswer) -> Int? {
+        try RunningMac.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(7, numbers ?? .success) }
+    }
     func listedWindows() -> [ListedWindow]? { [] }
     func offScreenWindows() -> [OffScreenWindow]? { [] }
     func displaysHaveChanged() -> Bool { false }

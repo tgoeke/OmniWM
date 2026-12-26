@@ -214,7 +214,17 @@ public final class RunningMac: Mac {
         if result == .cannotComplete || result == .apiDisabled { throw NoAnswer(result) }
     }
 
-    public func number(of window: Int) -> Int? { try? windowNumber(of: element(window)) }
+    public func number(of window: Int) throws(NoAnswer) -> Int? {
+        try Self.numberUnlessForbidden { () throws(NoAnswer) in try windowNumber(of: element(window)) }
+    }
+
+    /// Without a number, positions are compared. But a refusal means that nothing about the window is certain.
+    static func numberUnlessForbidden(_ read: () throws(NoAnswer) -> Int?) throws(NoAnswer) -> Int? {
+        do throws(NoAnswer) { return try read() } catch {
+            if error.isForbidden { throw error }
+            return nil
+        }
+    }
 
     // MARK: Accessibility
 

@@ -108,8 +108,8 @@ public final class LoggedMac: Mac {
         return windows
     }
 
-    public func number(of window: Int) -> Int? {
-        let number = mac.number(of: window)
+    public func number(of window: Int) throws(NoAnswer) -> Int? {
+        let number = try mac.number(of: window)
         state.withLock { state in
             guard let known = state.windows[window] else { return }
             state.windows[window] = LoggedWindow(

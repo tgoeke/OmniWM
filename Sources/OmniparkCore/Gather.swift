@@ -52,8 +52,10 @@ public struct Gather: Sendable {
                 mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,
                 deadline: start + limits.moving, settle: limits.settle)
             let landings = mover.run(moves)
-            findings.forbidden.formUnion(mover.forbidden)
-            findings.unchecked += mover.forbidden
+            // Read once, because a slow application can still add to it.
+            let forbidden = mover.forbidden
+            findings.forbidden.formUnion(forbidden)
+            findings.unchecked += forbidden
             for move in moves { findings.add(landings[move.window.id], of: move, on: target) }
             seen.update(landings)
         }
@@ -100,7 +102,7 @@ public struct Gather: Sendable {
             do throws(NoAnswer) {
                 var windows = try mac.windows(of: application)
                 for index in windows.indices where .now < numbersEnd {
-                    windows[index].number = mac.number(of: windows[index].id)
+                    windows[index].number = try mac.number(of: windows[index].id)
                 }
                 return .success(windows)
             } catch { return .failure(error) }

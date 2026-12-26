@@ -12,7 +12,8 @@ applications. Other programs that you run in the terminal can use that too.
 
 On macOS 27.0 to 27.2, open System Settings > Privacy & Security > Device
 Control and Data Access and turn on Terminal. If it is not in the list, add it
-with +. This gives full control of your Mac.
+with +. This gives full control of your Mac. If it was on before, leave it on
+afterwards.
 
 On macOS 27.3 or later, open System Settings > Privacy & Security > System & App
 Protection Override and click +. If a menu opens, click Choose App. Choose
@@ -22,6 +23,7 @@ another one later, click the i beside Terminal, add it, and click Done.
 
 Only if that does not help, remove Terminal with - and add it again, but click
 Override System Protections and confirm. This gives full control of your Mac.
+Do not do this if Terminal was in the list before.
 
 USE IT
 
@@ -42,8 +44,10 @@ This prints the version:
 
     gather-windows --version
 
-If it is still the old one, or the command is not found, type
-/usr/local/bin/gather-windows instead of gather-windows.
+If it is still the old one, or the command is not found, this shows the one that
+you installed. Use this longer name in every command:
+
+    /usr/local/bin/gather-windows --version
 
 The full instructions, with every message, are here:
 

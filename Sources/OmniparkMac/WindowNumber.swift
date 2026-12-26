@@ -18,6 +18,11 @@ func windowNumber(of element: AXUIElement) throws(NoAnswer) -> Int? {
     var number: CGWindowID = 0
     guard let getWindow else { return nil }
     let result = getWindow(element, &number)
-    if result == .cannotComplete { throw NoAnswer() }
+    return try windowNumber(number, result)
+}
+
+/// From the answer of macOS.
+func windowNumber(_ number: CGWindowID, _ result: AXError) throws(NoAnswer) -> Int? {
+    try RunningMac.confirmAnswer(result)
     return result == .success && number != 0 ? Int(number) : nil
 }
