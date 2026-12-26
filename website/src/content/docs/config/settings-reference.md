@@ -39,7 +39,7 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `updateChecksEnabled` | boolean | `true` | Automatic update checks. |
 | `tileSettingsWindow` *(optional)* | boolean | `false` | Tile the Settings window on the active workspace the next time it opens. Settings > General > Settings Window. |
 | `ipcEnabled` | boolean | `false` | Enables the IPC server used by `omniwmctl`. |
-| `externalClaimsEnabled` | boolean | `false` | **Unreleased**. Allows local tools such as Agent Screen to claim displays and windows. Change it live in Settings → Advanced → External Tools. Works independently of IPC. See [External Claims](/developers/external-claims/). |
+| `externalClaimsEnabled` | boolean | `false` | Allows local tools such as Agent Screen to claim displays and windows. Change it live in Settings → Advanced → External Tools. Works independently of IPC. See [External Claims](/developers/external-claims/). |
 | `animationsEnabled` | boolean | `true` | Animates window layout changes and other OmniWM-authored motion. macOS Reduce Motion turns them off regardless of this key. |
 | `animationSpeed` *(optional)* | float | `1.0` | Tiling animation speed multiplier: `2.0` is twice as fast, `0.5` is half as fast. Applies to Niri focus, window/column movement and resizing, Dwindle layout changes, workspace swipe settling, and workspace switch slides. Values are clamped to `0.25`–`4.0`; nonfinite values use `1.0`. Changes apply to newly started transitions. Direct gesture tracking, inertial scrolling, Overview, and Quake terminal animations keep their own behavior. |
 | `slideWorkspaceSwitches` *(optional)* | boolean | `false` | Workspace switches from shortcuts, the command palette and `omniwmctl` slide between workspaces like a workspace swipe, in the direction set by `workspaceSlideDirection`, whether or not `workspaceSwipeEnabled` is on. Needs `animationsEnabled` and Screen Recording; without them, or while the destination workspace has no captured preview yet, the switch is instant. While on, OmniWM keeps previews of the neighboring workspaces captured in the background. Settings > Appearance > App & Motion. |
@@ -641,15 +641,17 @@ Appearance of OmniWM's own UI.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailPosition` *(optional)* | string | `"left"` | Where tab rails sit in Niri and Dwindle. `"left"` keeps the rail at the windows' leading edge. `"top"` draws a bar across the top of each tab group with a tab per window showing its app icon and title; the tabs share the bar's width, and tabs too narrow for a title show only the icon. Without Screen Recording permission, a tab shows the app name unless OmniWM already read the title through Accessibility, for example for an app rule that matches titles. The bar is 28 points tall and takes 32 points above the windows, including a 4-point gap. It never covers them, so `tabRailMode = "overlay"` works like `"reserved"` here; `"hidden"` draws no bar. The bar hides while the active tab is fullscreen, or maximized in Niri. `tabRailAppIcons` only affects the left rail. |
 | `tabRailMode` *(optional)* | string | `"reserved"` | How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points and up to 12 points to the left of the window, which can cover a neighbouring window when gaps are zero (with `tabRailAppIcons`, 28 points over the window and none beside it). Clicking the grouped window can briefly raise it above the rail until OmniWM puts the rail back on top. `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
-The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
+The **Tab Rails** and **Tab Rail Position** pickers and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
 
 ```lua
 return {
     appearance = {
         tabRailAppIcons = true,
         tabRailMode = "overlay",
+        tabRailPosition = "left",
     },
 }
 ```
@@ -684,7 +686,7 @@ return {
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
 - IDs beginning with `palette.` or `overview.` are local to that surface. Use `"Default"` to restore its default and all built-in aliases, a chord to replace them, or `"Unassigned"` to clear the action. Local rows accept keyboard chords with either side of each modifier and have no `modeKey`. Bare text keys stay available for search, with `Space` allowed for Quick Look when file results have focus. Table key codes and chord strings record the physical key. The shipped letter defaults follow the active keyboard layout.
-- Palette local IDs are `palette.mode.<mode>`, `palette.topHit.1` through `palette.topHit.3`, `palette.nextGroup`, `palette.previousGroup`, `palette.nextResult`, `palette.previousResult`, `palette.togglePreview`, `palette.quickLook`, `palette.reveal`, `palette.alternate`, `palette.setMark` and `palette.removeMark`. Overview local IDs are `overview.nextDisplay`, `overview.previousDisplay`, `overview.nextSelection`, `overview.previousSelection` and `overview.closeSelection`.
+- Palette local IDs are `palette.mode.<mode>`, `palette.topHit.1` through `palette.topHit.3`, `palette.nextGroup`, `palette.previousGroup`, `palette.nextResult`, `palette.previousResult`, `palette.togglePreview`, `palette.quickLook`, `palette.reveal`, `palette.applicationActions`, `palette.alternate`, `palette.setMark` and `palette.removeMark`. Overview local IDs are `overview.nextDisplay`, `overview.previousDisplay`, `overview.nextSelection`, `overview.previousSelection` and `overview.closeSelection`.
 
 The default bindings are listed in the [keyboard shortcuts guide](/guides/keyboard-shortcuts/); assignable actions appear in **Settings > Keyboard Shortcuts**.
 

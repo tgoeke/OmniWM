@@ -27,6 +27,7 @@ final class ShellWidgetSurface {
     var onTooltip: (@MainActor (ShellTooltipEvent?) -> Void)?
     var onMove: (@MainActor () -> Void)?
     var onScroll: (@MainActor () -> Void)?
+    var onWorkspaceScroll: (@MainActor (CGFloat, Bool) -> Bool)?
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
@@ -76,6 +77,7 @@ final class ShellWidgetSurface {
     var symbolImages: [SymbolKey: CGImage] = [:]
     var iconImages: [IconKey: CGImage] = [:]
     var pointer: CGPoint?
+    var restingPointer: CGPoint?
     private(set) var visibleBounds: CGRect?
     var followedTarget: String? {
         didSet {
@@ -430,9 +432,7 @@ extension ShellWidgetSurface {
         if !isVisible {
             onResourceDropInvalidated?()
             cancelResourceDrop()
-            pointer = nil
-            updatePreview()
-            hideTooltip()
+            clearPointerOnHide()
             cancelInput()
             finishSettle()
             finishReveals()

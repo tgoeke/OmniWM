@@ -8,6 +8,8 @@ import QuartzCore
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var menuHost: StatusMenuHost?
+    private var scrollMonitor: Any?
+    private var wheel = StatusItemScroll()
     private var menuBarAppearanceObservation: NSKeyValueObservation?
     private var menuBarColorsObservation: NSObjectProtocol?
     private var displayedWorkspace: WMController.StatusBarWorkspaceSummary?
@@ -335,6 +337,14 @@ extension StatusBarController {
         button.target = self
         button.action = #selector(handleClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let target = StatusItemScroll.target(for: event, over: button), let self, let controller,
+                  scrollWorkspace(
+                      by: target.delta, precise: event.hasPreciseScrollingDeltas, on: target.monitor, using: controller
+                  )
+            else { return event }
+            return nil
+        }
         button.setAccessibilityElement(true)
         menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in self?.updateMenuBarAppearance() }
@@ -352,7 +362,22 @@ extension StatusBarController {
         refreshWorkspaces()
     }
 
+    func scrollWorkspace(
+        by delta: CGFloat,
+        precise: Bool,
+        on monitor: Monitor.ID,
+        using controller: WMController
+    ) -> Bool {
+        guard menuHost?.isVisible == false,
+              let offset = wheel.offset(for: delta, precise: precise, on: monitor)
+        else { return false }
+        return controller.workspaceNavigationHandler.scrollStatusItem(by: offset, on: monitor)
+    }
+
     private func removeStatusItem() {
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = nil
+        wheel = StatusItemScroll()
         menuBarAppearanceObservation = nil
         if let menuBarColorsObservation {
             NotificationCenter.default.removeObserver(menuBarColorsObservation)
