@@ -28,13 +28,15 @@ validate_destination() {
     /*) ;;
     *) fail "OMNIWM_DEV_INSTALL_DIR must be an absolute path" ;;
   esac
-  python3 - "$DEV_APP" "$RELEASE_APP" <<'PYTHON'
+  python3 - "$DEV_APP" "$RELEASE_APP" "$ROOT_DIR/dist" <<'PYTHON'
 import os
 import sys
 
-dev, release = map(os.path.realpath, sys.argv[1:])
+dev, release, packaged = (os.path.realpath(path).casefold() for path in sys.argv[1:])
 if os.path.commonpath([dev, release]) in (dev, release):
     sys.exit("omniwm-dev: the OmniSpaceWM and OmniWM installation paths must not overlap")
+if os.path.commonpath([dev, packaged]) in (dev, packaged):
+    sys.exit("omniwm-dev: OmniSpaceWM cannot be installed in the folder dist, where it is built")
 PYTHON
 }
 
@@ -75,9 +77,14 @@ require_own_app() {
   [ "$identifier" = "$DEV_BUNDLE_ID" ] || fail "$DEV_APP is not OmniSpaceWM; move it away or choose another name"
 }
 
-# Unlike mv, this fails if something is in the new place, and never moves into it.
+# Unlike mv, this fails if something is in the new place, and never replaces it or moves into it.
 rename() {
-  python3 -c 'import os, sys; os.path.lexists(sys.argv[2]) and sys.exit("omniwm-dev: " + sys.argv[2] + " is in the way"); os.rename(*sys.argv[1:])' "$1" "$2"
+  python3 -c '
+import ctypes, os, sys
+RENAME_EXCL = 4
+if ctypes.CDLL(None, use_errno=True).renamex_np(*map(os.fsencode, sys.argv[1:]), RENAME_EXCL):
+    sys.exit("omniwm-dev: could not move to " + sys.argv[2] + ": " + os.strerror(ctypes.get_errno()))
+' "$1" "$2"
 }
 
 undo_replacement() {
@@ -145,7 +152,7 @@ install_dev() {
   wait_for_no_other_omniwm
   replace_app
   echo "omniwm-dev: installed $DEV_APP"
-  open_copy "$DEV_APP"
+  open_copy "$DEV_APP" || fail "$DEV_APP is installed, but could not be opened; open it yourself"
 }
 
 use_copy() {

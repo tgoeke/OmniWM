@@ -238,6 +238,32 @@ class DevInstallTests(unittest.TestCase):
                 self.assertEqual((self.root / "opened").exists(), identifier == OWN)
                 self.assert_only_installed(self.dev_app.name)
 
+    def test_install_folder_must_not_be_the_build_output(self):
+        dist = self.root / "dist"
+        self.make_app(dist / self.dev_app.name, OWN)
+        kept = dist / self.dev_app.name / "previous-build"
+        kept.touch()
+        link = self.root / "link"
+        link.symlink_to(dist)
+        self.dev_app.parent.mkdir()
+        self.dev_app.symlink_to(dist / self.dev_app.name)
+        for folder in (dist, self.root / "DIST", link, dist / "nested", self.dev_app.parent):
+            with self.subTest(folder=folder.name):
+                self.environment["OMNIWM_DEV_INSTALL_DIR"] = str(folder)
+                result = self.install()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("cannot be installed in the folder dist", result.stderr)
+                self.assertTrue(kept.exists())
+
+    def test_app_that_does_not_open_is_reported_as_installed(self):
+        self.write_command(self.root / "tools" / "open", "exit 1\n")
+        self.make_app(self.dev_app, OWN)
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is installed, but could not be opened", result.stderr)
+        self.assertEqual((self.dev_app / "new-build").read_text(), "built")
+        self.assert_only_installed(self.dev_app.name)
+
     def test_failed_replacement_restores_the_previous_app(self):
         self.make_app(self.dev_app, OWN)
         (self.dev_app / "previous-build").write_text("installed")
@@ -253,12 +279,12 @@ class DevInstallTests(unittest.TestCase):
 
         self.write_command(
             python,
-            f'case "${{3:-}}" in *.new-*) mkdir "{self.dev_app}"; touch "{self.dev_app}/other" ;; esac\n'
+            f'case "${{3:-}}" in *.new-*) mkdir "{self.dev_app}" ;; esac\n'
             f'exec "{sys.executable}" "$@"\n',
         )
         result = self.install()
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual([path.name for path in self.dev_app.iterdir()], ["other"])
+        self.assertEqual(list(self.dev_app.iterdir()), [])
         kept = next(self.dev_app.parent.glob(".*.previous-*"))
         self.assertEqual((kept / "previous-build").read_text(), "installed")
         self.assertIn(f"the app that was installed before is now {kept}", result.stderr)
