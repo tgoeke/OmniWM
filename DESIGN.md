@@ -1,7 +1,6 @@
 # osrec design
 
-Records the window layout of OmniSpaceWM so that layout problems can be diagnosed later. Implements WP1 and WP2 of
-`../omniwm-enhancements-spec.md`, as amended by "Corrections to the spec" in `../CLAUDE.md`.
+Records the window layout of OmniSpaceWM so that layout problems can be diagnosed later.
 Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must not depend on, or copy from, OmniWM (GPL).
 
 `Sources/OmniSpaceRecCore/Models.swift` is the shared contract.

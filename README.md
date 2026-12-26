@@ -6,13 +6,14 @@ See `DESIGN.md` for how it works.
 ## Requirements
 
 - macOS 27 or later, and stock Xcode Swift 6.2 or later to build.
-- OmniSpaceWM, our remix of OmniWM, with IPC on. It is off by default: set `ipcEnabled = true` under `general` in the app's
-  settings. The app still has its old name, and gets the new one and its command `osctl` in a coming version. Until then,
-  `osrec` finds no app to record.
+- [OmniSpaceWM](https://github.com/tgoeke/OmniSpaceWM), an unofficial remix of OmniWM, with IPC on. It is off by default: set
+  `ipcEnabled = true` under `general` in the app's settings. `osrec` has never been used with the running app.
 - The original OmniWM is not recorded, even if it is running.
 - No macOS privacy permission. If macOS ever asks for one, decline it and report it.
 
 ## Install
+
+In this folder, run:
 
 ```sh
 /usr/bin/swift build -c release
