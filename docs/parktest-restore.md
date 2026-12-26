@@ -29,17 +29,25 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 
 - **The permission is missing, or OmniWM or another `parktest` is running.** The file is kept. Correct that, and run `parktest restore` again.
 - **The displays are not steady in time,** or macOS gives no window list or does not say when it started. The file is kept. Run `parktest restore` again.
-- **The file was set aside,** or could not be set aside. Do not run `restore` again. See the next section.
+- **The file cannot be used.** The output names it and the reason. See the next section.
 
 ## If the Saved File Cannot Be Used
 
-**A known fault:** `restore` renames a file that it cannot use to `parktest-positions-unusable.json`, and a later one replaces it. The next `restore` finds nothing and can end with `0`, although no window came back. So `0` alone does not prove that your windows returned.
+`restore` never deletes such a file or changes what is in it, moves no window and gives exit status `2`. You can run it again at any time.
 
-1. No other `parktest` must be running. If one is, press Ctrl-C once in its terminal, and wait until it ends.
-2. Do not run `restore` again. Put your windows back by hand, and run `gather-windows` for any that is out of reach.
-3. When your windows are where they should be, you can delete the files in `~/Library/Application Support/omnipark` whose names begin with `parktest-positions`.
+| What Is Wrong | What `restore` Does | What You Can Do |
+| --- | --- | --- |
+| It may not be opened or read, belongs to another account, or is no ordinary file | Leaves it where it is | Correct what the output names, and run `restore` again |
+| It is from another version of `parktest` | Leaves it where it is, and names both versions | Run `restore` with the version that wrote it, before the Mac restarts |
+| It is damaged | Sets it aside | Put the windows back by hand |
+| The Mac has restarted since | Sets it aside, because no program can match the places to windows any more | Put the windows back by hand |
 
-If you want to keep such a file, first copy it to another folder in Finder. **Go > Go to Folder** opens the folder in step 3. It can say where your windows were, but there is no safe way to use it again.
+- **A file that stays where it is** holds up every test, which gives the same reason. If you cannot correct it, put your windows back by hand and move the file to another folder.
+- **A file that is set aside** gets a new name, `parktest-positions-unusable-` with the date and time in UTC, and does not hold up a test. If it cannot be set aside, it stays where it is.
+- **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named.
+- **If a window is out of reach,** run `gather-windows`.
+
+Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnipark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
 
 ## What Restore Does
 

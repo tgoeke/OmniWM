@@ -43,17 +43,26 @@ public struct ParkingRestore {
     public func run() -> ParkingReport {
         if let problem = file.problem { mac.say(problem + "\nThe defaults are used.") }
         if let problem = mac.lockProblem() { return stopped([problem]) }
+        // Before this run sets one aside itself.
+        let earlier = EarlierFiles(on: mac)
+        return run(after: earlier).adding(earlier.lines(savedPath: mac.savedPath, gatherWindows: gatherWindows))
+    }
+
+    private func run(after earlier: EarlierFiles) -> ParkingReport {
         let saved: SavedWindows
-        switch SavedFile(on: mac) {
-        case .none: return ParkingReport(lines: ["No positions are saved, so there is nothing to restore."], status: 0)
-        case .damaged: return setAside("The saved positions are damaged or cannot be read.")
+        let file = SavedFile(on: mac)
+        switch file {
+        case .none: return nothingSaved(after: earlier)
+        case .unreadable, .otherVersion:
+            return stopped((file.reasonToStay(at: mac.savedPath) ?? []) + ["If a window is out of reach, run \(gatherWindows)"])
+        case .damaged: return setAside("The saved positions are damaged.")
         case .windows(let windows): saved = windows
         }
         guard saved.needsRestoring else {
-            let lines = ["The last test hid only test windows, which closed with it. There is nothing to restore."]
+            let line = "The last test hid only test windows, which closed with it."
             return mac.deleteSaved()
-                ? ParkingReport(lines: lines, status: 0)
-                : ParkingReport(lines: lines + [.savedNotDeleted(mac.savedPath)], status: 1)
+                ? nothingSaved(after: earlier, line)
+                : ParkingReport(lines: [line, .savedNotDeleted(mac.savedPath)], status: 1)
         }
         guard let macStart = mac.macStart else {
             return kept(["macOS did not say when it started, so the saved windows cannot be told apart from others."])
@@ -67,7 +76,7 @@ public struct ParkingRestore {
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
         guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
-        return restore(saved).adding(file.settings.changes(for: .parktest))
+        return restore(saved).adding(self.file.settings.changes(for: .parktest))
     }
 
     // MARK: Nothing is moved
@@ -78,13 +87,23 @@ public struct ParkingRestore {
 
     private func kept(_ lines: [String]) -> ParkingReport { stopped(lines + ["The saved positions were kept."]) }
 
+    /// Says that there is nothing to restore only if that is true. The other files are named after this.
+    private func nothingSaved(after earlier: EarlierFiles, _ reason: String? = nil) -> ParkingReport {
+        guard earlier.unreturned.isEmpty, earlier.problem == nil else {
+            return ParkingReport(
+                lines: [reason ?? "No current positions are saved."], status: earlier.unreturned.isEmpty ? 2 : 1)
+        }
+        let line = "No \(earlier.outdated.isEmpty ? "" : "current ")positions are saved, so there is nothing to restore."
+        return ParkingReport(lines: [reason.map { "\($0) There is nothing to restore." } ?? line], status: 0)
+    }
+
     private func setAside(_ reason: String) -> ParkingReport {
         let path = mac.setSavedAside()
         return stopped([
             reason,
             path.map { "The file was set aside, so the next test can start: \($0)" }
-                ?? "The file could not be set aside. Delete it before the next test: \(mac.savedPath)",
-            "If a window is out of reach, run \(gatherWindows)",
+                ?? "The file could not be set aside. Move it to another folder before the next test: \(mac.savedPath)",
+            "Put the windows back by hand. If one is out of reach, run \(gatherWindows)",
         ])
     }
 

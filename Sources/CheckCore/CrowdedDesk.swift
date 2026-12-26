@@ -21,6 +21,8 @@ public struct ParktestRun: Sendable {
     var wasStopped: Bool { get }
     /// `parktest` starts no test while it has saved positions.
     var parktestHasSavedPositions: Bool { get }
+    /// Starts `parktest restore` in any folder: the `parktest` that this check uses, installed or not.
+    var restoreCommand: String { get }
     /// Every running `parktest`, also one that somebody started by hand. Nil if macOS does not say.
     var parktestPids: Set<Int32>? { get }
     /// The application that this command runs in. `parktest` leaves its windows alone. Nil if it was not found.

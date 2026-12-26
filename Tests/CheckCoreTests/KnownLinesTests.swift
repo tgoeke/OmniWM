@@ -145,7 +145,7 @@ import Testing
     }
 
     /// Those that it prints meanwhile, and its reasons not to start.
-    @Test func c8_knowsTheOtherLinesOfParktest() {
+    @Test func c8_knowsTheOtherLinesOfParktest() throws {
         #expect(unknown([
             "Adding the parking display. The screens may blink.", "Hiding 1 window for 20 seconds. Press Ctrl-C to stop.",
             "Hiding 214 windows for 1 minute. Press Ctrl-C to stop.",
@@ -168,6 +168,14 @@ import Testing
         ]) == [])
         #expect(unknown(ParkingReport.refused([.noPlace, .omniWMIsRunning]).lines) == [])
         #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
+        for reason in [
+            "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",
+            "this account may not open it", "macOS gave error 5",
+        ] {
+            let lines = SavedFile.unreadable(Unreadable(reason: reason)).reasonToStay(at: "/saved.json")
+            #expect(try #require(lines).count == 4 && unknown(lines ?? []) == [])
+        }
+        #expect(unknown(SavedFile.otherVersion(1).reasonToStay(at: "/saved.json") ?? ["none"]) == [])
     }
 
     @Test(arguments: [("Notes", true), ("Mail (Beta)", true), ("Private", false), ("Private Notes", false)])

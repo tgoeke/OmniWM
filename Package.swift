@@ -32,7 +32,7 @@ let package = Package(
             name: "LogProbe", dependencies: ["OmniparkCore", "OmniparkMac"],
             path: "Tests/LogProbe", swiftSettings: strict),
         .testTarget(
-            name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "OmniparkSettings", "TestAppCore"],
+            name: "OmniparkCoreTests", dependencies: ["OmniparkCore", "OmniparkMac", "OmniparkSettings", "TestAppCore"],
             swiftSettings: strict),
         // Judges the results of gather-windows, so it must not use OmniparkCore.
         .target(name: "CheckCore", dependencies: ["OmniparkSettings", "TestAppCore"], swiftSettings: strict),

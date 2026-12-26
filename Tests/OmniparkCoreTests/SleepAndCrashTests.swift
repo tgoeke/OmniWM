@@ -1049,7 +1049,7 @@ import Testing
         let good = try #require(try crash().saved)
         let text = String(decoding: good, as: UTF8.self)
         let damaged = [
-            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 1").utf8),
+            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 2.5").utf8),
             Data(text.replacing("800", with: "-800").utf8), Data(text.replacing("800", with: "1e300").utf8),
         ] + ["-1", "0", "4294967296"].map { Data(text.replacing("\"number\" : 1", with: "\"number\" : \($0)").utf8) }
         for data in damaged {
@@ -1079,9 +1079,10 @@ import Testing
     }
 
     @Test func c9_saysIfTheFileCannotBeSetAside() throws {
-        mac.cannotRead = true
+        mac.saved = Data("damaged".utf8)
         mac.canSetAside = false
-        #expect(restore(mac).text.contains("Delete it before the next test: /saved/positions.json"))
+        let report = restore(mac)
+        #expect(report.status == 2 && report.text.contains("could not be set aside") && report.text.contains(mac.savedPath))
     }
 
     // MARK: 10

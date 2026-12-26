@@ -29,8 +29,10 @@ public protocol ParkingMac: AnyObject {
     func readSaved() throws(Unreadable) -> Data?
     /// True if nothing is saved any more.
     func deleteSaved() -> Bool
-    /// Gives the new path. Nil if macOS refuses.
+    /// Gives the new path, which no file had before. Nil if macOS refuses.
     func setSavedAside() -> String?
+    /// Every file that this or an earlier version set aside. Fails if macOS does not list them all.
+    func setAsideFiles() throws(Unreadable) -> [SetAsideFile]
     var savedPath: String { get }
     var date: Date { get }
     /// Differs after each start of the Mac, and only then. Nil if macOS does not say.

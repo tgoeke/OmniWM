@@ -112,7 +112,7 @@ enum ManyCriterion: Int, Judged {
         try confirmTimeIsEnough()
         _ = try desk.confirmReady()
         guard !desk.parktestHasSavedPositions else {
-            throw CannotCheck(reason: "An earlier parktest left saved positions. Run parktest restore first.")
+            throw CannotCheck(reason: "An earlier parktest left saved positions. First run:\n\(restoreCommand)")
         }
         let windows = try desk.allWindows()
         try confirmTerminalStays(windows)
@@ -530,7 +530,7 @@ enum ManyCriterion: Int, Judged {
         memory.append((Self.whileHidden, memoryWhileHidden))
         if judgeTitles(in: result.run) {
             let lines = sort(result.run).known.filter { !Run.isGoodNews($0) }
-            if !lines.isEmpty { results.notes += ["parktest said:"] + lines.map { "  \($0)" } }
+            if !lines.isEmpty { results.notes += ["parktest said:"] + lines.map { "  \(withCommand($0))" } }
         }
         if result.wasAskedToStop {
             results.failed(.hide, "took longer than \(parktestLimit.plainText), so it was asked to stop")
@@ -571,8 +571,16 @@ enum ManyCriterion: Int, Judged {
         "parktest still runs, and is never ended by force. \(hidden) \(hidden == 1 ? "window is" : "windows are") still "
             + "hidden\(desk.parkingDisplay == nil ? "" : ", and the parking display is still there"). This check goes on "
             + "waiting for it and keeps the test windows open. If nothing changes any more, end parktest yourself: run "
-            + "pkill -9 -x parktest in another window of this terminal application. When this check has ended, run "
-            + "parktest restore."
+            + "pkill -9 -x parktest in another window of this terminal application. When this check has ended, run:\n"
+            + restoreCommand
+    }
+
+    /// On a line of its own, so that it can be pasted.
+    private var restoreCommand: String { "  \(desk.restoreCommand)" }
+
+    /// `parktest` does not know whether it is installed, so its own advice may not work as it stands.
+    private func withCommand(_ line: String) -> String {
+        line.replacing("Run parktest restore", with: "Run \(desk.restoreCommand)")
     }
 
     private func judgeReturn(_ wanted: [Window], _ watch: HideWatch, _ said: [String]) throws(CannotCheck) {
@@ -653,7 +661,7 @@ enum ManyCriterion: Int, Judged {
         lines.append(
             "The test windows stay open for the crash test, for \(settings.time(.testAppsLongestRun).plainText) after they "
                 + "opened at most. Follow the steps in docs/testing.md in another window of this terminal application. Lines "
-                + "here say when to end parktest by force and when to run parktest restore. Press Ctrl-C here when parktest restore has ended.")
+                + "here say when to end parktest by force, and then which command returns the windows. Press Ctrl-C here when that has ended.")
         desk.say(lines.joined(separator: "\n"))
         // The last look comes before Ctrl-C closes the first test window.
         var last: [Window] = []
@@ -677,7 +685,7 @@ enum ManyCriterion: Int, Judged {
                 if last.isEmpty { break }
                 let hidden = last.count { $0.isOnScreen && $0.frame.isHidden(on: parking, physical) }
                 if watch.note(hidden: hidden, running: running) {
-                    desk.say("The crash was seen: parktest was ended by force. Run parktest restore now.")
+                    desk.say("The crash was seen: parktest was ended by force. Now run:\n\(restoreCommand)")
                 }
                 if running == [] { saidAllHidden = false }
                 if hidden == tests.count, running?.isEmpty == false, !saidAllHidden {
@@ -732,6 +740,9 @@ enum ManyCriterion: Int, Judged {
         }
         while !areAllClosed(), desk.now < end { desk.wait(settings.time(.checkPauseBetweenWindowLists)) }
 
+        if desk.parktestHasSavedPositions {
+            results.notes.append("parktest still has saved positions. Run:\n\(restoreCommand)")
+        }
         guard let windows = desk.windows() else { return results.couldNotRun(.leave, "macOS gave no window list") }
         let left = windows.count(where: \.isTest)
         if left > 0 { results.failed(.leave, "\(left) test windows are still listed") }
@@ -766,9 +777,6 @@ enum ManyCriterion: Int, Judged {
             .leave, "no test window is left, the parking display is gone, and \(displays.count) displays and "
                 + "\(others.count) other windows are where they were"
                 + Self.text(movedFrom: start, to: excused.filter { window in !elsewhere.contains { $0.number == window.number } }))
-        if desk.parktestHasSavedPositions {
-            results.notes.append("parktest still has saved positions. Run parktest restore.")
-        }
     }
 
     private func megabytes(_ bytes: Int) -> String { "\(bytes / 1_048_576) MB" }

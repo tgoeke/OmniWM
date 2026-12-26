@@ -214,11 +214,59 @@ import Testing
     @Test func c9_setsAFileAside() throws {
         for text in ["one", "two"] {
             #expect(folder.save(Data(text.utf8)))
-            let aside = try #require(folder.setAside())
+            let aside = try #require(folder.setAside(at: Date()))
             #expect(try Data(contentsOf: URL(filePath: aside)) == Data(text.utf8))
             #expect(try folder.read() == nil && mode(aside) == 0o600)
         }
-        #expect(folder.setAside() == nil)
+        #expect(folder.setAside(at: Date()) == nil)
+    }
+
+    /// As if several programs did it in the same millisecond. Each file has its own text, and none may be lost.
+    @Test func c3_replacesNoFileAlsoWhenSeveralProgramsSetOneAside() throws {
+        #expect(folder.save(Data("first".utf8)) && folder.setAside(at: .distantPast) != nil)
+        let (folder, date) = (folder, Date())
+        let (programs, files) = (8, 25)
+        DispatchQueue.concurrentPerform(iterations: programs) { program in
+            for file in 0..<files {
+                let own = "\(folder.path)/own-\(program)"
+                try? Data("\(program) \(file)".utf8).write(to: URL(filePath: own))
+                // Until no other program has a file there.
+                var tries = 0
+                while renamex_np(own, folder.file, UInt32(RENAME_EXCL)) != 0, tries < 100_000 {
+                    tries += 1
+                    usleep(50)
+                }
+                _ = folder.setAside(at: date)
+            }
+        }
+        _ = folder.setAside(at: date)
+        let texts = try folder.setAsideFiles().map { String(decoding: try #require($0.data), as: UTF8.self) }
+        #expect(texts.count == programs * files + 1)
+        #expect(Set(texts) == Set((0..<programs).flatMap { program in (0..<files).map { "\(program) \($0)" } } + ["first"]))
+    }
+
+    @Test func c3_theNamesSortByTime() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var paths: [String] = []
+        for seconds in [0, 0, 0, 1, 1, 60, 86_400, 40_000_000] {
+            #expect(folder.save(Data("x".utf8)))
+            paths.append(try #require(folder.setAside(at: start + TimeInterval(seconds))))
+        }
+        #expect(paths == paths.sorted() && Set(paths).count == paths.count)
+        #expect(paths[0].hasSuffix("/parktest-positions-unusable-20270115T080000.000Z.json"))
+        #expect(try folder.setAsideFiles().map(\.path) == paths)
+    }
+
+    @Test func c4_listsOnlyWhatWasSetAside() throws {
+        #expect(try folder.setAsideFiles() == [])
+        #expect(folder.save(Data("one".utf8)))
+        let old = "parktest-positions-unusable.json"
+        for name in [old, "parktest-positions.json.new", "other.json", "parktest-positions-2.json"] {
+            try Data(name.utf8).write(to: URL(filePath: folder.path + "/" + name))
+        }
+        #expect(try folder.setAsideFiles() == [SetAsideFile(path: folder.path + "/" + old, data: Data(old.utf8))])
+        #expect(chmod(folder.path + "/" + old, 0) == 0)
+        #expect(try folder.setAsideFiles().map(\.data) == [nil])
     }
 
     @Test func knowsWhenTheMacAndAProcessStarted() throws {

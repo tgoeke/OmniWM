@@ -16,7 +16,7 @@ More pages:
 This is also for a test that crashed or was killed. Do not touch the windows meanwhile.
 
 1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
-2. If a window is missing then, run `parktest restore` and read its output. If you have just run it, read that output instead. It returns the windows that `apps` hid to their places. If it says that the file was set aside or could not be, do not run it again. See [If the Saved File Cannot Be Used](parktest-restore.md#if-the-saved-file-cannot-be-used).
+2. If a window is missing then, run `parktest restore` and read its output. If you have just run it, read that output instead. It returns the windows that `apps` hid to their places. If it names a file that it could not use, see [If the Saved File Cannot Be Used](parktest-restore.md#if-the-saved-file-cannot-be-used).
 3. If a window is still out of reach, run `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
 4. Run `parktest plan` to see the displays.
 
@@ -28,11 +28,11 @@ After a crash, macOS should remove the parking display and undo its display chan
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore |
-| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), or the file could not be deleted |
-| `2` | Nothing was moved: the file is useless, or `restore` could not run |
+| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore. Files that were set aside earlier are only named |
+| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted, or nothing is saved but a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used), whose windows were not returned |
+| `2` | Nothing was moved: the file cannot be used, or `restore` could not run |
 
-If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Check your windows after a `0` too: it can also mean that an earlier file [could not be used](parktest-restore.md#if-the-saved-file-cannot-be-used).
+If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Read the output after a `0` too: it names every file that was set aside earlier.
 
 ## Before You Start
 
@@ -106,7 +106,7 @@ Read the result before you start the other one. If a display moved, first follow
 **No test starts if:**
 
 - OmniWM or another `parktest` is running
-- the windows of an earlier `apps` have not been restored
+- the windows of an earlier `apps` have not been restored, or its saved file [cannot be used](parktest-restore.md#if-the-saved-file-cannot-be-used) and is still in its place
 - the positions cannot be saved, or the settings file has a mistake
 - `gather-windows` is not in the same folder
 - macOS lacks a private function that is needed

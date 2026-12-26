@@ -177,6 +177,8 @@ extension MacDesk: CrowdedDesk {
         return lstat(Self.savedPositions, &about) == 0
     }
 
+    var restoreCommand: String { omnipark_check.restoreCommand(of: parktest) }
+
     var parktestPids: Set<Int32>? { processes(named: "parktest") }
 
     var terminalPid: Int32? {
@@ -504,4 +506,11 @@ func readWindows() -> [Window]? {
             isOnScreen: entry[kCGWindowIsOnscreen] as? Bool ?? false,
             alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
     }.markingMenuBars(on: readDisplays())
+}
+
+/// In quotes if a shell would take the path for something else.
+func restoreCommand(of parktest: URL) -> String {
+    let path = parktest.path
+    let isPlain = path.wholeMatch(of: /[A-Za-z0-9\/._-]+/) != nil
+    return (isPlain ? path : "'\(path.replacing("'", with: "'\\''"))'") + " restore"
 }

@@ -296,8 +296,10 @@ public final class ParkingTest {
     private func reasonsNotToStart() -> [String] {
         if let problem = mac.lockProblem() { return [problem] }
         var reasons: [String] = []
-        switch SavedFile(on: mac) {
+        let file = SavedFile(on: mac)
+        switch file {
         case .none: break
+        case .unreadable, .otherVersion: reasons += file.reasonToStay(at: mac.savedPath) ?? []
         case .windows(let saved) where !saved.needsRestoring:
             if !mac.deleteSaved() { reasons.append(.savedNotDeleted(mac.savedPath)) }
         case .damaged, .windows:

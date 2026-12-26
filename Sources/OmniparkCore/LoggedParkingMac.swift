@@ -235,6 +235,7 @@ public final class LoggedParkingMac: ParkingMac {
     public func readSaved() throws(Unreadable) -> Data? { try mac.readSaved() }
     public func deleteSaved() -> Bool { log.beginEnding() && mac.deleteSaved() }
     public func setSavedAside() -> String? { log.beginEnding() ? mac.setSavedAside() : nil }
+    public func setAsideFiles() throws(Unreadable) -> [SetAsideFile] { try mac.setAsideFiles() }
     public var savedPath: String { mac.savedPath }
     public var date: Date { mac.date }
     public var macStart: String? { mac.macStart }

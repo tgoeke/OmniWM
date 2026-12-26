@@ -728,6 +728,44 @@ import Testing
         }) == [4])
     }
 
+    /// On a line of its own, so that it can be pasted.
+    private func commands(in text: String) -> Int {
+        text.split(separator: "\n").count { $0 == "  '/my tools/parktest' restore" }
+    }
+
+    @Test func printsACommandThatWorksEverywhere() throws {
+        let early = FakeCrowd()
+        early.parktestHasSavedPositions = true
+        #expect(commands(in: try check(early).lines.joined(separator: "\n")) == 1)
+
+        let late = FakeCrowd()
+        late.fault = .parktestEndsLate
+        late.extraLine = "The place of each window that is not back is still saved. Run parktest restore to try again."
+        late.before = { desk, step in if step == "close" { desk.parktestHasSavedPositions = true } }
+        var lines = try check(late).lines
+        #expect(commands(in: lines.joined(separator: "\n")) == 1, "\(lines)")
+        #expect(late.said.contains { commands(in: $0) == 1 && $0.contains("pkill") }, "\(late.said)")
+        #expect(lines.contains { $0.hasSuffix("still saved. Run '/my tools/parktest' restore to try again.") }, "\(lines)")
+
+        // Also if macOS gives no window list at the end.
+        let blind = FakeCrowd()
+        blind.before = { desk, step in if step == "close" { (desk.parktestHasSavedPositions, desk.listFails) = (true, true) } }
+        lines += try check(blind).lines
+        #expect(commands(in: lines.joined(separator: "\n")) == 2, "\(lines)")
+
+        let crash = FakeCrowd()
+        lines += try keepOpen(crash) { wait in
+            if wait == 10 { crash.hideForACrash() }
+            if wait == 100 { crash.crash() }
+            if wait == 200 { crash.restore() }
+        }.lines
+        #expect(crash.said.last.map(commands) == 1)
+        for text in lines + early.said + late.said + blind.said + crash.said {
+            // The title of criterion 4 names it too, but tells nobody to run it.
+            #expect(!text.lowercased().contains("run parktest restore"), "\(text)")
+        }
+    }
+
     /// Without a crash, or if `parktest` ended by itself, the test did not take place.
     @Test(arguments: [false, true]) func c4_isNotRunWithoutACrash(endsNormally: Bool) throws {
         let desk = FakeCrowd()
@@ -911,7 +949,7 @@ import Testing
             ("already running", Settings(), { $0.alreadyRuns = true }),
             ("no window list", Settings(), { $0.list = nil }),
             ("out of reach: Notes.", Settings(), { $0.change(1) { $0.frame.origin.x = 4450 } }),
-            ("Run parktest restore first", Settings(), { $0.parktestHasSavedPositions = true }),
+            ("saved positions. First run:\n  '/my tools/parktest' restore", Settings(), { $0.parktestHasSavedPositions = true }),
             ("out of reach: Mail.", Settings(), { $0.refusal = "Would move 1 window to the main display:\n  Mail: 1" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "Mail did not answer, so" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {

@@ -26,6 +26,7 @@ enum CrowdFault: CaseIterable, Sendable {
     var omniWMIsRunning = false
     var isTrusted = true
     var parktestHasSavedPositions = false
+    let restoreCommand = "'/my tools/parktest' restore"
     var alreadyRuns = false
     var screens = [FakeDesk.main, FakeDesk.right]
     var pointer = CGPoint.zero

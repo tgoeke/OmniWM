@@ -4,6 +4,7 @@ import OmniparkSettings
 import TestAppCore
 
 @testable import OmniparkCore
+@testable import OmniparkMac
 
 /// A Mac with invented displays, windows and time. It records everything that a test does to it.
 @MainActor
@@ -47,7 +48,10 @@ final class FakeParkingMac: ParkingMac {
 
     // The saved positions
     var saved: Data?
-    private(set) var setAside: Data?
+    /// Real files instead of the invented ones.
+    var folder: SavedFolder?
+    private(set) var aside: [SetAsideFile] = []
+    var setAside: Data? { aside.last?.data }
     var cannotRead = false
     /// Saves that succeed, and then no more.
     var savesLeft = Int.max
@@ -56,7 +60,7 @@ final class FakeParkingMac: ParkingMac {
     /// Runs after each save.
     var onSave: () -> Void = {}
     private(set) var saves: [Data] = []
-    let savedPath = "/saved/positions.json"
+    var savedPath: String { folder?.file ?? "/saved/positions.json" }
     var date = Date(timeIntervalSince1970: 1_800_000_000)
     var macStart: String? = "start 1"
     let pid: Int32 = 0
@@ -247,7 +251,7 @@ final class FakeParkingMac: ParkingMac {
     func lock() -> LockResult { lockResult }
 
     func save(_ data: Data) -> Bool {
-        guard savesLeft > 0 else { return false }
+        guard savesLeft > 0, folder?.save(data) != false else { return false }
         savesLeft -= 1
         saved = data
         saves.append(data)
@@ -256,19 +260,26 @@ final class FakeParkingMac: ParkingMac {
     }
 
     func readSaved() throws(Unreadable) -> Data? {
-        if cannotRead { throw Unreadable() }
-        return saved
+        if cannotRead { throw Unreadable(reason: "macOS gave error 5") }
+        return if let folder { try folder.read() } else { saved }
     }
 
     func deleteSaved() -> Bool {
+        if let folder { return canDelete && folder.delete() }
         if canDelete { saved = nil }
         return saved == nil
     }
 
     func setSavedAside() -> String? {
         guard canSetAside else { return nil }
-        (setAside, saved) = (saved, nil)
-        return "/saved/unusable.json"
+        if let folder { return folder.setAside(at: date) }
+        aside.append(SetAsideFile(path: "/saved/unusable-\(aside.count + 1).json", data: saved))
+        saved = nil
+        return aside.last?.path
+    }
+
+    func setAsideFiles() throws(Unreadable) -> [SetAsideFile] {
+        if let folder { try folder.setAsideFiles() } else { aside }
     }
 
     func processStart(of pid: Int32) throws(NoAnswer) -> Int? {

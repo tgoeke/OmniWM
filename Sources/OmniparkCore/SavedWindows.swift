@@ -54,6 +54,13 @@ struct SavedWindows: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
+    /// Nil for this version, and if the file is damaged.
+    static func otherVersion(in data: Data) -> Int? {
+        struct Versioned: Decodable { var version: Int }
+        let version = (try? JSONDecoder().decode(Versioned.self, from: data))?.version
+        return version == currentVersion ? nil : version
+    }
+
     /// Nil if the file is damaged or has another version.
     init?(_ data: Data) {
         let decoder = JSONDecoder()
@@ -77,26 +84,108 @@ struct SavedWindows: Codable, Equatable, Sendable {
     }
 }
 
-/// Something is saved, but it cannot be read.
-public struct Unreadable: Error {
-    public init() {}
+/// Something is saved, but it cannot be read. That can be over soon, so it says nothing about what is in it.
+public struct Unreadable: Error, Equatable {
+    /// Goes on after "because".
+    public let reason: String
+    public init(reason: String) { self.reason = reason }
+}
+
+/// A file with positions that an earlier run could not use. No program changes or deletes it.
+public struct SetAsideFile: Equatable, Sendable {
+    public let path: String
+    /// Nil if it cannot be read.
+    public let data: Data?
+    public init(path: String, data: Data?) { (self.path, self.data) = (path, data) }
 }
 
 enum SavedFile {
     case none, damaged
+    /// Both can still be of use, so they stay where they are.
+    case unreadable(Unreadable), otherVersion(Int)
     case windows(SavedWindows)
 
     @MainActor
     init(on mac: any ParkingMac) {
-        do {
+        do throws(Unreadable) {
             guard let data = try mac.readSaved() else {
                 self = .none
                 return
             }
-            self = SavedWindows(data).map(SavedFile.windows) ?? .damaged
+            if let version = SavedWindows.otherVersion(in: data) {
+                self = .otherVersion(version)
+            } else {
+                self = SavedWindows(data).map(SavedFile.windows) ?? .damaged
+            }
         } catch {
-            self = .damaged
+            self = .unreadable(error)
         }
+    }
+
+    /// Why neither `restore` nor a test goes on, and what to do. Nil if the file does not have to stay.
+    func reasonToStay(at path: String) -> [String]? {
+        let (reason, advice): (String, String)
+        switch self {
+        case .none, .damaged, .windows: return nil
+        case .unreadable(let error):
+            reason = "The saved positions cannot be used, because \(error.reason)."
+            advice = "Run parktest restore again once that is corrected."
+        case .otherVersion(let version):
+            reason = "The saved positions have version \(version), and this parktest uses version \(SavedWindows.currentVersion)."
+            advice = "The version of parktest that wrote it can still use it, unless the Mac has restarted since."
+        }
+        return [
+            reason, "The file stays where it is: \(path)", advice,
+            "No test can start before the file is restored or moved to another folder.",
+        ]
+    }
+}
+
+/// What earlier runs of `restore` set aside.
+struct EarlierFiles {
+    /// Their windows were not returned.
+    private(set) var unreturned: [String] = []
+    /// From before a restart of the Mac, so nothing can return their windows any more.
+    private(set) var outdated: [String] = []
+    /// Why macOS does not list the files.
+    private(set) var problem: Unreadable?
+
+    @MainActor
+    init(on mac: any ParkingMac) {
+        do throws(Unreadable) {
+            let start = mac.macStart
+            // What is in a file decides, because its name does not say why it was set aside.
+            for file in try mac.setAsideFiles() {
+                if let start, let saved = file.data.flatMap(SavedWindows.init), saved.macStart != start {
+                    outdated.append(file.path)
+                } else {
+                    unreturned.append(file.path)
+                }
+            }
+        } catch {
+            problem = error
+        }
+    }
+
+    func lines(savedPath: String, gatherWindows: String) -> [String] {
+        var lines: [String] = []
+        if !unreturned.isEmpty {
+            lines += ["These saved positions could not be used, so their windows were not returned:"] + unreturned.map { "  \($0)" }
+            lines += [
+                "Put those windows back by hand. If one is out of reach, run \(gatherWindows)",
+                "Then move each of these files to another folder. Until then, restore ends with 1 if nothing else is saved.",
+            ]
+        }
+        if !outdated.isEmpty {
+            lines += ["The Mac has restarted since these positions were saved, so they fit no open window:"] + outdated.map { "  \($0)" }
+        }
+        if let problem {
+            lines += [
+                "It is not known whether positions were set aside earlier, because this folder could not be listed:",
+                "  \((savedPath as NSString).deletingLastPathComponent)", "The reason: \(problem.reason).",
+            ]
+        }
+        return lines
     }
 }
 
