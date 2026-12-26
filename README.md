@@ -16,21 +16,22 @@ See [DESIGN.md](DESIGN.md) for how it works.
 
 ## Install
 
-In this folder, run:
+If you changed the login item `~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist` yourself, first copy it to another
+folder. `install` writes it anew, without your changes.
+
+In this folder, run all of this at once. It stops at the first step that fails:
 
 ```sh
-/usr/bin/swift build -c release
-mkdir -p ~/.local/bin
-cp "$(/usr/bin/swift build -c release --show-bin-path)/osrec" ~/.local/bin/osrec.new
-mv ~/.local/bin/osrec.new ~/.local/bin/osrec
-~/.local/bin/osrec install
-~/.local/bin/osrec status
+/usr/bin/swift build -c release &&
+  mkdir -p ~/.local/bin &&
+  cp "$(/usr/bin/swift build -c release --show-bin-path)/osrec" ~/.local/bin/osrec.new &&
+  mv ~/.local/bin/osrec.new ~/.local/bin/osrec &&
+  ~/.local/bin/osrec install &&
+  ~/.local/bin/osrec status
 ```
 
-`install` writes `~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist` and starts recording,
-now and at each login. The agent runs the executable from wherever it was when you ran `install`, so run the copy in
-`~/.local/bin`, not the one in the build folder. It replaces a plist that has its label and runs `osrec run`, also one
-that you changed, so copy a changed one first. It refuses to replace any other.
+`install` writes the login item and starts recording, now and at each login. The agent runs the
+executable from wherever it was when you ran `install`, so run the copy in `~/.local/bin`, not the one in the build folder. It refuses to replace a login item that does not run `osrec`.
 
 ### If you used the recorder under its old name
 
@@ -45,9 +46,17 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 
 ### Update
 
-1. Keep the old program: `cp ~/.local/bin/osrec ~/.local/bin/osrec.old`. If there is an `osrec.old` already, use another name.
+1. Keep the old program. This never replaces a file:
+
+   ```sh
+   cp -n ~/.local/bin/osrec ~/.local/bin/osrec.old; cmp ~/.local/bin/osrec ~/.local/bin/osrec.old
+   ```
+
+   If it prints anything, there is no good copy. Another version may have that name already: use a new name in place of `osrec.old`,
+   and go on only when nothing is printed.
 2. In the `osrec` folder that you cloned, run `git pull --ff-only`. If it reports an error, stop.
-3. Run all the commands under [Install](#install) again. Copying to a new name and then moving it avoids changing the file that is running.
+3. Do what [Install](#install) says again. If it fails, [roll back](#roll-back). Copying to a new name and then moving it avoids
+   changing the file that is running.
 
 ## Use
 
@@ -96,8 +105,8 @@ The recorder retries by itself, waiting 1 to 30 seconds between attempts.
 This needs the old program that you kept in step 1 of [Update](#update). If you gave it another name, use that:
 
 ```sh
-mv ~/.local/bin/osrec.old ~/.local/bin/osrec
-~/.local/bin/osrec install
+mv ~/.local/bin/osrec.old ~/.local/bin/osrec &&
+  ~/.local/bin/osrec install
 ```
 
 ## Remove
