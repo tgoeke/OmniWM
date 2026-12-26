@@ -21,6 +21,10 @@ do {
     say("gather-windows: \(error)\n\(GatherOptions.usage)", to: STDERR_FILENO)
     exit(2)
 }
+if options.version {
+    say("gather-windows \(sourceVersion)")
+    exit(0)
+}
 
 // A mistake in the settings must never stop a rescue. So it is named after the rescue: writing waits if
 // nobody reads the output.

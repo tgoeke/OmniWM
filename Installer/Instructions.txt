@@ -1,0 +1,45 @@
+gather-windows
+
+Brings Mac windows that are out of reach back to the main display.
+
+This is an experimental personal project, without support or warranty. It moves
+the windows of your other applications, so save your work first.
+
+USE IT
+
+Open Terminal and look at what would move. This moves nothing:
+
+    gather-windows --dry-run
+
+Then move the windows that are out of reach:
+
+    gather-windows
+
+Do not touch the windows until it ends, usually within about eight seconds.
+Your terminal needs the Accessibility permission. If it is missing,
+gather-windows says which application to turn on in System Settings.
+
+These print the version, and the way to the full documentation:
+
+    gather-windows --version
+    open https://github.com/tgoeke/OmniWM/blob/omnipark/docs/gather-windows.md
+
+UPDATE IT
+
+Install the newer package. It replaces this version and keeps your settings.
+
+If you once copied gather-windows to another folder, such as ~/.local/bin, that
+copy stays. This shows every copy, and the first one is used:
+
+    which -a gather-windows
+
+REMOVE IT
+
+Type these three commands in Terminal. They ask for your password:
+
+    sudo rm /usr/local/bin/gather-windows
+    sudo rm -r /usr/local/share/doc/gather-windows
+    sudo pkgutil --forget omnipark.gather-windows
+
+If you like, also delete your settings in ~/.config/omnipark and the logs in
+~/Library/Logs/omnipark. The parktest command uses both folders too.

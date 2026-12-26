@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>gather-windows</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <!-- Only asks the Mac what it is, to say why it is refused. -->
+    <installation-check script="supported()"/>
+    <script><![CDATA[
+function supported() {
+    var macOS = system.version.ProductVersion;
+    var reason = "";
+    if (system.sysctl("hw.optional.arm64") != 1) {
+        reason = "gather-windows needs a Mac with Apple silicon. This Mac has an Intel processor.";
+    } else if (system.compareVersions(macOS, "27.0") < 0) {
+        reason = "gather-windows needs macOS 27 or later. This Mac has macOS " + macOS + ".";
+    }
+    if (!reason) return true;
+    my.result.type = "Fatal";
+    my.result.title = "This Mac is not supported";
+    my.result.message = reason;
+    return false;
+}
+    ]]></script>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="27.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="gather-windows"/>
+    </choices-outline>
+    <choice id="gather-windows" title="gather-windows">
+        <pkg-ref id="omnipark.gather-windows"/>
+    </choice>
+    <pkg-ref id="omnipark.gather-windows">gather-windows.pkg</pkg-ref>
+</installer-gui-script>

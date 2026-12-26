@@ -148,7 +148,8 @@ import Testing
     @Test func readsOptions() throws {
         #expect(try GatherOptions([]) == GatherOptions())
         let options = try GatherOptions(["--force", "--all", "--dry-run"])
-        #expect(options.force && options.all && options.dryRun)
+        #expect(options.force && options.all && options.dryRun && !options.version)
+        #expect(try GatherOptions(["--version"]).version)
     }
 
     @Test(arguments: ["--no-such-option", "stray", "", "-a", "--All"]) func refuses(argument: String) {

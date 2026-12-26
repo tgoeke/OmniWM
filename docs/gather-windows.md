@@ -33,10 +33,11 @@ Run it without `--dry-run`, as `.build/release/gather-windows`, to move the wind
 | `--all` | Moves every ordinary window that is not already wholly on the main display. If there is no room left, one window can completely cover another |
 | `--dry-run` | Lists how many windows of each application would move, and moves nothing |
 | `--force` | Runs even if OmniWM or OmniWM Dev is running |
+| `--version` | Prints the version and the source commit, and does nothing else. It also says if the program was built with uncommitted changes, or if the commit is unknown |
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | No window was found out of reach, or every one was moved and is wholly in view |
+| `0` | No window was found out of reach, or every one was moved and is wholly in view. Also after `--version` |
 | `1`, with `--dry-run` | A window, dialog or panel is out of reach, the displays changed, or something could not be checked |
 | `1`, without it | A window, dialog or panel is still out of reach, a window did not move or does not fit, the displays changed, or something could not be checked |
 | `2` | The command could not run: a bad option, no Accessibility permission, no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |

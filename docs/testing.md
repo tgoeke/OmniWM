@@ -4,6 +4,7 @@ How to build and check the omnipark tools. You need an Apple silicon Mac with ma
 
 - [Build and Test](#build-and-test): no window opens or moves
 - [What GitHub Checks](#what-github-checks): and what only your own Mac can check
+- [Make the Package](#make-the-package): an installer for `gather-windows`
 - [Build the Tools for Live Checks](#build-the-tools-for-live-checks)
 - [Check a Rescue](#check-a-rescue): `gather-windows` with real test windows
 - [Check Many Windows](#check-many-windows): both tools with up to 200 test windows
@@ -37,6 +38,7 @@ A run can also fail after about 15 minutes with "The job was not acquired by Run
 | --- | --- | --- |
 | The build, with warnings as errors | Yes | Yes |
 | The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
+| Installing, updating and removing the package | Yes | Never |
 | `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
 
 The last step, "List what did not run", names every skipped test with its reason, or says that the tests did not start. One test is always skipped on GitHub, only to show that the list works.
@@ -48,6 +50,20 @@ The last step, "List what did not run", names every skipped test with its reason
 ```
 
 This is the only way that `make check` accepts, with the reason in one line of text. Besides it, only `arguments:` and `.timeLimit(.minutes(…))` may follow `@Test`. `Test.cancel`, `XCTSkip` and every other condition are refused, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself.
+
+## Make the Package
+
+```sh
+make package
+```
+
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
+
+- **Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit.
+- **To make a new version,** change the number in `VERSION`. It is written nowhere else.
+- **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
+
+`make check` builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, with `Scripts/try-package-on-github.sh`, which refuses to run on any other Mac.
 
 ## Build the Tools for Live Checks
 

@@ -1,11 +1,12 @@
 #!/bin/bash
 # Runs `parktest log` in a temporary home folder, and makes sure that a dry run leaves no log. It moves no window:
 # without-windows.sh lets no program reach one. `make build` builds the programs first.
+# Usage: check-log.sh [FOLDER-WITH-THE-PROGRAMS]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 read -r -a flags <<< "${SWIFT_FLAGS:-}"
-programs="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"
+programs="${1:-$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)}"
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 guard=Scripts/without-windows.sh

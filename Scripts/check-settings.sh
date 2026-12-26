@@ -4,11 +4,12 @@
 # were broken, without-windows.sh lets no program reach a window. So gather-windows always says that it needs
 # the permission, which it finds out after it has read the options and before it says what is wrong with the file.
 # `make build` builds them first.
+# Usage: check-settings.sh [FOLDER-WITH-THE-PROGRAMS]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 read -r -a flags <<< "${SWIFT_FLAGS:-}"
-programs="$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)"
+programs="${1:-$(xcrun swift build ${flags[@]+"${flags[@]}"} --show-bin-path)}"
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 guard=Scripts/without-windows.sh

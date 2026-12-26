@@ -54,6 +54,11 @@ jobs:
         id: check
         run: make check 2>&1 | tee "$RUNNER_TEMP/check.log"
 
+      - name: Install, update and remove the package of gather-windows
+        run: |
+          packages=.build/package-check/.build/package
+          ./Scripts/try-package-on-github.sh "$packages/gather-windows-0.0.1.pkg" "$packages/gather-windows-$(< VERSION).pkg"
+
       - name: List what did not run
         if: always()
         run: |
