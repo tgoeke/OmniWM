@@ -77,7 +77,7 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 
 `mark` works when the recorder or OmniSpaceWM is stopped, and says what evidence is missing. `--source` text is stored in the journal
 (up to 64 characters), so do not put anything private in it. Without an answer from OmniSpaceWM, the snapshot holds all ordinary
-windows of apps with a known bundle ID, except those of the original OmniWM.
+windows. Windows of the original OmniWM, and of programs without a known bundle ID, are never recorded.
 
 If you start OmniSpaceWM with `OMNIWM_SOCKET`, set the same value for `osrec`. The LaunchAgent ignores that variable, so
 recording at login works only without it.

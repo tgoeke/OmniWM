@@ -39,8 +39,9 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
   original OmniWM. `OSREC_OSCTL` overrides the path, and works without a running app (used by tests). It is refused
   if it leads to `omniwmctl`. `OMNIWM_SOCKET` is passed on to the app's own `osctl`, which adds `.omnispacewm` to it and so
   never reaches the original app. No other child gets it, also not the program in `OSREC_OSCTL`, which may not add that.
-- `mark` falls back to the Core Graphics list, without windows whose owner has no known bundle ID.
-- Windows of the original OmniWM are left out of every snapshot, whichever source lists them.
+- `mark` falls back to the Core Graphics list.
+- Windows of the original OmniWM, and those whose owner has no known bundle ID, are left out of every snapshot, whichever
+  source lists them. Hosted windows of OmniSpaceWM itself stay.
 - Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
 - While the evaluator reports `pending`, take a follow-up about every second until it is empty.
 - After a suppressed snapshot, look again without waiting for an event, because OmniSpaceWM may send none: when the settle time

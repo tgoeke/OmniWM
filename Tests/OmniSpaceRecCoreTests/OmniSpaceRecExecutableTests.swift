@@ -295,12 +295,13 @@ import Testing
         #expect(snapshots.take().windows.map(\.bundleId) == ["com.example.501"], "neither its windows nor those without a known owner")
 
         let row = #"{"pid":%d,"windowId":%d,"isVisible":true,"app":{"bundleId":"%@"}}"#
-        let rows = [String(format: row, 777, 21, original), String(format: row, 501, 22, "com.example.501")].joined(separator: ",")
+        let rows = [String(format: row, 777, 21, original), String(format: row, 501, 22, "com.example.501"),
+                    #"{"pid":502,"windowId":23,"isVisible":true}"#, String(format: row, Int(FakeCLI.pid), 24, "a name from a script")].joined(separator: ",")
         let answer = #"{"ok":true,"result":{"kind":"windows","payload":{"windows":["# + rows + "]}}}"
         let runner = ScriptedRunner(output: { answer }) { _ in .exited(0) }
         let answered = Snapshotter(locator: try FakeCLI(), client: OmniSpaceClient(runner: runner, timeoutMs: 10),
                                    windowServer: FixedWindowServer(result: nil), conditions: FixedConditions(), recordsUnmanagedWindows: true)
-        #expect(answered.take().windows.map(\.windowId) == [22], "also if osctl lists them")
+        #expect(answered.take().windows.map(\.windowId) == [22, 24], "also if osctl lists them. Those of OmniSpaceWM itself stay")
     }
 
     @Test func statusReportsWhatIsWrong() throws {

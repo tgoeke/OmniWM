@@ -193,7 +193,7 @@ import Testing
     @Test func joinsSourcesByWindowNumber() throws {
         let snapshot = Snapshotter(locator: try FakeCLI(), client: OmniSpaceClient(timeoutMs: 10_000), windowServer: FixedWindowServer.synthetic, conditions: FixedConditions()).take()
         #expect(snapshot.unavailable == [])
-        #expect(snapshot.windows.map { $0.cg != nil } == [true, false, false])
+        #expect(snapshot.windows.map { $0.cg != nil } == [true, false])
         let stopped = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions()).take()
         #expect(stopped.unavailable == ["windows", "displays", "workspaces", "coreGraphics"])
     }

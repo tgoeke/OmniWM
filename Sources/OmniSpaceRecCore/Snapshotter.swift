@@ -58,14 +58,13 @@ public struct Snapshotter: SnapshotTaking {
         if let capture {
             for index in windows.indices { windows[index].cg = capture.windows[windows[index].windowId]?.state }
             if answers.windows == nil, recordsUnmanagedWindows {
-                windows = capture.windows.filter { $0.value.state.layer == 0 }.sorted { $0.key < $1.key }.compactMap {
-                    // Without an owner, for example one that has just quit, it could be a window of the original OmniWM.
-                    guard let bundleId = bundleId($0.value.pid) else { return nil }
-                    return WindowState(windowId: $0.key, pid: $0.value.pid, bundleId: bundleId, isVisible: false, cg: $0.value.state)
+                windows = capture.windows.filter { $0.value.state.layer == 0 }.sorted { $0.key < $1.key }.map {
+                    WindowState(windowId: $0.key, pid: $0.value.pid, bundleId: bundleId($0.value.pid), isVisible: false, cg: $0.value.state)
                 }
             }
         }
-        windows.removeAll { $0.bundleId.map(RunningAppLocator.originalBundleIds.contains) ?? false }
+        // Without a known owner, for example one that has just quit, it could be a window of the original OmniWM.
+        windows.removeAll { !$0.isHosted && ($0.bundleId.map(RunningAppLocator.originalBundleIds.contains) ?? true) }
         var unavailable: [String] = []
         if answers.windows == nil { unavailable.append("windows") }
         if answers.displays == nil { unavailable.append("displays") }
