@@ -1,8 +1,8 @@
 #!/bin/bash
 # Says whether a signed package is the tested one plus signatures: the same files, rules, owners, permissions and code.
-# Usage: compare-packages.sh TESTED SIGNED VERSION COMMIT
+# It never starts the program: in a release, that could still change the file, whose checksum is taken after this.
+# Usage: compare-packages.sh TESTED SIGNED
 set -euo pipefail
-scripts="$(cd "$(dirname "$0")" && pwd)"
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 
@@ -40,7 +40,8 @@ signed="$folder/signed-files/$path"
 description="$(codesign -dv "$signed" 2>&1)"
 [[ "$description" == *"Identifier=works.summitcode.omnispacewm.gather-windows"$'\n'* ]] || fail "the program has another identifier."
 [[ "$description" =~ flags=0x[0-9a-f]+\(runtime\) ]] || fail "the program is not limited by the hardened runtime, or has no certificate."
-[[ -z "$(codesign -d --entitlements - --xml "$signed" 2> /dev/null)" ]] || fail "the program got special rights."
+rights="$(codesign -d --entitlements - --xml "$signed" 2> /dev/null)" || fail "the special rights of the program could not be read."
+[[ -z "$rights" ]] || fail "the program got special rights."
 # Without the signatures, the code is the same, byte for byte. Only one number in the header may differ: the
 # memory of __LINKEDIT, the last part of the file, which holds the signature. Apple's tools make it larger only if
 # the new signature does not fit, and then just large enough, in whole pages of 16 KB.
@@ -81,6 +82,4 @@ for which in tested signed; do
 done
 cmp "$folder/tested-code" "$folder/signed-code" || fail "the code changed."
 
-says="$("$scripts/without-windows.sh" "$signed" --version)" || fail "the program does not start."
-[[ "$says" == "gather-windows $3 (commit ${4:0:9})" ]] || fail "the program says $says."
 echo "The signed package is the tested one, with signatures"

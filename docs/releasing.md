@@ -71,8 +71,10 @@ Every wait is a setting at the top of the job **sign** in `release.yml`. The lon
 The program is built once. The one that passed the checks is the one that is signed, but a signature is part of a file. So **the program and the package have other bytes and another checksum than the tested ones.** After signing, [`compare-packages.sh`](../Scripts/compare-packages.sh) checks that the rest is the same:
 
 - the code of the program without its signature, byte for byte. Only the memory size of `__LINKEDIT`, the part that holds the signature, may differ
-- the version, commit and identifier of the program. macOS ties permissions to the identifier
+- the identifier of the program. macOS ties permissions to the identifier
 - every other file, and all owners, permissions and installer rules
+
+Nothing starts the signed program in that job, because a program could change the file that is about to be published.
 
 Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and the command from `INSTALL.md`.
 

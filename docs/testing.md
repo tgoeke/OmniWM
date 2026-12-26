@@ -67,7 +67,7 @@ This builds an installer package with `gather-windows`, the license and the [ins
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
 - **For the people who get it,** [`INSTALL.md`](../INSTALL.md) is the full page, and [`Installer/release-notes.md`](../Installer/release-notes.md) the template for the notes of a release. Before a release, write there what is new. The rest is filled in when the [release is made](releasing.md).
 
-`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository installs anything.
+`make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository installs anything or changes what macOS trusts.
 
 `make check-signing` needs the package of `make check`. It uses a temporary keychain and no key of yours, and leaves your list of keychains alone. `make check` also tries the other scripts of a release, with stand-ins for GitHub and Apple.
 

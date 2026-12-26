@@ -345,8 +345,8 @@ broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commi
 broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
 broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"
-broken check 's/run: .*check-signing.sh/run: true/' "a check is missing"
-broken check 's/(check-signing.sh)/\1 || true/' "a failed command does not count"
+broken check '/check-signing.sh/d' "a check is missing"
+broken check 's/(check-signing.sh full .*)/\1 || true/' "a failed command does not count"
 broken check 's/check-signing.sh full "\$MACHINE"/check-signing.sh/' "the signing is not tried in full"
 broken release 's/ "\$MACHINE"$//' "the signing does not know the machine"
 for file in check release; do
@@ -364,6 +364,7 @@ for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_
     echo "$line" > "$folder/workflows/other.yml"
     stops "another workflow, other.yml" workflows "$folder/workflows"
 done
+broken check '/== github-hosted.*Trust is/d' "the signing is not tried in full"
 
 # Usage: run_of FILE JOB KEY VALUE   The commands of a step.
 run_of() { /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step[ARGV[2]] == ARGV[3] }["run"]' ".github/workflows/$1.yml" "${@:2}"; }

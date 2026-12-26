@@ -114,11 +114,8 @@ jobs:
 
       - name: Is it still the tested package, and does macOS accept it?
         timeout-minutes: 5
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-          COMMIT: ${{ needs.check.outputs.commit }}
         run: |
-          ./Scripts/compare-packages.sh "tested/$PACKAGE" "signed/$PACKAGE" "$VERSION" "$COMMIT"
+          ./Scripts/compare-packages.sh "tested/$PACKAGE" "signed/$PACKAGE"
           ./Scripts/check-signed-package.sh "signed/$PACKAGE"
 
       - name: Name the signed package

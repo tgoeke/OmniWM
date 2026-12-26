@@ -91,8 +91,10 @@ machine = { "MACHINE" => "${{ runner.environment }}" }
 wrong("a job does not start with the question about the machine") unless [sign, testing].all? do |job|
   job["steps"][0]["env"] == machine && job["steps"][0]["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && job["steps"][0]["run"].end_with?("; exit 1; }")
 end
-wrong("the signing is not tried in full") unless
-  testing["steps"][needed[2][0]] == { "name" => "Try the signing", "env" => machine, "run" => './Scripts/check-signing.sh full "$MACHINE"' }
+trial = testing["steps"][needed[2][0]]
+wrong("the signing is not tried in full") unless trial["name"] == "Try the signing" && trial["env"].merge(machine) == trial["env"] &&
+  trial["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && trial["run"].lines[0].rstrip.end_with?("; exit 1; }") &&
+  trial["run"].rstrip.end_with?("\n" + './Scripts/check-signing.sh full "$MACHINE" "$certificates"')
 wrong("the signing does not know the machine") unless with[0]["env"].merge(machine) == with[0]["env"] && with[0]["run"].rstrip.end_with?(' "signed/$PACKAGE" "$MACHINE"')
 
 order = [

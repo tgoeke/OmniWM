@@ -102,7 +102,17 @@ jobs:
       - name: Try the signing
         env:
           MACHINE: ${{ runner.environment }}
-        run: ./Scripts/check-signing.sh full "$MACHINE"
+          # In seconds, for the command that could wait for a person.
+          TRUST_LIMIT: 20
+        run: |
+          [[ "$MACHINE" == github-hosted ]] || { echo "::error::Trust is changed only on GitHub's own machines, not on: $MACHINE"; exit 1; }
+          certificates="$RUNNER_TEMP/certificates"
+          ./Scripts/check-signing.sh certificates "$certificates"
+          # Only here, because it stays until GitHub deletes this machine. No script in this repository changes what macOS trusts.
+          perl -e 'alarm shift; exec @ARGV' "$TRUST_LIMIT" sudo -n security add-trusted-cert -d -r trustRoot \
+            -k /Library/Keychains/System.keychain "$certificates/root" < /dev/null ||
+            echo "The command for the root ended with status $?. The signing shows whether macOS trusts it."
+          ./Scripts/check-signing.sh full "$MACHINE" "$certificates"
 
       # From this commit. Its checksum is taken, and a release keeps the file, before the package is opened or installed.
       # The signing starts only if everything after this passes too.
