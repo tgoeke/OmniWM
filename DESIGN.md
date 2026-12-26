@@ -1,38 +1,46 @@
 # osrec design
 
-Records OmniWM window layout so that layout problems can be diagnosed later. Implements WP1 and WP2 of
+Records the window layout of OmniSpaceWM so that layout problems can be diagnosed later. Implements WP1 and WP2 of
 `../omniwm-enhancements-spec.md`, as amended by "Corrections to the spec" in `../CLAUDE.md`.
 Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must not depend on, or copy from, OmniWM (GPL).
 
 `Sources/OmniSpaceRecCore/Models.swift` is the shared contract.
 
+## Names
+
+Everything we named begins with `osrec` or `OmniSpace`. "OmniWM" means only the original project. The recorder's own former
+name appears only in `OldRecorder.swift`, which `install` uses to refuse while the old login item exists. `NamingTests` checks this.
+
+`install` also refuses while the old login item runs without its file. It shows the old program's own `uninstall`, or the
+manual steps if that program is gone. It never removes anything itself.
+
 ## Ownership
 
 | Area | Files in `Sources/OmniSpaceRecCore` |
 | --- | --- |
-| Recorder | `Decoding*`, `OmniSpaceClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/osrec/*` |
+| Recorder | `DecodingOmniSpace*`, `OmniSpaceClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, `OldRecorder*`, and `Sources/osrec/*` |
 | Doctor | `Geometry*`, `AnomalyEvaluator*`, `Journal*`, `DiffCodec*`, `Doctor*` |
 
 ## Privacy
 
-Never store or print window titles, document paths, `app.name`, workspace `displayName`, raw `omniwmctl` output or its
+Never store or print window titles, document paths, `app.name`, workspace `displayName`, raw `osctl` output or its
 stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit codes. The event reader decodes only
 `kind`, `channel`, `ok` and `code`, then drops the line.
 
 ## Recording
 
-- Run `omniwmctl subscribe windows-changed,layout-changed,active-workspace,display-changed --format ndjson` WITHOUT
+- Run `osctl subscribe windows-changed,layout-changed,active-workspace,display-changed --format ndjson` WITHOUT
   `--reconnect`. Supervise it: on any exit write a `gap`, resolve the CLI again from the running app, and retry with a
   1 to 30 second backoff. Exit 1 (including unauthorized and protocol mismatch) and 2 are retryable. Exit 3 is a bug in
   osrec: log it and use the maximum backoff.
-- Find the CLI from the running app: bundle ID `com.barut.OmniWM` or `com.barut.OmniWM.dev`, then
-  `Contents/MacOS/omniwmctl`. `OSREC_OSCTL` overrides the path (used by tests).
+- Find the CLI from the running app: bundle ID `works.summitcode.omnispacewm`, then `Contents/MacOS/osctl`. Never look for the
+  original OmniWM. `OSREC_OSCTL` overrides the path, and works without a running app (used by tests).
 - Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
 - While the evaluator reports `pending`, take a follow-up about every second until it is empty.
-- After a suppressed snapshot, look again without waiting for an event, because OmniWM may send none: when the settle time
+- After a suppressed snapshot, look again without waiting for an event, because OmniSpaceWM may send none: when the settle time
   ends after a display or Space change, every 2 seconds during Mission Control, and every 15 seconds while locked or asleep.
-- A display change, Space change, display wake, unlock or return to this login session is also a hint, like an OmniWM event.
-- Use release 0.9.6 field names only. Do not request `externally-claimed` or `--managed`.
+- A display change, Space change, display wake, unlock or return to this login session is also a hint, like an OmniSpaceWM event.
+- Use only field names that OmniWM 0.9.6 already had. Do not request `externally-claimed` or `--managed`.
 - Every child process has a timeout. A hung CLI must never block `mark` or shutdown.
 
 ## Journal
@@ -40,6 +48,12 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
 `~/Library/Logs/omnispacewm/osrec/journal.jsonl` (`OSREC_LOG_DIR` overrides the folder), folder 0700, file 0600, rotated at 4 MiB
 to `journal.1.jsonl`. Writers take an advisory lock on a separate lock file, so rotation is safe with several writers.
 A record is one complete line. Readers skip a truncated or unknown line and count it.
+
+The parent, `~/Library/Logs/omnispacewm`, is shared with our other tools. It is created if missing. It must be a real folder
+owned by the user, not a symbolic link. Its permissions are never changed, and it is never removed.
+
+`schema` is the version of the recording format, now 2. Version 1 had other field names and codes for the app. Lines of any
+other version are skipped, counted separately in `status` and in the notes of `doctor`, and left as they are.
 
 Full snapshots are written at start, after a gap, at a mark, every 30 minutes, and first in a rotated file. Everything
 else is a `diff` against the previous state, and an unchanged observation is an empty diff. A marker from another
@@ -60,14 +74,14 @@ One pure, deterministic `AnomalyEvaluator` is used live by `run` and offline by 
 - `leaked`: hiddenReason `workspace-inactive` or `scratchpad`, Core Graphics says on screen, and the window overlaps some
   display's VISIBLE frame by more than 2 points in both dimensions. (Parking is relative to the visible frame.)
   This also covers a window with no hiddenReason that is not visible and whose workspace is not visible, which extends the
-  spec's definition: OmniWM sets the reason only when it hides a window, so one that it failed to hide has none. Such a
+  spec's definition: OmniSpaceWM sets the reason only when it hides a window, so one that it failed to hide has none. Such a
   window is inconclusive if it is absent from the Core Graphics list.
 - `stranded`: `isVisible`, yet no display's full frame is overlapped by more than 2 points in both dimensions.
 - `wrong_display`: `isVisible`, tiled, and another display holds more than half of its area. A window mostly on no
   display is not `wrong_display`.
-- `missing`: absent from the FULL Core Graphics list while OmniWM says `isVisible`.
+- `missing`: absent from the FULL Core Graphics list while OmniSpaceWM says `isVisible`.
 - `uncovered_display`: a display with no active workspace.
-- `misplaced` is not implemented: OmniWM's CLI frame is the live window-server frame, not its intended one. The report says so.
+- `misplaced` is not implemented: the frame that `osctl` reports is the live window-server frame, not its intended one. The report says so.
 - `tab-inactive` and `layout-transient` are normal. Not visible with no hiddenReason on a visible workspace is inconclusive.
 
 ## Exit status of `doctor`

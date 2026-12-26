@@ -19,12 +19,13 @@ import Testing
         preconditionFailure("the build must produce osrec next to the test bundle")
     }()
 
-    func start(_ arguments: [String], cli: FakeCLI? = nil) throws -> (process: Process, output: Pipe) {
+    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil) throws -> (process: Process, output: Pipe) {
         let process = Process()
         process.executableURL = Self.executable
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
-        environment["OSREC_LOG_DIR"] = logs.path
+        environment["OSREC_LOG_DIR"] = home == nil ? logs.path : nil
+        if let home { environment["CFFIXED_USER_HOME"] = home.path }
         environment["OSREC_OSCTL"] = cli?.path
         process.environment = environment
         let output = Pipe()
@@ -34,8 +35,8 @@ import Testing
         return (process, output)
     }
 
-    func run(_ arguments: [String], cli: FakeCLI? = nil) throws -> (status: Int32, text: String) {
-        let (process, output) = try start(arguments, cli: cli)
+    func run(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil) throws -> (status: Int32, text: String) {
+        let (process, output) = try start(arguments, cli: cli, home: home)
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         return (process.terminationStatus, text)
@@ -117,6 +118,33 @@ import Testing
         let result = try run(["mark"], cli: try FakeCLI(mode: "hung"))
         #expect(SystemClock.uptimeMs() - started < 1000)
         #expect(result.status == 0 && result.text.contains("missing"))
+    }
+
+    /// Without `OSREC_LOG_DIR`, in a temporary home folder that also holds recordings of the old recorder.
+    @Test func usesTheNewLogFolderAndLeavesTheOldOneAlone() throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let files = FileManager.default, folder = logs.appendingPathComponent("Library/Logs")
+        let old = folder.appendingPathComponent(OldRecorder.programName), journal = old.appendingPathComponent("journal.jsonl")
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("old recording\n".utf8).write(to: journal)
+        let date = Date(timeIntervalSince1970: 1_000_000)
+        for path in [journal.path, old.path] { try files.setAttributes([.modificationDate: date, .posixPermissions: 0o755], ofItemAtPath: path) }
+
+        // Read first: only if the temporary home is really used may anything be written.
+        let fake = try FakeCLI(), new = folder.appendingPathComponent("omnispacewm/osrec").path
+        let before = try run(["status"], cli: fake, home: logs)
+        try #require(before.text.contains(new + "/journal.jsonl") && before.text.contains("LaunchAgent:      not installed"))
+        #expect(!files.fileExists(atPath: folder.appendingPathComponent("omnispacewm").path))
+        #expect(try run(["mark"], cli: fake, home: logs).status == 0)
+        #expect(try run(["doctor"], cli: fake, home: logs).text.contains("Markers: 1"))
+        #expect(files.fileExists(atPath: new + "/journal.jsonl"))
+
+        #expect(try String(contentsOf: journal, encoding: .utf8) == "old recording\n")
+        #expect(try files.contentsOfDirectory(atPath: old.path) == ["journal.jsonl"])
+        for path in [journal.path, old.path] {
+            let attributes = try files.attributesOfItem(atPath: path)
+            #expect(attributes[.modificationDate] as? Date == date && attributes[.posixPermissions] as? Int == 0o755)
+        }
     }
 
     @Test func helpAndUsageErrors() throws {
