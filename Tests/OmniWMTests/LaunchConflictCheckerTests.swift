@@ -84,6 +84,7 @@ final class LaunchConflictCheckerTests: XCTestCase {
         XCTAssertEqual(
             LaunchConflictChecker.conflicts(in: snapshots),
             [
+                .omniSpaceWM,
                 .omniWM,
                 .aeroSpace,
                 .amethyst,
@@ -114,6 +115,7 @@ final class LaunchConflictCheckerTests: XCTestCase {
             "bobrwm-cli",
             "bobrwm-swipe",
             "omniwmctl",
+            "osctl",
             "Hammerspoon",
             "PaperWM",
             "skhd",
@@ -132,6 +134,8 @@ final class LaunchConflictCheckerTests: XCTestCase {
         let bundleIdentifiers = [
             "COM.BARUT.OMNIWM",
             "com.barut.OmniWM.helper",
+            "WORKS.SUMMITCODE.OMNISPACEWM",
+            "works.summitcode.omnispacewm.helper",
             "prefix.bobko.aerospace",
             "com.amethyst.Amethyst.beta",
             "dev.guria.nehirctl",
@@ -163,20 +167,20 @@ final class LaunchConflictCheckerTests: XCTestCase {
         }
     }
 
-    func testScanExcludesCurrentProcessButFindsSecondOmniWMInstance() {
+    func testScanExcludesCurrentProcessButFindsSecondOmniSpaceWMInstance() {
         let checker = LaunchConflictChecker(
             environment: .init(
                 applicationSnapshots: {
                     [
                         self.snapshot(
                             pid: 601,
-                            bundleIdentifier: "com.barut.OmniWM",
-                            executableName: "OmniWM"
+                            bundleIdentifier: "works.summitcode.omnispacewm",
+                            executableName: "OmniSpaceWM"
                         ),
                         self.snapshot(
                             pid: 602,
-                            bundleIdentifier: "com.barut.OmniWM",
-                            executableName: "OmniWM"
+                            bundleIdentifier: "works.summitcode.omnispacewm",
+                            executableName: "OmniSpaceWM"
                         )
                     ]
                 },
@@ -185,17 +189,38 @@ final class LaunchConflictCheckerTests: XCTestCase {
             )
         )
 
-        XCTAssertEqual(checker.scan(), .blocked(.conflicts([.omniWM])))
+        XCTAssertEqual(checker.scan(), .blocked(.conflicts([.omniSpaceWM])))
+        XCTAssertEqual(ConflictingWindowManager.omniSpaceWM.displayName, "Another OmniSpaceWM instance")
     }
 
-    func testScanIsClearWhenOnlyCurrentOmniWMMatches() {
+    func testScanNamesTheOfficialOmniWMAsAnotherWindowManagerUntilItQuits() {
+        for bundleIdentifier in ["com.barut.OmniWM", "com.barut.OmniWM.dev", nil] {
+            let official = snapshot(pid: 652, bundleIdentifier: bundleIdentifier, executableName: "OmniWM")
+            for (running, expected) in [
+                ([official], LaunchConflictCheckResult.blocked(.conflicts([.omniWM]))),
+                ([], .clear)
+            ] {
+                let checker = LaunchConflictChecker(
+                    environment: .init(
+                        applicationSnapshots: { running },
+                        processSnapshots: { _ in [self.snapshot(pid: 651, executableName: "OmniSpaceWM")] },
+                        currentPID: { 651 }
+                    )
+                )
+                XCTAssertEqual(checker.scan(), expected)
+            }
+        }
+        XCTAssertEqual(ConflictingWindowManager.omniWM.displayName, "OmniWM")
+    }
+
+    func testScanIsClearWhenOnlyCurrentOmniSpaceWMMatches() {
         let checker = LaunchConflictChecker(
             environment: .init(
                 applicationSnapshots: {
-                    [self.snapshot(pid: 701, bundleIdentifier: "com.barut.OmniWM")]
+                    [self.snapshot(pid: 701, bundleIdentifier: "works.summitcode.omnispacewm")]
                 },
                 processSnapshots: { _ in
-                    [self.snapshot(pid: 701, executableName: "OmniWM")]
+                    [self.snapshot(pid: 701, executableName: "OmniSpaceWM")]
                 },
                 currentPID: { 701 }
             )

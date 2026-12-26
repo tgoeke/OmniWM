@@ -7,8 +7,10 @@ import XCTest
 @MainActor
 final class ExternalClaimIdentityTests: XCTestCase {
     func testOnlyListedAppIdentitiesAreRecognized() {
-        let agentScreenIdentifiers = ["com.barut.OmniWM", "com.barut.OmniWM.dev"]
+        let agentScreenIdentifiers = ["works.summitcode.omnispacewm"]
         XCTAssertFalse(ClaimProviderIdentity.isRecognized(nil))
+        XCTAssertFalse(ClaimProviderIdentity.isRecognized("com.barut.OmniWM"))
+        XCTAssertFalse(ClaimProviderIdentity.isRecognized("com.barut.OmniWM.dev"))
         for identifier in agentScreenIdentifiers {
             XCTAssertTrue(ClaimProviderIdentity.isRecognized(identifier))
             XCTAssertFalse(ClaimProviderIdentity.isRecognized(identifier + ".helper"))
@@ -19,7 +21,7 @@ final class ExternalClaimIdentityTests: XCTestCase {
 
     func testProcessWithoutAppIdentityKeepsTheChoiceAndExplainsWhy() throws {
         guard !ClaimProviderIdentity.isCurrentProcessRecognized else {
-            return XCTFail("The test host must not carry an OmniWM app identity")
+            return XCTFail("The test host must not carry an OmniSpaceWM app identity")
         }
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }

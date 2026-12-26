@@ -11,6 +11,7 @@ struct LaunchProcessSnapshot: Equatable {
 }
 
 enum ConflictingWindowManager: CaseIterable, Equatable {
+    case omniSpaceWM
     case omniWM
     case aeroSpace
     case amethyst
@@ -28,8 +29,10 @@ enum ConflictingWindowManager: CaseIterable, Equatable {
 
     var displayName: String {
         switch self {
+        case .omniSpaceWM:
+            "Another OmniSpaceWM instance"
         case .omniWM:
-            "Another OmniWM instance"
+            "OmniWM"
         case .aeroSpace:
             "AeroSpace"
         case .amethyst:
@@ -61,8 +64,10 @@ enum ConflictingWindowManager: CaseIterable, Equatable {
 
     var bundleIdentifiers: [String] {
         switch self {
+        case .omniSpaceWM:
+            ["works.summitcode.omnispacewm"]
         case .omniWM:
-            ["com.barut.OmniWM"]
+            ["com.barut.OmniWM", "com.barut.OmniWM.dev"]
         case .aeroSpace:
             ["bobko.aerospace", "bobko.aerospace.debug"]
         case .amethyst:
@@ -94,6 +99,8 @@ enum ConflictingWindowManager: CaseIterable, Equatable {
 
     var executableNames: [String] {
         switch self {
+        case .omniSpaceWM:
+            ["OmniSpaceWM"]
         case .omniWM:
             ["OmniWM"]
         case .aeroSpace:

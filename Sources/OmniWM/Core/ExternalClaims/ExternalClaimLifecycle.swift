@@ -7,11 +7,11 @@ import OmniWMExternalClaims
 @MainActor
 enum ClaimProviderIdentity {
     static let missingStatus =
-        "External Claims is off in this copy. Run OmniWM.app so tools such as Agent Screen can recognize it."
+        "External Claims is off in this copy. Run OmniSpaceWM.app so tools such as Agent Screen can recognize it."
     static let isCurrentProcessRecognized = isRecognized(NSRunningApplication.current.bundleIdentifier)
 
     static func isRecognized(_ bundleIdentifier: String?) -> Bool {
-        bundleIdentifier == "com.barut.OmniWM" || bundleIdentifier == "com.barut.OmniWM.dev"
+        bundleIdentifier == "works.summitcode.omnispacewm"
     }
 }
 
@@ -95,7 +95,7 @@ extension ServiceLifecycleManager {
     }
 
     private static func activationFailure(_ error: Error) -> String {
-        if error is ClaimSessionError { return "Another OmniWM instance is providing External Claims." }
+        if error is ClaimSessionError { return "Another OmniSpaceWM instance is providing External Claims." }
         if let failure = error as? ClaimFileError {
             return "External Claims could not \(failure.operation) \(failure.path) (error \(failure.code))."
         }

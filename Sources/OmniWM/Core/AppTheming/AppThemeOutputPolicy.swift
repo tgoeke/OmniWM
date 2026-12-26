@@ -17,11 +17,11 @@ enum AppThemeOutputError: Error, Equatable, LocalizedError {
         case let .parentReference(path):
             "\(path) must not contain .. or . folders"
         case let .outsideAllowedFolders(path):
-            "\(path) is outside ~/.config and ~/Library/Application Support, so OmniWM won’t write it"
+            "\(path) is outside ~/.config and ~/Library/Application Support, so OmniSpaceWM won’t write it"
         case let .protectedFolder(path):
-            "\(path) is in a folder OmniWM never writes app themes to"
+            "\(path) is in a folder OmniSpaceWM never writes app themes to"
         case let .notRegularFile(path):
-            "\(path) is not a regular file, so OmniWM won’t replace it"
+            "\(path) is not a regular file, so OmniSpaceWM won’t replace it"
         }
     }
 }
@@ -42,7 +42,7 @@ struct AppThemeOutputPolicy: Equatable, Sendable {
             home.appendingPathComponent(".config", isDirectory: true),
             home.appendingPathComponent("Library/Application Support", isDirectory: true)
         ]
-        let omniwm = ["omniwm", "omniwm-dev"].flatMap { name in
+        let omniwm = ["omnispacewm", "omniwm", "omniwm-dev"].flatMap { name in
             [configHome, stateHome, home.appendingPathComponent(".config", isDirectory: true)]
                 .map { $0.appendingPathComponent(name, isDirectory: true) }
         }

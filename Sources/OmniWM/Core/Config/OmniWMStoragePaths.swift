@@ -8,7 +8,7 @@ struct OmniWMStoragePaths: Equatable {
     let stateDirectory: URL
 
     static var live: OmniWMStoragePaths {
-        resolve(bundleIdentifier: Bundle.main.bundleIdentifier)
+        resolve()
     }
 
     var diagnosticsDirectory: URL {
@@ -17,11 +17,10 @@ struct OmniWMStoragePaths: Equatable {
 
     static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        bundleIdentifier: String? = nil
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> OmniWMStoragePaths {
         let homeDirectory = homeDirectory.standardizedFileURL
-        let directoryName = bundleIdentifier == "com.barut.OmniWM.dev" ? "omniwm-dev" : "omniwm"
+        let directoryName = "omnispacewm"
         return OmniWMStoragePaths(
             configDirectory: directory(
                 environmentKey: "XDG_CONFIG_HOME",

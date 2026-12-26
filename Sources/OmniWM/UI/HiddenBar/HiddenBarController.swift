@@ -98,7 +98,7 @@ final class HiddenBarController {
     func applySettings() {
         let normalizedBundleIDs = HiddenBarSettingsPolicy.normalizedBundleIDs(
             settings.hiddenBar.hiddenBundleIDs,
-            additionalProtectedBundleIDs: [Bundle.main.bundleIdentifier ?? "com.barut.OmniWM"]
+            additionalProtectedBundleIDs: [Bundle.main.bundleIdentifier ?? "works.summitcode.omnispacewm"]
         )
         if settings.hiddenBar.hiddenBundleIDs != normalizedBundleIDs {
             settings.hiddenBar.hiddenBundleIDs = normalizedBundleIDs
