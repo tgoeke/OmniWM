@@ -169,7 +169,11 @@ import Testing
     @Test func theExampleInTheDocumentWorks() throws {
         let document = try String(contentsOf: Self.root.appending(path: "docs/settings.md"), encoding: .utf8)
         let examples = document.components(separatedBy: "```json\n").dropFirst().compactMap { $0.components(separatedBy: "```").first }
-        #expect(!examples.isEmpty)
-        for example in examples { #expect(try Settings(json: Data(example.utf8)) != Settings()) }
+        // The text says that this gives a slow monitor 30 seconds after sleep.
+        #expect(document.contains("to give a slow monitor 30 seconds after sleep:\n\n```json\n"))
+        try #require(examples.count == 1)
+        let settings = try Settings(json: Data(examples[0].utf8))
+        #expect(settings.time(.parkingDisplayMissingAfterSleep) == .seconds(30))
+        #expect(Setting.allCases.filter { settings[$0] != Settings()[$0] } == [.parkingDisplayMissingAfterSleep])
     }
 }

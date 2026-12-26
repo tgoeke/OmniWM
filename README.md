@@ -1,14 +1,12 @@
 # omnipark
 
 > [!WARNING]
-> **This is an experimental personal project. Do not rely on it.**
+> **This is an experimental personal project. Do not rely on it.** Its small tools bring back Mac windows that are out of reach.
 >
 > - It moves the windows of your other applications. Save your work first.
 > - It uses private macOS features, which can stop working with any macOS update.
 > - It has been tested on one Mac only.
 > - It comes without support or warranty.
-
-Small command-line tools for windows that are out of reach. They work without OmniWM, and belong to an [unofficial remix](https://github.com/tgoeke/OmniWM) of it.
 
 | Tool | What It Does | More |
 | --- | --- | --- |
@@ -16,11 +14,29 @@ Small command-line tools for windows that are out of reach. They work without Om
 | `parktest` | Tries hiding windows on a display that exists only in software. A trial, not for daily use | [Parking test](docs/parktest.md) |
 | `omnipark-check` | Measures what the other two really do, with test windows | [Testing](docs/testing.md) |
 
-What was tried, and on which Mac and displays, is in [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md).
+The tools work without OmniWM, and belong to an [unofficial remix](https://github.com/tgoeke/OmniWM) of it. [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md) says what was tried, and on which Mac and displays.
+
+## Bring Lost Windows Back
+
+**Did the window disappear during or after a `parktest` run?** Run `parktest restore` first: it knows the places of the windows that the test hid. Only if a window is still out of reach, run `gather-windows`. See [If a Window Is Missing After a Test](docs/parktest.md#if-a-window-is-missing-after-a-test).
+
+**For any other lost window,** [install the tools](#install) if you have not yet, and look first at what would move:
+
+```sh
+gather-windows --dry-run
+```
+
+This moves nothing. Then move the windows that are out of reach:
+
+```sh
+gather-windows
+```
+
+Do not touch the windows until it ends, usually within about eight seconds. It checks only the desktops (Spaces) that your displays show now, and skips minimized and fullscreen windows. [Rescue command](docs/gather-windows.md) has every option, limit and exit status.
 
 ## Install
 
-You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no download yet. Building downloads and installs nothing.
+You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`:
 
 ```sh
 git clone --branch omnipark --single-branch https://github.com/tgoeke/OmniWM.git omnipark
@@ -30,49 +46,40 @@ mkdir -p ~/.local/bin
 cp .build/release/gather-windows .build/release/parktest ~/.local/bin/
 ```
 
-`~/.local/bin` must be in your `PATH`. Keep both commands in the same folder, because `parktest` needs `gather-windows` beside it. To update, run `git pull`, then build and copy again. Nothing starts at login or stays running.
+`~/.local/bin` must be in your `PATH`. Keep both commands in the same folder, because `parktest` needs `gather-windows` beside it. Nothing starts at login or stays running.
 
 Your terminal needs the Accessibility permission. Without it, `gather-windows` says which application to turn on in System Settings > Privacy & Security > Accessibility.
 
-## Bring Lost Windows Back
-
-```sh
-gather-windows --dry-run   # Says what would move, and moves nothing.
-gather-windows             # Moves the windows that are out of reach.
-```
-
-Do not touch the windows until it ends, after about eight seconds at most. It checks only the Spaces in view, and leaves minimized and fullscreen windows alone. [Rescue command](docs/gather-windows.md) has every option, limit and exit status.
-
 ## Try the Parking Display
 
-Read [Before You Start](docs/parktest.md#before-you-start) first.
+First read [Before You Start](docs/parktest.md#before-you-start). macOS can move **any** window that is not wholly on one display, and `parktest` returns only those that it chose for the test.
 
 ```sh
-parktest plan      # Says where the parking display would go, and changes nothing.
-parktest own       # Hides test windows for 20 seconds, and no window of yours.
-parktest restore   # Returns your windows after a crash.
+parktest plan
+parktest own
 ```
 
-To stop a test, press Ctrl-C once and wait. Your windows return first.
+`plan` says where the parking display would go, and changes nothing. `own` hides test windows for 20 seconds, and hides none of yours. To stop, press Ctrl-C once and wait until it ends.
 
-## If Something Goes Wrong
+If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md) of the last run of either command. Logs never contain window titles, and stay on your Mac. If a wait is too short for your Mac, change it in the [settings](docs/settings.md).
 
-- **A window is missing after `parktest`:** run `parktest restore`, then `gather-windows`. See [After a Crash](docs/parktest.md#after-a-crash).
-- **Something looked wrong:** run `parktest log`. It prints the [log](docs/parktest.md#logs) of the last run of either command. Logs never contain window titles, and stay on your Mac.
-- **A wait is too short for your Mac:** change it in the [settings](docs/settings.md).
+## Update
+
+1. Run `parktest restore` until its exit status is `0`. `echo $?` shows it. A new version may be unable to read the positions that the old one saved.
+2. In the `omnipark` folder, run `git pull`. Then build and copy again.
 
 ## Remove
 
-1. Run `parktest restore`, even if no test was killed: a test that ended normally can also have left a window that did not return. Go on only when the exit status is `0`. While windows are still saved, `parktest` is the only command that can return them.
+1. Run `parktest restore` until its exit status is `0`, even if no test was killed: a test that ended normally can also have left a window that did not return. While windows are still saved, `parktest` is the only command that can return them.
 2. Remove the commands:
 
    ```sh
    rm ~/.local/bin/gather-windows ~/.local/bin/parktest
    ```
 
-3. Delete what they left behind, if you like: your settings in `~/.config/omnipark`, the folder `~/Library/Application Support/omnipark`, and the logs in `~/Library/Logs/omnipark`.
+3. If you like, delete your settings in `~/.config/omnipark`, the folder `~/Library/Application Support/omnipark`, and the logs in `~/Library/Logs/omnipark`. You can delete the logs at any time.
 
-You can delete the logs at any time. Before step 1 has ended with `0`, do not delete `parktest-positions.json` in the `Application Support` folder: it is the only record of where your windows were.
+**For an update and for removal:** if `restore` says that the file was set aside, stop there, even if the next run ends with `0`. That file, or `parktest-positions.json` in the `Application Support` folder, can be the only record of where your windows were. See [If the Saved File Was Set Aside](docs/parktest-restore.md#if-the-saved-file-was-set-aside).
 
 ## Work on It
 

@@ -1,10 +1,29 @@
-# Rescue Command
+# Bring Lost Windows Back with `gather-windows`
 
-`gather-windows` brings windows that are out of reach back to the main display. It works without OmniWM and runs once. It saves nothing but its [log](parktest.md#logs). To install it, see the [README](../README.md#install).
+`gather-windows` brings windows that are out of reach back to the main display. If the main display is itself only for parking, they go to the largest visible one, and the output says so. The command works without OmniWM and runs once. It saves nothing but its [log](parktest-logs.md).
+
+**Did the window disappear during or after a `parktest` run?** Then start with [`parktest restore`](parktest.md#if-a-window-is-missing-after-a-test).
+
+Save your work. If the window is on another desktop (Space), switch to that one first. Then look at how many windows of each application would move. This moves nothing:
 
 ```sh
 gather-windows --dry-run
+```
+
+Move the windows that are out of reach:
+
+```sh
 gather-windows
+```
+
+Leave the windows alone until the command ends. With the default [settings](settings.md#rescue-gather-windows), a rescue takes about eight seconds at most, and the command gives up after 9.5 seconds if macOS itself does not answer.
+
+To install the command, see the [README](../README.md#install). To build and try only this one, without installing it, run in the main folder of this repository:
+
+```sh
+xcrun swift build -c release --product gather-windows
+.build/release/gather-windows --dry-run
+.build/release/gather-windows
 ```
 
 | Option | What It Does |
@@ -17,8 +36,9 @@ gather-windows
 | Exit Status | Meaning |
 | --- | --- |
 | `0` | No window was found out of reach, or every one was moved and is wholly in view |
-| `1` | A window, dialog or panel is still out of reach, a window did not move or does not fit, `--dry-run` found one out of reach, the displays changed, or something could not be checked |
-| `2` | The command could not run: a bad option, no Accessibility permission, no visible display, or OmniWM is running |
+| `1`, with `--dry-run` | A window, dialog or panel is out of reach, or something could not be checked |
+| `1`, without it | A window, dialog or panel is still out of reach, a window did not move or does not fit, the displays changed, or something could not be checked |
+| `2` | The command could not run: a bad option, no Accessibility permission, no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
 
 The output has application names and counts only, never window titles.
 
@@ -41,28 +61,39 @@ The output has application names and counts only, never window titles.
 
 ## While It Runs
 
-Do not touch a rescued window until the command ends, above all with a longer `rescue.pauseBeforeLastLook`. It takes about eight seconds at most.
+Do not touch a rescued window until the command ends, above all if you have made `rescue.pauseBeforeLastLook` longer, the pause before the last look.
 
 - **Just before each move,** the command reads the window again. It leaves the window alone if it is in view again, minimized, fullscreen or in a hidden application. Whether an application is hidden is asked only once, before the first of its windows is moved.
 - **If you move a window** while the command moves it, it stays where you put it. If you also resize it, the output says that it has the wrong size. If you only resize it and leave its top left corner in place, the command cannot tell that from an application that changed the size, and sets its own size again.
 - **If a display is connected, disconnected or moved** and the command sees it, it moves and resizes no more windows, even if the display is back a moment later. The output then says to run the command again.
 - **If a window goes back,** the command sees it in one more look after 0.4 seconds (`rescue.pauseBeforeLastLook`). If it has to correct a size then, it waits that time again and looks once more, and does not correct it a second time. If the time runs out first, it says that it could not finish. It cannot notice a window that its application moves back later than that.
 
-## What It Can Miss
+## When to Run It Again
 
-**Windows that get lost during the run.** At the end, the command checks every open window again, also one that you just opened or that was minimized or hidden at the start. If one is out of reach, it names the application, says to run it again and ends with `1`. Run the command again yourself for these, which it does not notice:
+At the end, the command checks the open windows again, also one that you just opened or that was minimized or hidden at the start. If one is out of reach, it names the application, says to run it again and ends with `1`.
+
+It does not notice the following windows. For those, run it again yourself, even without a message:
 
 - a window of an application that was opened during the run
 - a window that you show during the run, if only the menu bar or the Dock covers it
 - with `--all`, a window that you show during the run and that is in reach but not wholly on the main display
 
-**Frozen and slow applications.** The command names a frozen application and rescues the rest. An application that freezes during a move can still carry it out later, and the output says so. If a slow application has many windows, the time can run out before all are back or checked. Then run the command again, or raise `rescue.moving` and the [limits above it](settings.md#rules).
+## Frozen and Slow Applications
 
-**Windows that an application does not report.** The command names the application. Quit it and open it again.
+The command names a frozen application and rescues the rest. An application that freezes during a move can still carry it out later, and the output says so. If a slow application has many windows, the time can run out before all are back or checked. Then run the command again, or raise `rescue.moving` and the [limits that go with it](settings.md#which-limits-must-i-change-together).
 
-- A sheet is not reported either, but it follows its window. The command says when a window may be a sheet: bring the others back first.
-- Windows are told apart by the number that macOS gives each one. If an application does not give the number in time, the command compares positions, and then a window at almost the same place as a lost one can hide it.
-- macOS keeps a list of all windows, also of tabs, closed windows, helper windows and windows on other Spaces. The command names a window from it only if macOS says that it is open on a Space in view, which it asks with private functions that only read. Without them, or if macOS refuses to say it of a window that may be lost, the command says that it could not check, and ends with `1`.
-- A lost window and an open one that an application keeps out of view on purpose cannot be told apart.
-- If macOS called a lost window closed, the command would miss it.
-- Transparent windows and those smaller than 40 by 20 points are ignored.
+## Windows That an Application Does Not Report
+
+If the command names an application with such a window:
+
+1. **If it says that the window may be a sheet,** bring the other windows back first. A sheet is a dialog attached to another window. The application does not report it either, but it follows its window.
+2. **Otherwise,** quit the application and open it again.
+
+### How the Command Finds Them
+
+macOS keeps a list of all windows, also of tabs, closed windows, helper windows and windows on other Spaces. The command names a window from it only if macOS says that it is open on a Space in view, which it asks with private functions that only read. Without them, or if macOS refuses to say it of a window that may be lost, the command says that it could not check, and ends with `1`.
+
+- **Which window is which** is told by the number that macOS gives each one. If an application does not give the number in time, the command compares positions, and then a window at almost the same place as a lost one can hide it.
+- **A lost window and an open one that an application keeps out of view on purpose** cannot be told apart.
+- **If macOS called a lost window closed,** the command would miss it.
+- **Transparent windows and those smaller than 40 by 20 points** are ignored.

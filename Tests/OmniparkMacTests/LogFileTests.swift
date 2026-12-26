@@ -341,7 +341,12 @@ import Testing
         #expect(folder.last() == .none)
     }
 
-    @Test func theFolderIsTheOneInTheDocuments() {
+    @Test func theFolderIsTheOneInTheDocument() throws {
         #expect(LogFolder.standard.path == URL.homeDirectory.path + "/Library/Logs/omnipark")
+        let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let document = try String(contentsOf: project.appending(path: "docs/parktest-logs.md"), encoding: .utf8)
+        #expect(document.contains("writes a text file in `~/Library/Logs/omnipark`."))
+        #expect(document.contains("\n```sh\nrm -r ~/Library/Logs/omnipark\n```\n"))
     }
 }

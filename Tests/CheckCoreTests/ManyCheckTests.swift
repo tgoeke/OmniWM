@@ -958,7 +958,10 @@ import Testing
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let steps = try String(contentsOf: project.appending(path: "docs/testing.md"), encoding: .utf8)
-        for text in ["every numbered line begins with `passed`", "`0 failed, 0 not run`", "`parktest said:` that the U32J59x moved by 1920"] {
+        for text in [
+            "every numbered line begins with `passed`", "`0 failed, 0 not run`",
+            "`parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure.",
+        ] {
             #expect(steps.contains(text), "\(text)")
         }
     }

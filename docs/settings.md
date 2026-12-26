@@ -8,19 +8,41 @@ To change some, write only those in `~/.config/omnipark/settings.json`. For exam
 { "parking.displayMissingAfterSleep": 30 }
 ```
 
+Then check the result with `parktest settings`. It lists every setting with its value, default, accepted values and purpose, marks the changed ones and names the file. It changes nothing, and gives exit status `2` if the file has a mistake.
+
 Times are in seconds, and decimals are accepted. No tool creates or changes the file, and nothing has to be built again. A run reads it once, at the start, and passes the settings on to the programs that it starts, so a change during a run counts from the next one.
 
-`parktest settings` lists every setting with its value, default, accepted values and purpose, marks the changed ones and names the file. It changes nothing, and gives exit status `2` if the file has a mistake.
+Find your command:
+
+- [Parking trials](#parking-parktest): `parking`
+- [Lost-window rescue](#rescue-gather-windows): `rescue`
+- [The check command](#check-omnipark-check): `check`
+- [Test applications](#testapps-test-applications): `testApps`
 
 ## Rules
 
 - **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
-- **If the file has a mistake,** the output names each one and what is accepted. `parktest` and `omnipark-check` then open and move nothing, and exit with `2`. `gather-windows`, `parktest restore` and the test applications say what is wrong and continue with **all** of the defaults. `gather-windows` says it after the rescue.
-- **Times that depend on each other** are checked together. For example, `rescue.reading` must end before `rescue.moving` does. The output says which one to change next.
-  - **For a longer rescue,** change `rescue.moving`, `rescue.whole`, `rescue.macOSDoesNotAnswer`, `check.rescueTime` and `check.timeFrozen`.
-  - **For a longer wait after sleep,** `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
+- **If the file has a mistake,** the output names each one and what is accepted.
+  - The tests of `parktest`, and `omnipark-check`, open and move nothing, and exit with `2`.
+  - `gather-windows`, `parktest restore` and the test applications continue with **all** of the defaults. `gather-windows` names the mistakes after the rescue.
 - **`--hold`** wins over `parking.timeHidden`.
 - **Results name the changes:** `parktest`, `omnipark-check rescue` and `omnipark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
+
+### Which Limits Must I Change Together?
+
+Times that depend on each other are checked together. The output says which one to change next.
+
+- **For a longer rescue,** change these five. `rescue.reading` must also end before `rescue.moving` does.
+
+  | Setting | Limits |
+  | --- | --- |
+  | `rescue.moving` | The time until the last window is moved |
+  | `rescue.whole` | The whole run |
+  | `rescue.macOSDoesNotAnswer` | The time until the command gives up because macOS itself does not answer |
+  | `check.rescueTime` | How long a rescue may take in `omnipark-check` |
+  | `check.timeFrozen` | How long the frozen test application does not answer |
+
+- **For a longer wait after sleep,** `parking.displayMissingAfterSleep` and one look must fit into `parking.longestWaitAfterSleep`. Leave more room than that, because the time starts again each time a display changes.
 
 ## `parking`: `parktest`
 

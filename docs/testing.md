@@ -3,8 +3,11 @@
 How to build and check the omnipark tools. You need an Apple silicon Mac with macOS 27, and Xcode 27.3.
 
 - [Build and Test](#build-and-test): no window opens or moves
+- [Build the Tools for Live Checks](#build-the-tools-for-live-checks)
 - [Check a Rescue](#check-a-rescue): `gather-windows` with real test windows
 - [Check Many Windows](#check-many-windows): both tools with up to 200 test windows
+  - [Read the Results](#read-the-results)
+  - [Stop the Check](#stop-the-check)
   - [Steps for the Runs with 50, 100 and 200 Windows](#steps-for-the-runs-with-50-100-and-200-windows)
   - [Steps for the Crash Test](#steps-for-the-crash-test)
 - [Check Another Command](#check-another-command)
@@ -21,24 +24,22 @@ make check
 
 This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`omnipark-check rescue`](#check-a-rescue).
 
-`make apps` builds only the test applications, in `.build/test-apps`.
+## Build the Tools for Live Checks
 
-`omnipark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. Build everything first, so that it checks the current code:
+`omnipark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. So build everything first, in the main folder of this repository:
 
 ```sh
 make apps
 xcrun swift build -c release
 ```
 
+`make apps` builds only the test applications, in `.build/test-apps`. The commands on this page run in the same folder.
+
 ## Check a Rescue
 
-```sh
-.build/release/omnipark-check rescue
-```
+`omnipark-check rescue` opens small test windows, loses some of them, runs `gather-windows` and prints one line for each criterion: passed, FAILED or not run, with the measurement. It should take about half a minute.
 
-This opens small test windows, loses some of them, runs `gather-windows` and prints one line for each criterion: passed, FAILED or not run, with the measurement. It should take about half a minute. Ask the owner of the Mac first. Do not move, open or close windows while it runs, because the check cannot tell who did it and would report a failure.
-
-Add `--fullscreen` to include a fullscreen test window. It covers a display for a few seconds and takes the keyboard focus.
+**Before you start:** [build the tools](#build-the-tools-for-live-checks) and ask the owner of the Mac. Do not move, open or close windows while it runs, because the check cannot tell who did it and would report a failure.
 
 **It opens nothing** and gives exit status `2` if:
 
@@ -50,6 +51,14 @@ Add `--fullscreen` to include a fullscreen test window. It covers a display for 
 
 If the first `--dry-run` reports a problem without naming an application, nothing opens and the exit status is `1`, because that is a fault in `gather-windows`.
 
+```sh
+.build/release/omnipark-check rescue
+```
+
+**To stop,** press Ctrl-C. That closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
+
+Add `--fullscreen` to include a fullscreen test window. It covers a display for a few seconds and takes the keyboard focus.
+
 **It ends early** if:
 
 - an application stops answering or the displays change later. The exit status is `2`, or `1` if a check had already failed
@@ -58,24 +67,20 @@ If the first `--dry-run` reports a problem without naming an application, nothin
 
 The counts of skipped windows are checked in every run while such test windows are open. If macOS does not leave a test window where a case needs it, for example wholly outside the displays, that criterion is reported as not run and the exit status is not `0`.
 
-Ctrl-C closes the test windows and gives exit status `2`. If the command crashes or is killed, the test applications close themselves within two seconds.
-
 ## Check Many Windows
 
-```sh
-.build/release/omnipark-check many --windows 50
-```
-
-This tries `gather-windows` and `parktest` with up to 200 real test windows.
+`omnipark-check many` tries `gather-windows` and `parktest` with up to 200 real test windows. **For a while it also hides your own windows,** all ordinary ones in view except those of the terminal application, for 20 seconds by default. [Prepare the Mac and follow the steps](#steps-for-the-runs-with-50-100-and-200-windows).
 
 | Option | What It Does |
 | --- | --- |
 | `--windows NUMBER` | How many test windows to open, 4 to 200. Without it, 200 |
 | `--keep-open` | Leaves the test windows open after the check until Ctrl-C, for the crash test |
 
+What it does:
+
 1. Four test applications open their windows, and the check spreads them over all displays. If macOS does not list every one, it closes the others and ends with `2`.
 2. It moves the test windows past the edge of the display furthest to the right and runs `gather-windows`, up to five times if one run is not enough. Before each run, `gather-windows --dry-run` must name no window but the test windows, or nothing is moved. Afterwards, every test window must be within reach at its size, and none of yours may have moved, small ones included.
-3. It spreads them again and runs `parktest apps --all --put-back`. **Your own windows disappear too**, except those of the terminal application, and return after 20 seconds. Before that, the check finds out by itself which windows `parktest` must hide: the ordinary windows in view of every other application, but no dialogs or panels. It looks at the macOS window list about ten times a second. Every one of these windows must be hidden completely, for the whole time, and return to within 1 point of its place and size, ordinary ones that lie across two displays too. The only exception is a window of yours that `parktest` returned several times and that moved itself away each time, as the Finder window that shows copy progress can do: it is no failure if `parktest` says so with the number of that window, and it is wholly in view where `parktest` says. Criteria 3 and 5 then name it, with its old and new place and "moved itself, and is in view".
+3. It spreads them again and runs `parktest apps --all --put-back`. **Your own windows disappear too**, except those of the terminal application, and return after 20 seconds.
 4. It closes the test windows and compares your windows and the displays with the start, before the first run of `gather-windows`. Each display must have its position, resolution and refresh rate again.
 
 It opens nothing and ends with `2` for the same reasons as `rescue`, and also if:
@@ -91,11 +96,19 @@ It opens nothing and ends with `2` for the same reasons as `rescue`, and also if
 
 The check prints one line for each criterion, with the times, the windows that did not return, and the memory of the macOS window system. Criterion 4 is the [crash test](#steps-for-the-crash-test), and only appears with `--keep-open`. Criterion 7 is the order of the runs.
 
+**How criteria 3 and 5 judge the windows that `parktest` hides:**
+
+- **Which windows:** before `parktest` starts, the check finds out by itself which ones it must hide: the ordinary windows in view of every other application, but no dialogs or panels.
+- **What must be true:** every one of them must be hidden completely, for the whole time, and return to within 1 point of its place and size. That includes ordinary ones that lie across two displays. The check looks at the macOS window list about ten times a second.
+- **The only exception** is a window of yours that `parktest` returned several times and that moved itself away each time, as the Finder window that shows copy progress can do. It is no failure if `parktest` says so with the number of that window, and it is wholly in view where `parktest` says. Criteria 3 and 5 then name it, with its old and new place and "moved itself, and is in view".
+
+**What else the results can say:**
+
 - **If the check ends early,** the parts that were completed keep their results.
 - **If `gather-windows` ended with `1` or something was wrong,** its output follows, and so do the lines of `parktest` that report anything unusual. A display that macOS moved and `parktest` put back is listed there. That is no failure if it is back at the end.
 - **If macOS does not say how much memory it uses,** the line says "not measured", and the criterion counts as not run. So does criterion 3 if the check could not look often enough to measure the times.
-- **If a window is not where it was,** the results give its application, window number and process, and its old and new place and size, for example `Notes, window 981 of process 4242: 100,100 800 x 600 to 103,100 800 x 600`. The first two numbers are the distance from the left and the top edge of the main display. The check never moves your windows itself. If `gather-windows` moved one, put it back by hand. If `parktest` did not return one, run `parktest restore`.
-- **Titles:** the check repeats only lines of the two tools that it knows, with names that come from macOS. Any other line could contain a title. It is counted but not shown, and criterion 8 is then not run. The [logs](parktest.md#logs) of both tools have the whole output.
+- **If a window is not where it was,** the results give its application, window number and process, and its old and new place and size, for example `Notes, window 981 of process 4242: 100,100 800 x 600 to 103,100 800 x 600`. The first two numbers are the distance from the left and the top edge of the main display. The check never moves your windows itself. If `gather-windows` moved one, put it back by hand. If `parktest` did not return one, run `.build/release/parktest restore`.
+- **Titles:** the check repeats only lines of the two tools that it knows, with names that come from macOS. Any other line could contain a title. It is counted but not shown, and criterion 8 is then not run. The [logs](parktest-logs.md) of both tools have the whole output.
 
 ### Stop the Check
 
@@ -103,20 +116,14 @@ Press Ctrl-C once. Hidden windows return first, which can take a minute or more 
 
 The check never ends `parktest` by force and never ends before it. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. If `parktest` still runs five minutes after it was asked to stop, and every five minutes after that, the check says how many windows are still hidden, goes on waiting and keeps the test windows open. Another Ctrl-C gives the same answer at once.
 
-If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application, wait until the check has ended, and then run `parktest restore`.
+If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application, wait until the check has ended, and then run `.build/release/parktest restore`. If a window is still missing, see [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test).
 
 ### Steps for the Runs with 50, 100 and 200 Windows
 
 About ten minutes in all. Do not use the Mac during a run. The screens may blink.
 
 1. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
-2. In the main folder of this repository, build everything:
-
-   ```sh
-   make apps
-   xcrun swift build -c release
-   ```
-
+2. In the main folder of this repository, [build everything](#build-the-tools-for-live-checks).
 3. Run `.build/release/parktest restore`. Go on if it says that there is nothing to restore.
 4. Run `.build/release/omnipark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
 5. Go on only if every numbered line begins with `passed`, the count at the end is `0 failed, 0 not run`, and your windows are where they were. Other lines can follow. On the desk setup in [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md), expect one under `parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure. Otherwise stop here and keep the output.
@@ -128,14 +135,22 @@ About ten minutes in all. Do not use the Mac during a run. The screens may blink
 
 Go on only if the run with 200 windows passed. The test windows close themselves 70 minutes after they opened, so do this soon.
 
+**If you need to stop early, or something goes wrong,** keep this order. The first window is the one where the check waits, and it opened the test windows. The second is the one where `parktest` runs.
+
+1. Press Ctrl-C in the second window. Wait until your windows are back and `parktest` has ended.
+2. If a window is missing, or `parktest` was killed, run `.build/release/parktest restore`. Do it now, because the test windows can return only while they are open.
+3. Press Ctrl-C in the first window. The test windows close. If you press it too early, the check says that `parktest` still runs, and keeps the test windows open until it has ended.
+4. If a window of yours is still out of reach, run `.build/release/gather-windows`.
+5. Run `.build/release/parktest plan` to see the displays.
+
+**The test:**
+
 1. Open two more windows of **the same terminal application**, and go to the main folder of this repository in both. Put both wholly on one display, like every other window of the terminal application. Leave the first one alone. The windows of the terminal application stay in view.
-2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until the first window says "All 200 test windows are hidden". If it does not within five minutes, stop as described below.
+2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until the first window says "All 200 test windows are hidden". If it does not within five minutes, stop as described above.
 3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other. Wait until the first window says "The crash was seen". If it does not within ten seconds, go on, and criterion 4 will not be run.
 4. In the third window, run `.build/release/parktest restore; echo "Exit status $?"`. Expect every window back in its place and exit status `0`. If it is not `0`, run the same command once more, and keep both outputs.
 5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
 6. If criterion 3 said that a window of yours moved itself, criterion 5 passes for it only if it is where it was just before step 2. If it is somewhere else but wholly in view, criterion 5 is not run, and names the window with both places, because the check does not see what `parktest restore` printed. Compare the new place with the line "moved its window … back by itself" from step 4, which must have the same window number. If they differ by more than 1 point, or step 4 printed no such line, count criterion 5 as failed and keep both outputs.
-
-**To stop early, or if something goes wrong:** press Ctrl-C in the second window first, where `parktest` runs, and wait until your windows are back and it has ended. Only then press Ctrl-C in the first window. If you press it there too early, the check says that `parktest` still runs, and keeps the test windows open until it has ended. If a window is missing, run `.build/release/parktest restore`, then `.build/release/gather-windows`, and then `.build/release/parktest plan` to see the displays. Run `restore` before you press Ctrl-C if you want the test windows to return too.
 
 ## Check Another Command
 
@@ -206,7 +221,14 @@ Do not start a test application yourself meanwhile: a position that Test Reopene
 
 Moving the Test Fighter window from outside and reading the titles of test windows need Accessibility for the terminal. Without it, those checks are listed as not run. So is the check for saved window state on a Mac without a `~/Library/Saved Application State` folder. The script never asks for a permission. The test applications themselves need none.
 
-Exit status: `0` all passed, `1` a check failed, `2` some checks could not run. Leaving out fullscreen does not count.
+The results at the end say what passed, failed or could not be checked. `make` itself ends with `2` for every failure. To get the exit status of the check, start it without `make`:
+
+```sh
+make apps live-check-build
+.build/live-check .build/test-apps
+```
+
+Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` if all passed, `1` if a check failed, and `2` if some checks could not run. Leaving out fullscreen does not count.
 
 ## How the Code Is Divided
 
