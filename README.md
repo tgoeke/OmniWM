@@ -85,7 +85,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 ## Work on It
 
-`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `omnipark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it, and how the code is divided.
+`make check` builds everything and runs every test that needs no window. GitHub does the same after every push to `omnipark`, and only a Mac with real displays can do the [live checks](docs/testing.md#what-github-checks). [Testing](docs/testing.md) explains all of it, and how the code is divided. [Releasing](docs/releasing.md) says how a signed version is made.
 
 ## License
 

@@ -32,9 +32,10 @@ cp "$program" "$folder/root/usr/local/bin/"
 cp "$checkout/LICENSE" "$checkout/Installer/Instructions.txt" "$documents/"
 installed="$folder/root/usr/local/bin/gather-windows"
 # The names for a debugger contain the folder of the build. Removing them breaks the signature that makes
-# macOS start the program, so it gets the same kind again, without a certificate.
+# macOS start the program, so it gets the same kind again, without a certificate. With the limits of the hardened
+# runtime, which a signed release has too, so that they are tested.
 strip -S "$installed"
-codesign --force --sign - --identifier omnipark.gather-windows "$installed"
+codesign --force --sign - --options runtime --identifier omnipark.gather-windows "$installed"
 [[ "$(lipo -archs "$installed")" == arm64 ]] || { echo "No package was made: the program is for $(lipo -archs "$installed")." >&2; exit 1; }
 # Whatever the settings of the shell are.
 chmod -R u=rwX,go=rX "$folder/root"

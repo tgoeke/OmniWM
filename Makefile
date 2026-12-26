@@ -7,7 +7,7 @@ SWIFT := xcrun swift
 
 APPS := .build/test-apps
 
-.PHONY: check build test apps package live-check-build live-check clean
+.PHONY: check build test apps package check-signing live-check-build live-check clean
 
 # Opens and moves no window, and creates no display.
 check: build test apps live-check-build
@@ -19,6 +19,7 @@ check: build test apps live-check-build
 	./Scripts/check-log.sh
 	./Scripts/check-skipped-list.sh
 	./Scripts/check-package.sh
+	./Scripts/check-release-scripts.sh
 	@echo "make check passed"
 
 build:
@@ -33,6 +34,10 @@ apps:
 # The installer package of gather-windows, without a signature, in .build/package. It installs nothing.
 package:
 	./Scripts/make-package.sh
+
+# Signs the package of `make check` with certificates made for this test, in a temporary keychain. It takes seconds.
+check-signing:
+	./Scripts/check-signing.sh
 
 live-check-build:
 	mkdir -p .build

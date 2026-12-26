@@ -1,0 +1,80 @@
+# Make a Release
+
+How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniWM/releases). GitHub does the work in [`release.yml`](../.github/workflows/release.yml), the owner approves the signing, and only the owner publishes.
+
+- [Steps](#steps)
+- [What Happens on GitHub](#what-happens-on-github)
+- [What Signing Changes](#what-signing-changes)
+- [When a Step Fails](#when-a-step-fails)
+- [The Keys](#the-keys)
+- [What Is Not Proven](#what-is-not-proven)
+
+## Steps
+
+1. Change the number in `VERSION`, and write what is new in [`Installer/release-notes.md`](../Installer/release-notes.md). Leave the words in `{{…}}` alone.
+2. Push that to `omnipark`, and wait until its check is green.
+3. Tag that commit, and push only the tag:
+
+   ```sh
+   git tag tools-v0.1.0
+   git push origin tools-v0.1.0
+   ```
+
+4. Wait for the first job. **Approve the signing on GitHub** only if you expected this run, and its version and commit, which the summary of the run shows, are the ones that you want. After the approval, the scripts of that commit can use the keys. Without an approval, the run ends after 30 days.
+5. Open the draft on the Releases page, and download the package.
+6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download). Both answers must be right. Connect again.
+7. Install it, as in `INSTALL.md`, and try it.
+8. Edit the draft, turn **Set as the latest release** off, and publish it.
+
+## What Happens on GitHub
+
+| Job | What It Does | What It Can Reach |
+| --- | --- | --- |
+| **check** | First compares the tag with `VERSION`, the `omnipark` branch and the published releases. Then it runs [everything that GitHub checks](testing.md#what-github-checks), and keeps the package that it tested | Nothing secret |
+| **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
+| **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
+
+The wait for Apple is `NOTARY_WAIT` in `release.yml`, 30 minutes. If you make it longer, make `timeout-minutes` of that job longer too. `make check` compares the two.
+
+## What Signing Changes
+
+The program is built once. The one that passed the checks is the one that is signed, but a signature is part of a file. So **the program and the package have other bytes and another checksum than the tested ones.** After signing, [`compare-packages.sh`](../Scripts/compare-packages.sh) checks that the rest is the same:
+
+- the code of the program without its signature, byte for byte. Only the memory size of the part that holds the signature may differ
+- the version, commit and identifier of the program. macOS ties permissions to the identifier
+- every other file, and all owners, permissions and installer rules
+
+Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and the command from `INSTALL.md`.
+
+## When a Step Fails
+
+No failure publishes anything. The message in the run says what is wrong.
+
+| What Happened | What to Do |
+| --- | --- |
+| The tag does not fit `VERSION`, or is not on `omnipark` | Delete the tag, correct it and push it again. Nothing was signed |
+| The version has a release already | Make a new version. A published file is never replaced |
+| No Mac was free, or the network failed | **Re-run failed jobs.** For the signing job, you approve again |
+| Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
+| Apple had no result in time | Run the job again later. It sends the package again |
+| There is a draft already | Look at it. If you do not want it, delete it, then run the last job again |
+| A draft is named **UNFINISHED** | The last job stopped halfway. Delete the draft, then run that job again |
+
+GitHub hides drafts from jobs that may not write. So a published release stops a repeated run at its start, but a draft stops it only in the last job, after another signing. Neither is changed. Two runs for one tag wait for each other.
+
+## The Keys
+
+They are secrets of the GitHub environment `release-signing`, which only tags named `tools-v*` can use, after the approval.
+
+- **In the run,** the certificates go into a temporary keychain with a random password, in a folder that only the job's user can read. The script deletes both when it ends, also after an error or if you cancel the run. A later step does it again, in case the script was killed.
+- **If GitHub stops the whole machine,** nothing is deleted by the script. GitHub throws the machine away after every job, and that is the only protection then.
+- **Never in a command line:** a key or a password. The ID of the key for Apple and the ID of its issuer are, because Apple's tool takes them in no other way. They are useless without the key.
+- **The name on the certificates** is in every signed package, where anyone can read it. The logs leave it out.
+- **When a certificate has expired,** the signing stops and says so. Publish a newly signed version before that.
+
+[`DeveloperIDG2CA.cer`](../Installer/DeveloperIDG2CA.cer) is Apple's public certificate between its root and ours, from [Apple PKI](https://www.apple.com/certificateauthority/). It completes the signature. Nothing is set to be trusted.
+
+## What Is Not Proven
+
+- **Without a network,** macOS can accept the package only because Apple's answer is attached. GitHub checks that it is attached, but its machine is online and has just asked Apple about the same file. Only step 6 above, on a Mac that has never seen the file, tests the rest.
+- **The tests without keys** use certificates made for the test, and stand-ins for GitHub and Apple. They cannot show that the real keys work, or how Apple answers.

@@ -19,3 +19,7 @@ SHA-256 of `gather-windows-{{VERSION}}.pkg`:
 ```text
 {{CHECKSUM}}
 ```
+
+## Source
+
+Built by GitHub from commit [{{COMMIT}}](https://github.com/tgoeke/OmniWM/tree/{{COMMIT}}).

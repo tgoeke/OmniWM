@@ -39,6 +39,7 @@ A run can also fail after about 15 minutes with "The job was not acquired by Run
 | The build, with warnings as errors | Yes | Yes |
 | The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
 | Installing, updating and removing the package | Yes | Never |
+| `make check-signing`, which tries the signing with certificates made for the test | Yes | Yes, except signing the package itself |
 | `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
 
 The last step, "List what did not run", names every skipped test with its reason, or says that the tests did not start. One test is always skipped on GitHub, only to show that the list works.
@@ -57,15 +58,17 @@ This is the only way that `make check` accepts, with the reason in one line of t
 make package
 ```
 
-This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
 
 - **Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit. The package is built from a new copy of that commit, in `.build/package-source`.
 - **To make a new version,** change the number in `VERSION`. It is written nowhere else.
 - **Only packages that were built on GitHub are published,** because a local one names the account that built it.
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
-- **For the people who get it,** [`INSTALL.md`](../INSTALL.md) is the full page, and [`Installer/release-notes.md`](../Installer/release-notes.md) the template for the notes of a release. Before a release, write there what is new, and fill in the version and the checksum.
+- **For the people who get it,** [`INSTALL.md`](../INSTALL.md) is the full page, and [`Installer/release-notes.md`](../Installer/release-notes.md) the template for the notes of a release. Before a release, write there what is new. The rest is filled in when the [release is made](releasing.md).
 
 `make check` compares the commands in `INSTALL.md` with the program. It also builds two versions from a copy of the folder, in `.build/package-check`, and looks into them without installing them. Only GitHub installs, updates and removes them, in a step of [`check.yml`](../.github/workflows/check.yml). No script in this repository installs anything.
+
+`make check-signing` needs the package of `make check`. It uses a temporary keychain and no key of yours, and leaves your list of keychains alone. `make check` also tries the other scripts of a release, with stand-ins for GitHub and Apple.
 
 ## Build the Tools for Live Checks
 

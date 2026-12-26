@@ -1,0 +1,263 @@
+#!/bin/bash
+# Tries the scripts of a release with a throwaway Git repository and stand-ins for GitHub and Apple.
+# No key, no network, and nothing of this Mac changes. check-signing.sh tries the signing itself.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+folder="$(mktemp -d)"
+trap 'rm -rf "${folder:?}"' EXIT
+export GITHUB_REPOSITORY=owner/tools FAKE="$folder/github"
+
+fail() {
+    echo "FAILED: $1" >&2
+    exit 1
+}
+# Usage: stops TEXT COMMAND   The command must fail and say the text.
+stops() {
+    local text="$1" output
+    shift
+    if output="$("$@" 2>&1 < /dev/null)"; then fail "it went on, and should have said: $text"; fi
+    [[ "$output" == *"$text"* ]] || fail "it said: $output, and not: $text"
+}
+
+# GitHub: a list of releases in a file. Like the real one, it hides drafts from a token that may not write.
+mkdir "$folder/bin" "$FAKE"
+cat > "$folder/bin/gh" <<'GH'
+#!/bin/bash
+set -euo pipefail
+[[ "$1" == api ]]
+shift
+method=GET filter=. input="" url=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -X) method="$2"; shift ;;
+        --jq) filter="$2"; shift ;;
+        --input) input="$2"; shift ;;
+        -H) shift ;;
+        --paginate) ;;
+        *) url="$1" ;;
+    esac
+    shift
+done
+echo "$method $url" >> "$FAKE/calls"
+[[ "$(cat "$FAKE/broken" 2> /dev/null)" != "$method $url" ]] || { echo "HTTP 500" >&2; exit 1; }
+base="repos/$GITHUB_REPOSITORY"
+all="$FAKE/releases"
+save() { cat > "$all.new"; mv "$all.new" "$all"; }
+case "$method $url" in
+    "GET $base/commits/tags/"*) jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
+    "GET $base/releases?per_page=100")
+        jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
+    "POST $base/releases")
+        [[ "$GH_TOKEN" == write ]]
+        jq --slurpfile new <(cat) '. + [$new[0] + {id: (length + 1)}]' "$all" | save
+        jq '.[-1] + {upload_url: "https://uploads.example/assets{?name,label}"}' "$all"
+        [[ ! -e "$FAKE/other" ]] || jq '. + [.[-1] + {id: 99}]' "$all" | save ;;
+    "POST https://uploads.example/assets?name="*) cp "$input" "$FAKE/asset"; echo "${url#*=}" > "$FAKE/asset-name"; echo '{"id": 7}' ;;
+    "GET $base/releases/assets/7") cat "$FAKE/asset"; cat "$FAKE/damage" 2> /dev/null || true ;;
+    "PATCH $base/releases/"*)
+        jq --slurpfile new <(cat) --argjson id "${url##*/}" 'map(if .id == $id then . + $new[0] else . end)' "$all" | save
+        jq --argjson id "${url##*/}" '.[] | select(.id == $id) + {html_url: "https://example/draft"}' "$all" ;;
+    *) echo "unexpected: $method $url" >&2; exit 1 ;;
+esac > "$FAKE/answer"
+if [[ "$url" == */assets/7 ]]; then cat "$FAKE/answer"; else jq -r "$filter" "$FAKE/answer"; fi
+GH
+chmod +x "$folder/bin/gh"
+export PATH="$folder/bin:$PATH" GH_TOKEN=read
+echo '[]' > "$FAKE/releases"
+
+echo "- A tag is released only if it fits VERSION, the branch and the releases"
+git init -q --bare "$folder/origin"
+copy="$folder/copy"
+git init -q "$copy"
+mkdir "$copy/Scripts"
+cp Scripts/check-release.sh Scripts/release-state.sh "$copy/Scripts/"
+in_copy() {
+    git -C "$copy" -c user.name=check -c user.email=check@example.invalid -c commit.gpgsign=false \
+        -c core.hooksPath=/dev/null "$@"
+}
+echo 1.2.3 > "$copy/VERSION"
+in_copy add -A
+in_copy commit -q -m first
+in_copy remote add origin "$folder/origin"
+in_copy push -q origin HEAD:refs/heads/omnipark
+good="$(git -C "$copy" rev-parse HEAD)"
+echo "$good" > "$FAKE/tools-v1.2.3"
+check=("$copy/Scripts/check-release.sh")
+"${check[@]}" tools-v1.2.3 > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "a good tag was refused"; }
+stops "VERSION says 1.2.3" "${check[@]}" tools-v1.2.4
+for tag in tools-v1.2 v1.2.3 tools-v1.2.3-rc1 'tools-v1.2.3" or true' ""; do
+    stops "must be like tools-v0.1.0" "${check[@]}" "$tag"
+done
+in_copy commit -q --allow-empty -m "Not pushed"
+git -C "$copy" rev-parse HEAD > "$FAKE/tools-v1.2.3"
+stops "is not on the branch omnipark" "${check[@]}" tools-v1.2.3
+# The branch may have gone on since, but the tag may not have moved.
+in_copy push -q origin HEAD:refs/heads/omnipark
+in_copy checkout -q --detach "$good"
+stops "but this run is for ${good:0:9}" "${check[@]}" tools-v1.2.3
+echo "$good" > "$FAKE/tools-v1.2.3"
+"${check[@]}" tools-v1.2.3 > /dev/null || fail "an older commit of the branch was refused"
+echo '[{"id": 1, "tag_name": "tools-v1.2.3", "name": "old", "draft": false}]' > "$FAKE/releases"
+stops 'already has a release "old"' "${check[@]}" tools-v1.2.3
+echo '[{"id": 1, "tag_name": "tools-v1.2.30", "name": "old", "draft": false}]' > "$FAKE/releases"
+"${check[@]}" tools-v1.2.3 > /dev/null || fail "the release of another version counts"
+echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
+stops "could not be ruled out" "${check[@]}" tools-v1.2.3
+rm "$FAKE/broken"
+
+echo "- A draft has everything, and one that exists is never touched"
+package="$folder/gather-windows-1.2.3.pkg"
+echo "a package" > "$package"
+sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)"
+draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
+export GH_TOKEN=write
+repair() { rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls"; }
+reset() {
+    repair
+    echo "${1:-[]}" > "$FAKE/releases"
+}
+reset
+"${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "no draft was made"; }
+one() { jq -r ".[0].$1" "$FAKE/releases"; }
+[[ "$(jq length "$FAKE/releases")" == 1 && "$(one draft)" == true && "$(one make_latest)" == false &&
+    "$(one tag_name)" == tools-v1.2.3 && "$(one name)" == "gather-windows 1.2.3" ]] || fail "another draft: $(cat "$FAKE/releases")"
+body="$(one body)"
+[[ "$body" == *"$sum"* && "$body" == *"$good"* && "$body" != *"{{"* ]] || fail "the notes lack something: $body"
+cmp "$package" "$FAKE/asset"
+[[ "$(< "$FAKE/asset-name")" == gather-windows-1.2.3.pkg ]] || fail "the file has another name"
+
+for kind in true false; do
+    reset "[{\"id\": 1, \"tag_name\": \"tools-v1.2.3\", \"name\": \"old\", \"draft\": $kind}]"
+    cp "$FAKE/releases" "$folder/before"
+    stops "already has a" "${draft[@]}"
+    cmp "$FAKE/releases" "$folder/before"
+    ! grep -v ^GET "$FAKE/calls" || fail "it changed something"
+done
+reset
+stops "is not the one that was signed" Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "x$sum"
+echo "$good" > "$FAKE/tools-v1.2.4"
+stops "and not gather-windows-1.2.4.pkg" Scripts/draft-release.sh tools-v1.2.4 "$good" "$package" "$sum"
+stops "but this run is for 000000000" Scripts/draft-release.sh tools-v1.2.3 000000000000 "$package" "$sum"
+[[ "$(< "$FAKE/releases")" == "[]" ]] || fail "it made a draft of the wrong thing"
+
+# Whatever fails later, the draft is named so that nobody publishes it, and the next run stops at it.
+unfinished() {
+    stops "$1" "${draft[@]}"
+    [[ "$(one name)" == UNFINISHED* && "$(one draft)" == true ]] || fail "$1: the draft does not look unfinished"
+    repair
+    stops "already has a" "${draft[@]}"
+}
+echo "POST https://uploads.example/assets?name=gather-windows-1.2.3.pkg" > "$FAKE/broken"
+unfinished "was not uploaded"
+reset
+echo more > "$FAKE/damage"
+unfinished "GitHub has another file"
+reset
+touch "$FAKE/other"
+unfinished "something else made one meanwhile"
+reset
+echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
+unfinished "The notes were not added"
+
+echo "- Apple's answers, a wait that is too short and a cancelled run leave no key"
+cat > "$folder/bin/notary" <<'NOTARY'
+#!/bin/bash
+echo "$*" >> "$FAKE/notary-calls"
+env >> "$FAKE/notary-environment"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --key) cat "$2" > "$FAKE/key" ;;
+        submit | wait | info | log) command="$1" ;;
+    esac
+    shift
+done
+id=01234567-89ab-cdef-0123-456789abcdef
+case "$command" in
+    submit) echo "{\"id\": \"$id\"}" ;;
+    wait) [[ ! -e "$FAKE/hang" ]] || { touch "$FAKE/waiting"; exec sleep 60; }; exit 1 ;;
+    info) echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
+    log) echo '{"issues": [{"severity": "error", "path": "a.pkg", "message": "reason of Apple"}]}' ;;
+esac
+NOTARY
+cat > "$folder/bin/staple" <<'STAPLE'
+#!/bin/bash
+[[ ! -e "$SIGNING_FOLDER/notary.p8" ]] || { echo "the key is still there"; exit 1; }
+echo try >> "$FAKE/staple-calls"
+[[ "$(($(wc -l < "$FAKE/staple-calls")))" -ge "$(cat "$FAKE/staple-needs")" ]]
+STAPLE
+chmod +x "$folder/bin/"*
+export NOTARYTOOL="$folder/bin/notary" STAPLER="$folder/bin/staple" STAPLE_TRIES=3 STAPLE_PAUSE=0
+export SIGNING_FOLDER="$folder/signing-keys"
+export NOTARY_KEY_P8="secret line 1
+secret line 2" NOTARY_KEY_ID=ID NOTARY_ISSUER_ID=ISSUER
+notarize=(Scripts/sign-package.sh notarize "$package")
+no_key() { [[ ! -e "$SIGNING_FOLDER" ]] || fail "$1: the folder with the key is left"; }
+
+echo 3 > "$FAKE/staple-needs"
+echo Accepted > "$FAKE/status"
+"${notarize[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "an accepted package failed"; }
+no_key accepted
+grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/output" || fail "the remarks of Apple are missing"
+[[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
+! grep -q "secret line" "$FAKE/notary-calls" "$FAKE/notary-environment" "$folder/output" ||
+    fail "the key was in a command, its environment or the log"
+grep -q -- "--timeout 30m" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
+rm "$FAKE/staple-calls"
+echo 4 > "$FAKE/staple-needs"
+stops "could not be attached" "${notarize[@]}"
+no_key "not attached"
+echo Invalid > "$FAKE/status"
+stops "reason of Apple" "${notarize[@]}"
+stops "did not accept the package: Invalid" "${notarize[@]}"
+no_key refused
+echo "In Progress" > "$FAKE/status"
+stops "no result after 5m" env NOTARY_WAIT=5m "${notarize[@]}"
+no_key "too short"
+stops "NOTARY_WAIT must be like 30m" env NOTARY_WAIT=long "${notarize[@]}"
+stops "is missing" env NOTARY_KEY_P8= "${notarize[@]}"
+touch "$FAKE/hang"
+# As GitHub cancels a step. A script started with & would ignore the first signal, so perl turns it on again.
+for signal in INT TERM; do
+    rm -f "${FAKE:?}/waiting"
+    perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "${notarize[@]}" > "$folder/output" 2>&1 &
+    script=$!
+    for ((i = 0; i < 100; i++)); do [[ ! -e "$FAKE/waiting" ]] || break; sleep 0.1; done
+    [[ -e "$FAKE/waiting" && -e "$SIGNING_FOLDER/notary.p8" ]] || fail "it does not wait for Apple"
+    started=$SECONDS
+    kill -$signal "$script"
+    if wait "$script"; then fail "a cancelled run counts as passed"; fi
+    ((SECONDS - started <= 5)) || fail "a cancelled run went on, and GitHub would have killed it"
+    no_key "cancelled with $signal"
+done
+mkdir "$SIGNING_FOLDER"
+touch "$SIGNING_FOLDER/notary.p8"
+stops "exists already" "${notarize[@]}"
+Scripts/sign-package.sh clean > /dev/null
+no_key "after a killed run"
+mkdir "$folder/mine"
+stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sign-package.sh clean
+[[ -e "$folder/mine" ]] || fail "it deleted another folder"
+
+echo "- In the workflows, only the signing can reach the keys, and only the draft can write"
+workflows() { /usr/bin/ruby -ryaml Scripts/check-workflows.rb "$@"; }
+files=(.github/workflows/release.yml .github/workflows/check.yml)
+workflows "${files[@]}"
+# Each of these mistakes must be seen.
+broken() {
+    cp "${files[@]}" "$folder"
+    sed -i '' -E "$2" "$folder/$1.yml"
+    ! cmp -s "$folder/$1.yml" ".github/workflows/$1.yml" || fail "nothing was broken: $3"
+    stops "$3" workflows "$folder/release.yml" "$folder/check.yml"
+}
+broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "ends before the wait"
+broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
+broken release 's/^  contents: read/  contents: write/' "the token can do more"
+broken release 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+broken release 's/exec (.*) notarize/echo ${{ secrets.NOTARY_KEY_ID }}; \1 notarize/' "a secret is in a command"
+broken release 's/if: always\(\)/if: success()/' "not always deleted"
+broken release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
+broken release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
+broken check 's/(upload-artifact@)[0-9a-f]+/\1v7/' "not fixed to a commit"
+broken check 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+
+echo "The scripts of a release work, and nothing was signed or sent"

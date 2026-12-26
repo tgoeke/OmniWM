@@ -1,0 +1,199 @@
+#!/bin/bash
+# Signs the package of gather-windows, and has Apple notarize it. The release workflow runs it on GitHub.
+# Usage: sign-package.sh sign PACKAGE SIGNED     signs the program in it, and the package
+#        sign-package.sh program PACKAGE SIGNED  signs only the program, for a test
+#        sign-package.sh notarize SIGNED         sends it to Apple, waits, and attaches the answer to the file
+#        sign-package.sh clean                   deletes what a run that was killed may have left
+#
+# SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
+# SIGNING_LIMIT    Seconds for each command that could wait for a person, such as a hidden dialog. Default: 120
+# For signing:     DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD
+# For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
+# NOTARY_WAIT      How long to wait for Apple, such as 30m. Default: 30m
+# STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the seconds between. Default: 5, 15
+# Only for tests:  SIGN_WITHOUT_TIMESTAMP=yes, NOTARYTOOL, STAPLER
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+scripts="$(cd "$(dirname "$0")" && pwd)"
+folder="${SIGNING_FOLDER:?}"
+[[ "$folder" == /* ]] || folder="$PWD/$folder"
+# This folder gets deleted, so it can be no other one by mistake.
+[[ "$folder" == */signing-keys ]] || { echo "::error::SIGNING_FOLDER must be named signing-keys."; exit 1; }
+keychain="$folder/signing.keychain-db"
+limit="${SIGNING_LIMIT:-120}"
+child=""
+
+fail() {
+    echo "::error::$1"
+    exit 1
+}
+
+# Every path here is inside the one folder. The keychain goes first, because macOS also has it in a list.
+clean() {
+    [[ -z "$child" ]] || kill "$child" 2> /dev/null || true
+    if [[ -e "$keychain" ]]; then
+        perl -e 'alarm shift; exec @ARGV' "$limit" security delete-keychain "$keychain" > /dev/null 2>&1 < /dev/null || true
+    fi
+    rm -rf "${folder:?}"
+    [[ ! -e "$folder" ]] || { echo "::error::The folder with the keys could not be deleted."; return 1; }
+    echo "The keys and the temporary keychain are deleted."
+}
+
+# In the background, so that a cancelled run can stop it and still delete the keys.
+background() {
+    "$@" <&0 &
+    child=$!
+    local status=0
+    wait "$child" || status=$?
+    child=""
+    return "$status"
+}
+limited() { background perl -e 'alarm shift; exec @ARGV' "$limit" "$@"; }
+# The command goes through a pipe, because every program can read the arguments of another one.
+keychain_command() { limited security -i < <(printf '%s\n' "$1") > "$folder/output" 2>&1; }
+quoted() {
+    local text="${1//\\/\\\\}"
+    printf '"%s"' "${text//\"/\\\"}"
+}
+# Apple's tools print the name on the certificate.
+without_names() { sed -E 's/(Developer ID (Application|Installer)): [^"”]*/\1: …/g' "$folder/output"; }
+
+start() {
+    [[ ! -e "$folder" ]] || fail "The folder for the keys exists already."
+    mkdir -m 700 "$folder"
+    trap clean EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+}
+
+# Makes the keychain, and sets the hash of the one certificate and the name of the other.
+open_keychain() {
+    local file="$folder/certificates.p12" password identities kind
+    local certificates="${DEVELOPER_ID_P12_BASE64:-}" p12_password="${DEVELOPER_ID_P12_PASSWORD:-}"
+    unset DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD
+    # Without a password, macOS would open a dialog.
+    [[ -n "$certificates" && -n "$p12_password" ]] || fail "The certificates or their password are missing."
+    [[ "$p12_password" != *$'\n'* ]] || fail "The password of the certificates has more than one line."
+    printf '%s' "$certificates" | base64 -D > "$file" || fail "The certificates are not in Base64."
+
+    password="$(openssl rand -hex 32)"
+    keychain_command "create-keychain -p $password $(quoted "$keychain")" || fail "The temporary keychain could not be made."
+    # Without this it could lock itself and ask for its password.
+    keychain_command "set-keychain-settings $(quoted "$keychain")" || fail "The temporary keychain could not be set up."
+    keychain_command "unlock-keychain -p $password $(quoted "$keychain")" || fail "The temporary keychain could not be opened."
+    keychain_command "import $(quoted "$file") -k $(quoted "$keychain") -f pkcs12 -P $(quoted "$p12_password") -T /usr/bin/codesign -T /usr/bin/productsign" ||
+        fail "The certificates could not be read. Is their password the right one?"
+    rm "$file"
+    keychain_command "set-key-partition-list -S apple-tool:,apple: -s -k $password $(quoted "$keychain")" ||
+        fail "The signing programs did not get access to the keys."
+    # Apple's public certificate between the two and Apple's root. This does not make macOS trust anything more.
+    limited security import "$scripts/../Installer/DeveloperIDG2CA.cer" -k "$keychain" < /dev/null > "$folder/output" 2>&1 ||
+        fail "Apple's intermediate certificate could not be added."
+    # codesign looks for that one only in the keychains of this list. Deleting the keychain takes it off the list.
+    # Only on GitHub's own machines, so that a test never changes the list of a real Mac.
+    if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+        local list=() line
+        while IFS= read -r line; do
+            line="${line#*\"}"
+            list+=("${line%\"*}")
+        done < <(security list-keychains -d user)
+        security list-keychains -d user -s "$keychain" ${list[@]+"${list[@]}"}
+    fi
+
+    identities="$(security find-identity "$keychain" | grep -oE '[0-9A-F]{40} "Developer ID (Application|Installer): .*"' | sort -u)" ||
+        fail "The file has no Developer ID certificate with its key."
+    for kind in Application Installer; do
+        [[ "$(grep -c "\"Developer ID $kind: " <<< "$identities")" == 1 ]] ||
+            fail "The file must have exactly one Developer ID $kind certificate with its key."
+        security find-certificate -c "Developer ID $kind: " -p "$keychain" | openssl x509 -noout -checkend 0 > /dev/null ||
+            fail "The Developer ID $kind certificate has expired."
+    done
+    application="$(sed -nE 's/^([0-9A-F]{40}) "Developer ID Application: .*/\1/p' <<< "$identities")"
+    installer="$(sed -nE 's/^[0-9A-F]{40} "(Developer ID Installer: .*)"$/\1/p' <<< "$identities")"
+}
+
+sign() {
+    local what="$1" package="$2" signed="$3" timestamp=--timestamp
+    [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
+    [[ ! -e "$signed" ]] || fail "$signed exists already."
+    start
+    open_keychain
+
+    umask 022
+    local parts="$folder/product/gather-windows.pkg" root="$folder/root" path=./usr/local/bin/gather-windows
+    pkgutil --expand "$package" "$folder/product"
+    mkdir "$root"
+    (cd "$root" && gunzip -c "$parts/Payload" | cpio -idm --quiet)
+    limited codesign --force --options runtime "$timestamp" --identifier omnipark.gather-windows \
+        --keychain "$keychain" --sign "$application" "$root/$path" < /dev/null > "$folder/output" 2>&1 ||
+        { without_names; fail "The program could not be signed."; }
+
+    # The package again, as make-package.sh does it. Only the program and its size and checksum are new.
+    # PackageInfo keeps the size before signing, which macOS uses only to see whether there is enough space.
+    local sum size
+    read -r sum size _ < <(cksum "$root/$path")
+    lsbom "$parts/Bom" | awk -F '\t' -v OFS='\t' -v path="$path" -v size="$size" -v sum="$sum" \
+        '$1 == path { $4 = size; $5 = sum } { print }' > "$folder/list"
+    rm "$parts/Bom" "$parts/Payload"
+    mkbom -i "$folder/list" "$parts/Bom"
+    (cd "$root" && find . | sort | cpio -o --quiet --format odc -R 0:0 | gzip -9n) > "$parts/Payload"
+    pkgutil --flatten "$folder/product" "$folder/unsigned.pkg"
+    if [[ "$what" == program ]]; then
+        mv "$folder/unsigned.pkg" "$signed"
+        return
+    fi
+
+    limited productsign "$timestamp" --keychain "$keychain" --sign "$installer" "$folder/unsigned.pkg" "$folder/signed.pkg" \
+        < /dev/null > "$folder/output" 2>&1 || { without_names; fail "The package could not be signed."; }
+    # Only a warning for productsign, but macOS can refuse such a package later.
+    ! grep -qi "unable to build chain" "$folder/output" || fail "The signature of the package lacks a certificate up to Apple's root."
+    mv "$folder/signed.pkg" "$signed"
+    echo "Signed the program and the package."
+}
+
+notarize() {
+    local package="$1" wait_for="${NOTARY_WAIT:-30m}" key="$folder/notary.p8" id status try
+    # Words, not one name.
+    local notarytool=(${NOTARYTOOL:-xcrun notarytool}) stapler=(${STAPLER:-xcrun stapler})
+    [[ "$wait_for" =~ ^[0-9]+[smh]$ ]] || fail "NOTARY_WAIT must be like 30m, not $wait_for."
+    [[ -n "${NOTARY_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]] || fail "The key for Apple or one of its IDs is missing."
+    start
+    # The two IDs only name the key and are useless without it. notarytool takes them in no other way.
+    local login=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+    printf '%s\n' "$NOTARY_KEY_P8" > "$key"
+    unset NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER_ID
+
+    background "${notarytool[@]}" submit "$package" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
+        { cat "$folder/answer"; fail "The package could not be sent to Apple."; }
+    id="$(jq -r .id "$folder/answer")"
+    [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "Apple gave no number for the submission."
+    echo "Sent to Apple as $id. Waiting up to $wait_for."
+    # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
+    background "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "$wait_for" --output-format json < /dev/null || true
+    background "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
+        fail "Apple did not say what became of $id."
+    status="$(jq -r .status "$folder/answer")"
+    [[ "$status" != "In Progress" ]] || fail "Apple had no result after $wait_for. Run the job again later, or make NOTARY_WAIT longer."
+    background "${notarytool[@]}" log "$id" "${login[@]}" < /dev/null > "$folder/log" || echo "Apple's log could not be read."
+    rm "$key"
+    if [[ "$status" != Accepted ]]; then
+        cat "$folder/log"
+        fail "Apple did not accept the package: $status. Its log is above."
+    fi
+    jq -r '.issues // [] | .[] | "Apple accepted it, but says: \(.severity): \(.path): \(.message)"' "$folder/log" || true
+    # Apple's servers can need a moment before they give out the answer.
+    for ((try = 1; ; try++)); do
+        ! background "${stapler[@]}" staple "$package" < /dev/null || break
+        ((try < ${STAPLE_TRIES:-5})) || fail "Apple accepted the package, but its answer could not be attached."
+        background sleep "${STAPLE_PAUSE:-15}"
+    done
+    echo "Apple accepted the package, and the answer is attached."
+}
+
+case "${1:-}" in
+    sign | program) sign "$1" "$2" "$3" ;;
+    notarize) notarize "$2" ;;
+    clean) clean ;;
+    *) fail "Unknown command: ${1:-none}" ;;
+esac

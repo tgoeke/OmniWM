@@ -3,6 +3,20 @@ name: Check
 on:
   push:
     branches: [omnipark]
+  # As the first job of release.yml, with the tag of the release.
+  workflow_call:
+    inputs:
+      release:
+        type: string
+        required: true
+    outputs:
+      version:
+        value: ${{ jobs.check.outputs.version }}
+      commit:
+        value: ${{ jobs.check.outputs.commit }}
+      checksum:
+        description: SHA-256 of the package that was tested
+        value: ${{ jobs.check.outputs.checksum }}
 
 permissions:
   contents: read
@@ -12,6 +26,10 @@ jobs:
     # The time limit for everything, in minutes. GitHub stops the run after it.
     timeout-minutes: 30
     runs-on: xcode-27
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      commit: ${{ steps.package.outputs.commit }}
+      checksum: ${{ steps.package.outputs.checksum }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     defaults:
@@ -50,9 +68,20 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Is this tag right, and still free?
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: ./Scripts/check-release.sh "$TAG"
+
       - name: Build and run every check
         id: check
         run: make check 2>&1 | tee "$RUNNER_TEMP/check.log"
+
+      # With certificates made for this test, which only this machine trusts, and only here.
+      - name: Try the signing
+        run: ./Scripts/check-signing.sh
 
       # Only here, because it changes the Mac. No script in this repository installs anything.
       - name: Install, update and remove the package of gather-windows
@@ -67,6 +96,7 @@ jobs:
           version="$(< VERSION)"
           # From this commit. The older one comes from the check before.
           make package
+          ./Scripts/check-package-contents.sh ".build/package/gather-windows-$version.pkg" "$(./Scripts/source-version.sh)"
 
           # An owner and a mode that the package does not have. macOS protects /usr/local itself.
           sudo mkdir -p /usr/local/share
@@ -79,7 +109,7 @@ jobs:
           check 0.0.1
           sudo installer -pkg ".build/package/gather-windows-$version.pkg" -target /
           check "$version"
-          [[ "$(gather-windows --version)" == "gather-windows $version (commit ${GITHUB_SHA:0:9})" ]] || fail "$(gather-windows --version)"
+          [[ "$(gather-windows --version)" == "gather-windows $version (commit $(git rev-parse HEAD | cut -c 1-9))" ]] || fail "$(gather-windows --version)"
 
           # The commands of the instructions, with a file that somebody added.
           diff - <(sed -nE 's/^ +(sudo .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
@@ -97,6 +127,27 @@ jobs:
           sudo rm "$documents/notes.txt"
           sudo rmdir /usr/local/share/doc/gather-windows
           check removed
+
+      - name: Name the tested package
+        id: package
+        run: |
+          version="$(< VERSION)"
+          {
+            echo "version=$version"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "checksum=$(shasum -a 256 ".build/package/gather-windows-$version.pkg" | cut -d ' ' -f 1)"
+          } | tee -a "$GITHUB_OUTPUT"
+          echo "Tested: gather-windows $(./Scripts/source-version.sh)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep it for the signing
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-package
+          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
 
       - name: List what did not run
         if: always()

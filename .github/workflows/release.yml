@@ -1,0 +1,124 @@
+name: Release
+
+# Makes a signed draft release of gather-windows. Nothing here publishes it. See docs/releasing.md.
+on:
+  push:
+    tags: ["tools-v*"]
+
+permissions:
+  contents: read
+
+# Two runs for one tag never overlap. The second one waits, and then finds the draft of the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+    with:
+      release: ${{ github.ref_name }}
+
+  # The only job that can reach the keys, after the owner approved it. The steps before and after the two with
+  # keys do not get them. Besides Apple's tools, only GitHub's own actions and Scripts/ of the tagged commit run here.
+  sign:
+    needs: check
+    environment: release-signing
+    # In minutes. It must be longer than NOTARY_WAIT, with 15 minutes for everything else.
+    timeout-minutes: 50
+    runs-on: xcode-27
+    outputs:
+      checksum: ${{ steps.signed.outputs.checksum }}
+    env:
+      # How long to wait for Apple.
+      NOTARY_WAIT: 30m
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      SIGNING_FOLDER: signing-keys
+      PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-package
+          path: tested
+
+      - name: Is this the package that was tested?
+        env:
+          CHECKSUM: ${{ needs.check.outputs.checksum }}
+        run: echo "$CHECKSUM  tested/$PACKAGE" | shasum -a 256 -c -
+
+      # `exec`, so that a cancelled run tells the script itself, which then deletes the keys.
+      - name: Sign
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          mkdir signed
+          exec ./Scripts/sign-package.sh sign "tested/$PACKAGE" "signed/$PACKAGE"
+
+      - name: Have Apple notarize it
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: exec ./Scripts/sign-package.sh notarize "signed/$PACKAGE"
+
+      - name: Leave no key behind
+        if: always()
+        run: |
+          ./Scripts/sign-package.sh clean
+          if security list-keychains | grep -F signing-keys; then echo "::error::The keychain is still listed."; exit 1; fi
+
+      - name: Is it still the tested package, and does macOS accept it?
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          ./Scripts/compare-packages.sh "tested/$PACKAGE" "signed/$PACKAGE" "$VERSION" "$COMMIT"
+          ./Scripts/check-signed-package.sh "signed/$PACKAGE"
+
+      - name: Name the signed package
+        id: signed
+        run: echo "checksum=$(shasum -a 256 "signed/$PACKAGE" | cut -d ' ' -f 1)" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-package
+          path: signed/${{ env.PACKAGE }}
+          if-no-files-found: error
+          overwrite: true
+
+  # The only job that may write to the repository. It has no key, and needs no Mac.
+  draft:
+    needs: [check, sign]
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-package
+          path: signed
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          CHECKSUM: ${{ needs.sign.outputs.checksum }}
+          PACKAGE: signed/gather-windows-${{ needs.check.outputs.version }}.pkg
+        run: ./Scripts/draft-release.sh "$TAG" "$COMMIT" "$PACKAGE" "$CHECKSUM"
