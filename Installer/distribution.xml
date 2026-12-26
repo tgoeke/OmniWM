@@ -10,17 +10,19 @@
     </volume-check>
     <installation-check script="nothingIsReplaced()"/>
     <script><![CDATA[
-// Only looks whether two files exist, and starts no program. Installer shows the message with an OK button, and then
-// the person goes on or quits. On the command line, it is only printed.
+// Only looks whether files exist, and starts no program. Installer shows the message, and then the person goes on or
+// quits. The installer command prints it and goes on. It runs this with administrator rights, as sudo gives them.
 function nothingIsReplaced() {
-    if (!system.files.fileExistsAtPath('/usr/local/bin/gather-windows') ||
-        system.files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist')) {
+    var path = '/usr/local/bin/gather-windows', files = system.files;
+    // Only the second question finds a link whose target is missing. Apple does not document it, so it may be gone one day.
+    var isThere = files.fileExistsAtPath(path) || (typeof files.linkExistsAtPath == 'function' && files.linkExistsAtPath(path));
+    if (!isThere || files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist')) {
         return true;
     }
     my.result.type = 'Warn';
     my.result.title = 'Another program has this name';
-    my.result.message = 'The file /usr/local/bin/gather-windows did not come from this package, and will be replaced if you go on. ' +
-        'Nothing has changed yet. To keep the file, click OK and quit Installer.';
+    my.result.message = 'The file ' + path + ' did not come from this package, and will be replaced if you go on. ' +
+        'To keep it, quit Installer. Nothing has changed yet. In Terminal, the installation goes on without asking.';
     return false;
 }
     ]]></script>

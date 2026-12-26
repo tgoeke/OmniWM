@@ -186,14 +186,20 @@ jobs:
           check removed
 
           # A program that no package installed. On the command line nobody can answer, so it is named and then replaced.
+          remove_all() {
+            sudo rm -rf /usr/local/bin/gather-windows /usr/local/share/doc/gather-windows
+            if pkgutil --pkg-info works.summitcode.omnispacewm.gather-windows > /dev/null 2>&1; then
+              sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
+            fi
+          }
+          # Also after a failure, which stays the result of this step.
+          trap 'status=$?; set +e; remove_all; exit "$status"' EXIT
           echo "stand-in" | sudo tee /usr/local/bin/gather-windows
           sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
           grep -F "Warning - The file /usr/local/bin/gather-windows did not come from this package" "$said" || fail "The installer did not name the other program"
           check "$version"
-          sudo rm /usr/local/bin/gather-windows
-          sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
-          sudo rmdir /usr/local/share/doc/gather-windows
-          sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
+          remove_all
+          trap - EXIT
           check removed
           echo "$CHECKSUM  $package" | shasum -a 256 -c -
 

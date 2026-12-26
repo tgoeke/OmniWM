@@ -48,9 +48,9 @@ Go on only if all 64 characters of the long code match the checksum on the Relea
 
 Double-click the same file and follow the steps. macOS asks for your password. Nothing opens at the end, and nothing runs in the background.
 
-**If it says "Another program has this name",** the file `/usr/local/bin/gather-windows` is there already and did not come from this package. Nothing has changed yet. Click **OK**. Then either go on, which replaces the file, or press Command-Q to quit and keep it.
+**If it says "Another program has this name",** the file `/usr/local/bin/gather-windows` is there already and did not come from this package. Nothing has changed yet. To keep the file, close the message and quit Installer with Command-Q. If you go on, the file is replaced.
 
-**It cannot notice every other program.** If you installed `gather-windows` from a package before, and later put another program or a link in its place, move that away first. With the `installer` command in Terminal nobody can answer: it prints the warning and replaces the file.
+**It cannot notice every other program.** If you installed `gather-windows` from a package before, and later put something else in its place, move that away first. The same goes for a link to a program on another disk. With the `installer` command in Terminal nobody can answer: it prints the warning and replaces the file.
 
 ## 4. Give the Permission
 

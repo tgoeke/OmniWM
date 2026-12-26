@@ -24,7 +24,7 @@ pkgutil --expand-full "$package" "$content"
 info="$content/gather-windows.pkg/PackageInfo"
 attribute() { xmllint --xpath "string($1)" "$2"; }
 
-echo "- Only the program, the license and the instructions, all of them of root, and no script that runs as root"
+echo "- Only the program, the license and the instructions, all of them of root, and no install script"
 cat > "$folder/expected" <<'FILES'
 drwxr-xr-x 0 0 .
 drwxr-xr-x 0 0 ./usr
@@ -100,20 +100,25 @@ attribute '//script' "$rules" > "$folder/rule.js"
 cat >> "$folder/rule.js" <<'STAND_IN'
 ObjC.import('Foundation')
 var root
-var system = { files: { fileExistsAtPath: path => $.NSFileManager.defaultManager.fileExistsAtPath(root + path) } }
+var manager = $.NSFileManager.defaultManager
+var system = { files: {
+    fileExistsAtPath: path => manager.fileExistsAtPath(root + path),
+    linkExistsAtPath: path => ObjC.unwrap(manager.destinationOfSymbolicLinkAtPathError(root + path, null)) !== undefined
+} }
 var my = { result: {} }
 function run(arguments) {
     root = arguments[0]
+    if (arguments[1] == 'without links') { delete system.files.linkExistsAtPath }
     return [nothingIsReplaced(), my.result.type, my.result.title, my.result.message].join('|')
 }
 STAND_IN
 place="$folder/mac/usr/local/bin/gather-windows"
 receipt="$folder/mac/var/db/receipts/$id.plist"
 mkdir -p "$(dirname "$place")" "$(dirname "$receipt")"
-# Usage: rule asks|"asks nothing" WHAT
+# Usage: rule asks|"asks nothing" WHAT ["without links"]
 rule() {
     local answer
-    answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac")" || fail "the rule fails with $2"
+    answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac" "${3:-}")" || fail "the rule fails with $2"
     if [[ "$1" == asks ]]; then
         [[ "$answer" == "false|Warn|Another program has this name|The file /usr/local/bin/gather-windows "*"will be replaced"* ]]
     else
@@ -132,7 +137,12 @@ rmdir "$place"
 ln -s /bin/ls "$place"
 rule asks "a link"
 rm "$place"
+ln -s /no/such/program "$place"
+rule asks "a link without its target"
+rule "asks nothing" "a macOS that cannot look for links" "without links"
 touch "$receipt"
+rule "asks nothing" "a link and a receipt of ours"
+rm "$place"
 rule "asks nothing" "only an old receipt"
 
 echo "- The checks of the built program also pass for the one in the package"
