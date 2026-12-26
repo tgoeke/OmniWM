@@ -78,13 +78,13 @@ If it still asks for the permission, quit Terminal, open it again and repeat the
 
 ## 6. Bring the Windows Back
 
-**Save your work first. There is no undo,** but you can drag the windows afterwards. Then run:
+**Save your work first. There is no undo,** but you can drag the windows afterwards. A window that is too large for the display gets smaller. Do not touch the windows until the result appears, usually within eight seconds. Run:
 
 ```sh
 gather-windows
 ```
 
-Do not touch the windows until the result appears, usually within eight seconds. If one is still missing, look behind the others.
+If one is still missing, look behind the others.
 
 ## What It Cannot Do
 

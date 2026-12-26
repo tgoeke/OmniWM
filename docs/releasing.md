@@ -81,7 +81,7 @@ No failure publishes anything. The message in the run says what is wrong.
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |
 | The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
-| GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Choose **Re-run all jobs**, and delete an unfinished draft first |
+| GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Delete an unfinished draft, then choose **Re-run all jobs** |
 | The tag moved during the run | Delete an unfinished draft. Find out who moved the tag, then make a new version |
 | Apple had no result in time | Run the job again later. It sends the package again |
 | There is a draft already | Look at it. If you do not want it, delete it, then run the last job again |

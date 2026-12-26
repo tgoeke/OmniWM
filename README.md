@@ -30,13 +30,13 @@ The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tg
 gather-windows --dry-run
 ```
 
-This counts windows and moves nothing. Then move those out of reach. **There is no undo, and a window that is too large gets smaller:**
+This counts windows and moves nothing. Then move those out of reach, and do not touch the windows until it ends, usually within about eight seconds. **There is no undo, and a window that is too large gets smaller:**
 
 ```sh
 gather-windows
 ```
 
-Do not touch the windows until it ends, usually within about eight seconds. It checks only the desktops (Spaces) that your displays show now, and skips minimized and fullscreen windows. [Rescue command](docs/gather-windows.md) has every option, limit and exit status.
+It checks only the desktops (Spaces) that your displays show now, and skips minimized and fullscreen windows. [Rescue command](docs/gather-windows.md) has every option, limit and exit status.
 
 ## Install
 
@@ -60,12 +60,12 @@ Your terminal needs a [permission](docs/gather-windows.md#the-permission) to con
 
 First read [Before You Start](docs/parktest.md#before-you-start). macOS can move **any** window that is not wholly on one display, and `parktest` returns only those that it chose for the test.
 
+`plan` says where the parking display would go, and changes nothing. `own` hides test windows for 20 seconds, and hides none of yours. To stop, press Ctrl-C once and wait until it ends.
+
 ```sh
 parktest plan
 parktest own
 ```
-
-`plan` says where the parking display would go, and changes nothing. `own` hides test windows for 20 seconds, and hides none of yours. To stop, press Ctrl-C once and wait until it ends.
 
 If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md) of the last run of either command. Logs never contain window titles, and stay on your Mac. If a wait is too short for your Mac, change it in the [settings](docs/settings.md).
 

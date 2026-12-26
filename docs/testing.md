@@ -54,13 +54,14 @@ This is the only way that `make check` accepts, with the reason in one line of t
 
 ## Make the Package
 
+**Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit. The package is built from a new copy of that commit, in `.build/package-source`.
+
 ```sh
 make package
 ```
 
 This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
 
-- **Commit your changes first.** With uncommitted changes, also new files, it stops and names them, because `gather-windows --version` prints the commit. The package is built from a new copy of that commit, in `.build/package-source`.
 - **To make a new version,** change the number in `VERSION`. It is written nowhere else.
 - **Only packages that were built on GitHub are published,** because a local one names the account that built it.
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
@@ -72,7 +73,7 @@ This builds an installer package with `gather-windows`, the license and the [ins
 
 ## Build the Tools for Live Checks
 
-`ospark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. So build everything first, in the main folder of this repository:
+`ospark-check` measures what `gather-windows`, `parktest` and other commands really do to the windows. It uses the `gather-windows` and `parktest` that were built beside it, not installed ones. So build everything first, in the main folder of this repository. The build replaces the `parktest` there. If you have used that one, first follow [Before You Update or Remove](parktest-restore.md#before-you-update-or-remove), with `.build/release/` in place of `~/.local/bin/`.
 
 ```sh
 make apps
@@ -171,8 +172,8 @@ If nothing changes any more, run `pkill -9 -x parktest` in another window of the
 About ten minutes in all. Do not use the Mac during a run. The screens may blink.
 
 1. If a `parktest` is running, wait until it ends. Save your work, quit OmniSpaceWM or OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
-2. In the main folder of this repository, [build everything](#build-the-tools-for-live-checks).
-3. Follow [Before You Update or Remove](parktest-restore.md#before-you-update-or-remove), with `.build/release/` in place of `~/.local/bin/`. Go on when `parktest-positions.json` is not there any more.
+2. Before you build, follow [Before You Update or Remove](parktest-restore.md#before-you-update-or-remove), with `.build/release/` in place of `~/.local/bin/` if you ran `parktest` from there. Go on when `parktest-positions.json` is not there any more.
+3. In the main folder of this repository, [build everything](#build-the-tools-for-live-checks).
 4. Run `.build/release/ospark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
 5. Go on only if every numbered line begins with `passed`, the count at the end is `0 failed, 0 not run`, and your windows are where they were. Other lines can follow. On the desk setup in [Tested Configurations](https://github.com/tgoeke/OmniSpaceWM/blob/docs/tested-configurations.md), expect one under `parktest said:` that the U32J59x moved by 1920 points and was put back. That is no failure. Otherwise stop here and keep the output.
 6. Do the same with `--windows 100`, and check the same things.

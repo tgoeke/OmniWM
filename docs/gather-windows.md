@@ -10,13 +10,13 @@ Save your work. If the window is on another desktop (Space), switch to that one 
 gather-windows --dry-run
 ```
 
-Move the windows that are out of reach. There is no undo, and a window that is too large for the display gets smaller:
+Move the windows that are out of reach, and leave the windows alone until the command ends. There is no undo, and a window that is too large for the display gets smaller:
 
 ```sh
 gather-windows
 ```
 
-Leave the windows alone until the command ends. With the default [settings](settings.md#rescue-gather-windows), a rescue takes about eight seconds at most, and the command gives up after 9.5 seconds if macOS itself does not answer.
+With the default [settings](settings.md#rescue-gather-windows), a rescue takes about eight seconds at most, and the command gives up after 9.5 seconds if macOS itself does not answer.
 
 To install the command, see the [README](../README.md#install). If you have the installer package, [Install and Use `gather-windows`](../INSTALL.md) explains it from the download to the removal, and what each message means. To build and try only this one, without installing it, run in the main folder of this repository:
 

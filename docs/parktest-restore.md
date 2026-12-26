@@ -19,7 +19,7 @@ Do this while the version that you have is still installed. Another version cann
    - `~/Library/Application Support/omnispacewm/ospark`
    - `~/Library/Application Support/omnipark`, which versions from before the renaming used
 3. If neither has a file whose name begins with `parktest-positions`, nothing is saved. You can update or remove.
-4. Otherwise, copy those files to a new folder of your own. Also copy `gather-windows` and `parktest` from `~/.local/bin` to it, so that you keep the version that saved them.
+4. Otherwise, make a new folder of your own with a subfolder for each of the two places, because their files can have the same names. Copy the files of each place to its subfolder. Also copy `gather-windows` and `parktest` from `~/.local/bin` to the new folder, so that you keep the version that saved them.
 5. Run the installed version:
 
    ```sh
