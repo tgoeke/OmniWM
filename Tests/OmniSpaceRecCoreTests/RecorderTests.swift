@@ -28,7 +28,7 @@ import Testing
 
     @Test func startsWithFactsAndAFullSnapshot() {
         #expect(journal.kinds == [.start, .snapshot])
-        #expect(journal.records[0].omniwmVersion == "0.9.6" && journal.records[0].protocolVersion == 25)
+        #expect(journal.records[0].appVersion == "0.9.6" && journal.records[0].protocolVersion == 25)
     }
 
     @Test func heartbeatEverySixtySecondsIsAnEmptyDiff() {
@@ -137,7 +137,7 @@ import Testing
         recorder.tick()
         #expect(journal.kinds == [.start, .snapshot, .gap, .gap, .gap, .snapshot])
         let gaps = journal.records.filter { $0.kind == .gap }
-        #expect(gaps.map(\.reason) == ["transport_failure", "omniwm_not_running", "omniwm_not_running"])
+        #expect(gaps.map(\.reason) == ["transport_failure", "app_not_running", "app_not_running"])
         #expect(gaps[0].from == FakeClock.epoch + 20 && gaps[0].to == FakeClock.epoch + 5000)
         #expect(gaps[2].from == FakeClock.epoch + 5000 && gaps[2].to == FakeClock.epoch + 7000)
     }

@@ -35,13 +35,13 @@ import Testing
         #expect(r.skippedLines == 2)
         #expect(r.unusableDiffs == 0)
         #expect(r.evaluatedSnapshots == 9)
-        #expect(r.gaps == [.init(from: t + 30_000, to: t + 40_000, reason: "omniwm_unavailable")])
+        #expect(r.gaps == [.init(from: t + 30_000, to: t + 40_000, reason: "app_unavailable")])
         #expect(r.evaluatedMs == 40_000)
         let marker = try #require(r.markers.first)
         #expect(marker.anomalies.count == 5)
         #expect(marker.windowChanges == 4 && marker.workspaceSwitches == 1 && marker.evaluatedSnapshots == 6)
         let text = r.text()
-        for part in ["leaked: 1", "misplaced", "TYPE-C (2)", "example.synthetic.app103", "Skipped lines: 2", "omniwm_unavailable", "hotkey"] {
+        for part in ["leaked: 1", "misplaced", "TYPE-C (2)", "example.synthetic.app103", "Skipped lines: 2", "app_unavailable", "hotkey"] {
             #expect(text.contains(part), "\(part)")
         }
         #expect(try JSONDecoder().decode(DoctorReport.self, from: JSONEncoder().encode(r)) == r)

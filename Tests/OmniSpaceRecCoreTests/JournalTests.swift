@@ -7,7 +7,7 @@ import Testing
         try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
     }
 
-    private func read(_ folder: TemporaryFolder) throws -> (records: [Record], skipped: Int) {
+    private func read(_ folder: TemporaryFolder) throws -> (records: [Record], skipped: SkippedLines) {
         var records: [Record] = []
         let skipped = try JournalReader.forEach(in: folder.journal) { records.append($0) }
         return (records, skipped)
@@ -64,15 +64,15 @@ import Testing
         _ = try journal.append([Synthetic.mark(1), Synthetic.mark(2)])
         let handle = try FileHandle(forWritingTo: folder.current)
         try handle.seekToEnd()
-        try handle.write(contentsOf: Data(#"{"schema":1,"t":3,"ki"#.utf8))
+        try handle.write(contentsOf: Data(#"{"schema":2,"t":3,"ki"#.utf8))
         try handle.close()
         // AC1.4: readable before any repair.
         #expect(try read(folder).records.map(\.t) == [1, 2])
-        #expect(try read(folder).skipped == 1)
+        #expect(try read(folder).skipped.total == 1)
         #expect(try journal.append([Synthetic.mark(4)]).foreignWrite)
         let after = try read(folder)
         #expect(after.records.map(\.t) == [1, 2, 4])
-        #expect(after.skipped == 1)
+        #expect(after.skipped.total == 1)
     }
 
     @Test func completeLastLineWithoutNewlineIsKept() throws {
@@ -82,7 +82,7 @@ import Testing
         #expect(truncate(folder.current.path, off_t(size - 1)) == 0)
         _ = try journal.append([Synthetic.mark(2)])
         let after = try read(folder)
-        #expect(after.records.map(\.t) == [1, 2] && after.skipped == 0)
+        #expect(after.records.map(\.t) == [1, 2] && after.skipped.total == 0)
     }
 
     @Test func skipsAndCountsUnusableLines() throws {
@@ -92,19 +92,56 @@ import Testing
         data += Data([0xFF, 0xFE, 0x0A])
         data += Data("""
         not json
-        {"schema":1,"t":2,"kind":"future"}
-        {"schema":2,"t":2,"kind":"mark"}
-        {"schema":1,"t":2,"kind":"snapshot"}
-        {"schema":1,"t":9223372036854775807,"kind":"mark"}
+        {"schema":2,"t":2,"kind":"future"}
+        {"schema":3,"t":2,"kind":"mark"}
+        {"schema":2,"t":2,"kind":"snapshot"}
+        {"schema":2,"t":9223372036854775807,"kind":"mark"}
 
-        {"schema":1,"t":3,"kind":"mark","unknownField":true}
+        {"schema":2,"t":3,"kind":"mark","unknownField":true}
 
         """.utf8)
         data += Data(repeating: 0x61, count: JournalReader.maxLineBytes + 1) + Data([0x0A])
         try data.write(to: folder.current)
         let result = try read(folder)
         #expect(result.records.map(\.t) == [1, 3])
-        #expect(result.skipped == 7)
+        #expect(result.skipped == SkippedLines(total: 7, otherFormat: 1))
+    }
+
+    /// The first version of the format named things differently. Its lines are counted, left as they are, and never read.
+    @Test func explainsAJournalInTheOldFormat() throws {
+        let folder = try TemporaryFolder(), now: Int64 = 100_000
+        let old = Data("""
+        {"kind":"start","omniwmVersion":"0.9.6","protocolVersion":25,"recorderVersion":"0.1.0","schema":1,"t":1000}
+        {"from":1000,"kind":"gap","reason":"omniwm_not_running","schema":1,"t":2000,"to":2000}
+
+        """.utf8)
+        _ = try Journal(directory: folder.journal)
+        try old.write(to: folder.current)
+
+        let report = try Doctor.report(directory: folder.journal, hours: 1, now: now)
+        #expect(report.exitStatus == 2 && report.skippedLines == 2 && report.gaps.isEmpty && report.firstRecord == nil)
+        #expect(report.text().contains("2 of the skipped lines are in another version of the recording format"))
+        func status() -> Status {
+            Status.collect(directory: folder.journal, agent: LaunchAgent(folder: folder.root, runner: ScriptedRunner { _ in .exited(1) }),
+                           locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), now: now)
+        }
+        #expect(status().text.contains("Unreadable lines: 2, 2 of them in another version of the recording format"))
+        #expect(status().lastRecordAge == nil && status().lastGapReason == nil)
+
+        _ = try Journal(directory: folder.journal).append([Synthetic.mark(now)])
+        #expect(try read(folder).records.map(\.t) == [now])
+        #expect(try Data(contentsOf: folder.current).starts(with: old))
+        #expect(try !Doctor.report(directory: folder.journal, hours: 1, now: now).markers.isEmpty)
+    }
+
+    @Test func recordsUseTheNewNames() throws {
+        let folder = try TemporaryFolder()
+        var start = Record(t: 1, kind: .start)
+        (start.appVersion, start.appBundleId) = ("1.0", RunningAppLocator.bundleId)
+        _ = try Journal(directory: folder.journal).append([start])
+        #expect(try String(contentsOf: folder.current, encoding: .utf8)
+            == #"{"appBundleId":"works.summitcode.omnispacewm","appVersion":"1.0","kind":"start","schema":2,"t":1}"# + "\n")
+        #expect(OmniSpaceFailure.notRunning.rawValue == "app_not_running")
     }
 
     @Test func reportsForeignWritesAndRotation() throws {
@@ -178,7 +215,7 @@ import Testing
         let folder = try TemporaryFolder()
         await writeFromFourProcesses(to: folder, maxBytes: 4 * 1024 * 1024)
         let result = try read(folder)
-        #expect(result.skipped == 0)
+        #expect(result.skipped.total == 0)
         for id: Int64 in 1 ... 4 {
             #expect(result.records.map(\.t).filter { $0 / 1000 == id } == (0 ..< 200).map { id * 1000 + $0 })
         }
@@ -188,12 +225,12 @@ import Testing
         let folder = try TemporaryFolder(), limit = 60_000
         async let writing: Void = writeFromFourProcesses(to: folder, maxBytes: limit)
         for _ in 0 ..< 100 {
-            #expect(try read(folder).skipped == 0)
+            #expect(try read(folder).skipped.total == 0)
             try await Task.sleep(for: .milliseconds(10))
         }
         await writing
         let result = try read(folder)
-        #expect(result.skipped == 0)
+        #expect(result.skipped.total == 0)
         #expect(FileManager.default.fileExists(atPath: folder.previous.path))
         for url in [folder.current, folder.previous] { #expect(try Data(contentsOf: url).count <= limit) }
         // The retained records of each writer are its last ones, without holes.

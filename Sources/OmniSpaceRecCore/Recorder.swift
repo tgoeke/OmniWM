@@ -152,9 +152,9 @@ public final class Recorder {
     private func startRecord() -> Record {
         var record = Record(t: clock.wall(), kind: .start)
         record.recorderVersion = OmniSpaceRec.version
-        record.omniwmVersion = recordedFacts.version?.version
+        record.appVersion = recordedFacts.version?.version
         record.protocolVersion = recordedFacts.version?.protocolVersion
-        record.omniwmBundleId = recordedFacts.bundleId
+        record.appBundleId = recordedFacts.bundleId
         return record
     }
 

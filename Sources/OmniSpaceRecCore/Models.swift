@@ -159,14 +159,15 @@ public struct SnapshotDiff: Codable, Equatable, Sendable {
 /// One line of the journal. Encoded flat: `schema`, `t`, `kind`, then only the fields that kind uses.
 public struct Record: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case start, snapshot, diff, mark, anomaly, gap }
-    public static let currentSchema = 1
+    /// Version of the recording format. Raise it when a field or a fixed code changes its name or meaning.
+    public static let currentSchema = 2
     public var schema = Record.currentSchema
     public var t: Int64
     public var kind: Kind
     /// start: recorder and OmniSpaceWM build facts.
     public var recorderVersion: String?
-    public var omniwmVersion: String?
-    public var omniwmBundleId: String?
+    public var appVersion: String?
+    public var appBundleId: String?
     public var protocolVersion: Int?
     /// snapshot
     public var snapshot: Snapshot?

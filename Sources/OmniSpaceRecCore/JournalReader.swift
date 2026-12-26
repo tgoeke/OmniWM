@@ -1,6 +1,12 @@
 import Darwin
 import Foundation
 
+struct SkippedLines: Equatable {
+    var total = 0
+    /// Of these, lines in a version of the recording format that this program does not read.
+    var otherFormat = 0
+}
+
 /// Streams the previous and current journal files, oldest first, skipping lines it cannot use.
 enum JournalReader {
     static let maxLineBytes = 16 * 1024 * 1024
@@ -8,14 +14,15 @@ enum JournalReader {
     /// Timestamps outside this range are treated as corrupt, which also keeps later arithmetic from overflowing.
     private static let plausibleTimes: ClosedRange<Int64> = 0 ... 100_000_000_000_000
 
-    /// Returns the number of skipped lines. A missing folder or file reads as empty.
-    static func forEach(in directory: URL, _ body: (Record) throws -> Void) throws -> Int {
-        var skipped = 0
+    /// Returns the skipped lines. A missing folder or file reads as empty.
+    static func forEach(in directory: URL, _ body: (Record) throws -> Void) throws -> SkippedLines {
+        var skipped = SkippedLines()
         let decoder = JSONDecoder()
         for file in try openFiles(directory) {
             try forEachLine(file) { line in
                 guard let line, let record = try? decoder.decode(Record.self, from: line), isUsable(record) else {
-                    skipped += 1
+                    skipped.total += 1
+                    if let line, isOtherFormat(line, decoder) { skipped.otherFormat += 1 }
                     return
                 }
                 try body(record)
@@ -73,6 +80,12 @@ enum JournalReader {
             extend(rest)
         }
         try finishLine()
+    }
+
+    /// Other versions can lack fields that this one needs, so only the version itself is read.
+    private static func isOtherFormat(_ line: Data, _ decoder: JSONDecoder) -> Bool {
+        struct Version: Decodable { var schema: Int }
+        return (try? decoder.decode(Version.self, from: line)).map { $0.schema != Record.currentSchema } ?? false
     }
 
     private static func isUsable(_ r: Record) -> Bool {

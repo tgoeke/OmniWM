@@ -13,7 +13,7 @@ public enum Doctor {
         guard hours > 0, hours <= maxHours else { throw DoctorError.invalidHours }
         var replay = Replay(from: now - Int64(hours * 3_600_000), to: now)
         let skipped = try JournalReader.forEach(in: directory) { replay.consume($0) }
-        return replay.finish(skippedLines: skipped)
+        return replay.finish(skipped)
     }
 }
 
@@ -156,7 +156,7 @@ private struct Replay {
         cursor = (max(cursor?.t ?? t, t), nil)
     }
 
-    mutating func finish(skippedLines: Int) -> DoctorReport {
+    mutating func finish(_ skipped: SkippedLines) -> DoctorReport {
         advance(to: to)
         let replayed = closed + open
         let unmatched = recorded.filter { r in !replayed.contains { Self.sameOccurrence($0, r) } }
@@ -193,18 +193,21 @@ private struct Replay {
             evaluatedSnapshots: evaluated, suppressedSnapshots: suppressed,
             inconclusiveSnapshots: observations.count - evaluated - suppressed,
             inconclusiveWindows: inconclusiveWindows, unknownConditionSnapshots: unknownConditions,
-            skippedLines: skippedLines, unusableDiffs: unusableDiffs,
-            notes: notes(occurrences),
+            skippedLines: skipped.total, unusableDiffs: unusableDiffs,
+            notes: notes(occurrences, skipped),
             exitStatus: !occurrences.isEmpty ? 1 : evaluated == 0 ? 2 : 0
         )
     }
 
-    private func notes(_ occurrences: [DoctorReport.Occurrence]) -> [String] {
+    private func notes(_ occurrences: [DoctorReport.Occurrence], _ skipped: SkippedLines) -> [String] {
         var notes = ["misplaced is not checked: osctl reports the live window position, not the intended one, "
             + "so there is nothing to compare it with."]
         let recordedOnly = occurrences.count(where: \.recordedOnly)
         if recordedOnly > 0 {
             notes.append("\(recordedOnly) of the anomalies come only from the recorder's own records, because their snapshots could not be replayed.")
+        }
+        if skipped.otherFormat > 0 {
+            notes.append("\(skipped.otherFormat) of the skipped lines are in another version of the recording format, which this osrec cannot read.")
         }
         if let firstRecord, firstRecord - from > Self.maxSilenceMs {
             notes.append("The records start later than the period. Nothing is known about the time before them.")

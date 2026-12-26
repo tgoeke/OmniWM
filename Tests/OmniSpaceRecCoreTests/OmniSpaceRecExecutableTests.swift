@@ -159,7 +159,7 @@ import Testing
             Status.collect(directory: folder, agent: agent, locator: locator, client: OmniSpaceClient(timeoutMs: 10_000), now: now)
         }
         let stopped = status(NothingRunning(), now: 0)
-        #expect(!stopped.isHealthy && stopped.text.contains("not running") && stopped.text.contains("omniwm_not_running"))
+        #expect(!stopped.isHealthy && stopped.text.contains("not running") && stopped.text.contains("app_not_running"))
 
         let lock = try RecorderLock(directory: folder)
         #expect(throws: RecorderDaemonError.self) { try RecorderLock(directory: folder) }

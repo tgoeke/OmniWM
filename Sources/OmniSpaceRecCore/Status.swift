@@ -15,6 +15,8 @@ public struct Status: Equatable, Sendable {
     public var lastMissing: [String]
     public var lastGapReason: String?
     public var skippedLines: Int
+    /// Of the skipped lines, those in another version of the recording format.
+    public var otherFormatLines = 0
     public var journalError: Bool
 
     public static func collect(directory: URL, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
@@ -22,7 +24,7 @@ public struct Status: Equatable, Sendable {
         var status = Status(recorderPid: RecorderLock.holder(directory: directory), agent: agent.state, app: app,
                             journalPath: directory.appendingPathComponent(Journal.currentName).path, lastMissing: [], skippedLines: 0, journalError: false)
         do {
-            status.skippedLines = try JournalReader.forEach(in: directory) { record in
+            let skipped = try JournalReader.forEach(in: directory) { record in
                 status.lastRecordAge = max(0, now - record.t)
                 switch record.kind {
                 case .snapshot, .diff:
@@ -32,6 +34,7 @@ public struct Status: Equatable, Sendable {
                 case .start, .mark, .anomaly: break
                 }
             }
+            (status.skippedLines, status.otherFormatLines) = (skipped.total, skipped.otherFormat)
         } catch { status.journalError = true }
         return status
     }
@@ -54,7 +57,7 @@ public struct Status: Equatable, Sendable {
         lines.append("Last record:      " + Self.age(lastRecordAge))
         lines.append("Last observation: " + Self.age(lastObservationAge) + (lastMissing.isEmpty ? "" : ", without " + lastMissing.joined(separator: ", ")))
         if let lastGapReason { lines.append("Last gap:         " + lastGapReason) }
-        if skippedLines > 0 { lines.append("Unreadable lines: \(skippedLines)") }
+        if skippedLines > 0 { lines.append("Unreadable lines: \(skippedLines)" + (otherFormatLines > 0 ? ", \(otherFormatLines) of them in another version of the recording format" : "")) }
         return lines.joined(separator: "\n")
     }
 
