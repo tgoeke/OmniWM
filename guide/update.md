@@ -37,7 +37,7 @@ These steps are for the `OmniSpaceWM` folder from [Build the App](https://github
    make run
    ```
 
-   When the build is ready, this quits the running OmniSpaceWM, replaces the app in `~/Applications` and opens the new one. If the official OmniWM is running, it stops and asks you to quit that app first. If the build fails, the installed app stays as it is. If a later step fails, the app can be missing from `~/Applications`. Then [go back to the old version](#go-back-to-the-old-version).
+   When the build is ready, this quits the running OmniSpaceWM, replaces the app in `~/Applications` and opens the new one. If the official OmniWM is running, it stops and asks you to quit that app first. If the build fails, the installed app stays as it is. If the new app cannot be put in place, the old one is normally put back, or the error says where it is. If the new app does not work, [go back to the old version](#go-back-to-the-old-version).
 6. [Check that the new version is running](#see-which-version-is-running), and that **Issues Detected** does not appear in the status menu.
 
 If a step fails, see [Troubleshooting](https://github.com/tgoeke/OmniSpaceWM/blob/main/CONTRIBUTING.md#troubleshooting) in CONTRIBUTING.md.
