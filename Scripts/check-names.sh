@@ -14,10 +14,13 @@ fail() {
 # The project, the parking display and the domain, in any spelling. The brackets keep this line from finding itself.
 old='omni[-_ .]?park|omniwm[ ]parking|summit[-_ ]?code[-_ ]?works'
 
-# Reads names of files. Prints each line, and each name, that has an old name.
+# The files that Git has or would add. Each name ends with a zero byte, because Git changes unusual names otherwise.
+files() { git ls-files -z -co --exclude-standard; }
+
+# Reads such names. Prints each line, and each name, that has an old name.
 search() {
     local file
-    while IFS= read -r file; do
+    while IFS= read -r -d '' file; do
         [[ -e "$file" ]] || continue
         grep -aEinH -e "$old" -- "$file" || [[ $? -eq 1 ]] || fail "$file could not be read"
         ! grep -Eiq -e "$old" <<< "$file" || echo "The name of $file"
@@ -28,18 +31,26 @@ search() {
 file="$folder/file"
 for name in omni{,-,_,' ',.}park{,-check,Core} Omni{,-}Park OMNI{,_}PARK_SETTINGS "OmniWM"" Parking" com.summitcode{,-}works.x; do
     echo "a $name b" > "$file"
-    [[ -n "$(search <<< "$file")" ]] || fail "not found: $name"
+    [[ -n "$(printf '%s\0' "$file" | search)" ]] || fail "not found: $name"
 done
-echo "nothing" > "$folder/an-omni""park-file"
-[[ -n "$(search <<< "$folder/an-omni""park-file")" ]] || fail "not found in the name of a file"
+# In a repository of its own, also with names that are not ASCII.
+found="$(
+    source Scripts/plain-git.sh
+    mkdir "$folder/repository"
+    cd "$folder/repository"
+    git init -q
+    echo "omni""park" > "Résumé 日本.md"
+    echo "nothing" > "é-omni""park-file"
+    files | search
+)"
+[[ "$found" == *"Résumé 日本.md:1:"* && "$found" == *"The name of é-"* ]] || fail "not found in a file with an unusual name: $found"
 for name in OmniSpaceParkCore ospark OmniWM "OmniSpaceWM Parking" works.summitcode.omnispacewm "OmniWM parks"; do
     echo "a $name b" > "$file"
-    [[ -z "$(search <<< "$file")" ]] || fail "refused: $name"
+    [[ -z "$(printf '%s\0' "$file" | search)" ]] || fail "refused: $name"
 done
 
-# The files that Git has or would add.
-git ls-files -co --exclude-standard > "$folder/files"
-[[ $(wc -l < "$folder/files") -gt 100 ]] || fail "Git did not list the files"
+files > "$folder/files"
+[[ $(tr -dc '\0' < "$folder/files" | wc -c) -gt 100 ]] || fail "Git did not list the files"
 found="$(search < "$folder/files")"
 [[ -z "$found" ]] || fail "old names, which docs/testing.md explains:"$'\n'"$found"
 

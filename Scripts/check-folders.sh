@@ -27,14 +27,19 @@ fail() {
 }
 
 # Usage: expect STATUS TEXT PROGRAM ARGUMENTS   Leaves what it printed in `output`. Also looks at the other files.
+# Status 1 if parktest did nothing, because a real one runs now. Both use the same lock, whatever the home folder is.
 expect() {
-    local wanted="$1" text="$2" program="$3" status=0
+    local wanted="$1" text="$2" program="$3" status=0 folder
     shift 3
     output="$("$guard" "$programs/$program" "$@" 2>&1)" || status=$?
+    [[ "$program $*" != "parktest restore" || "$output" != *"Another parktest is running."* ]] || return 1
     [[ $status -eq $wanted ]] || fail "$program $*: status $status, output: $output"
     [[ "$output" == *"$text"* ]] || fail "$program $*: no \"$text\" in: $output"
-    [[ "$output" != *"$old"* ]] || fail "$program $* used an old folder: $output"
+    for folder in "$home/.config/$old" "$home/Library/Logs/$old" "$support/$old"; do
+        [[ "$output" != *"$folder"* ]] || fail "$program $* used an old folder: $output"
+    done
     [[ "$(others)" == "$before" ]] || fail "$program $* changed a file that is not its own"
+    return 0
 }
 
 # Everything but the files of these tools: the number, mode, size, times and text of each.
@@ -64,16 +69,23 @@ expect 2 "Nothing was moved." gather-windows --dry-run
 [[ "$output" != *"settings file"* ]] || fail "gather-windows found a mistake in another file: $output"
 expect 2 "Nothing was created or changed." parktest plan
 [[ ! -e "$settings" && ! -e "$logs" && ! -e "$saved" ]] || fail "a command that only reads made a file or folder"
-expect 0 "No positions are saved, so there is nothing to restore." parktest restore
-[[ "$(ls -A "$logs")" == *-parktest-*.log ]] || fail "the log of parktest restore is not in $logs"
+all_ran=true
+if expect 0 "No positions are saved, so there is nothing to restore." parktest restore; then
+    [[ "$(ls -A "$logs")" == *-parktest-*.log ]] || fail "the log of parktest restore is not in $logs"
+else
+    all_ran=false
+fi
 
 echo "- With files of their own, they use those"
 mkdir -p "$saved"
 echo "damaged" > "$saved/parktest-positions.json"
-expect 2 "The file was set aside, so the next test can start: $saved/parktest-positions-unusable-" parktest restore
-[[ "$(cat "$saved"/parktest-positions-unusable-*.json)" == damaged ]] || fail "not the right file was set aside"
-expect 0 "$logs/" parktest log
-[[ "$output" == *"The file was set aside"* ]] || fail "parktest log printed another log: $output"
+if expect 2 "The file was set aside, so the next test can start: $saved/parktest-positions-unusable-" parktest restore; then
+    [[ "$(cat "$saved"/parktest-positions-unusable-*.json)" == damaged ]] || fail "not the right file was set aside"
+    expect 0 "$logs/" parktest log
+    [[ "$output" == *"The file was set aside"* ]] || fail "parktest log printed another log: $output"
+else
+    all_ran=false
+fi
 
 echo "- A mistake in their settings file changes no file beside it"
 echo '{ "parking.timeHidden": 9999 }' > "$settings"
@@ -83,7 +95,7 @@ expect 2 "$mistake" parktest plan
 expect 2 "$mistake" ospark-check save
 expect 2 "$mistake" gather-windows --dry-run
 # It names the file that was set aside above.
-expect 1 "$mistake" parktest restore
+! $all_ran || expect 1 "$mistake" parktest restore || all_ran=false
 [[ "$(< "$settings")" == '{ "parking.timeHidden": 9999 }' ]] || fail "a command changed its settings file"
 
 echo "- Without the files of the app, they make none"
@@ -93,4 +105,8 @@ echo '{ "parking.timeHidden": 5 }' > "$settings"
 expect 0 "* parking.timeHidden: 5 s (changed" parktest settings
 [[ "$(ls -A "$home/.config/omnispacewm")" == ospark.json ]] || fail "a command made a file beside its settings"
 
-echo "The commands use only their own files"
+if $all_ran; then
+    echo "The commands use only their own files"
+else
+    echo "NOT RUN: some cases of parktest restore, because a real parktest is running. Run this again when it has ended."
+fi
