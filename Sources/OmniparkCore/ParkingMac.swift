@@ -23,15 +23,16 @@ public protocol ParkingMac: AnyObject {
     var terminalPid: Int32? { get }
 
     // The saved positions
-    /// Written completely before it replaces the one that was read or saved last. False if that is not certain.
-    /// Any other file is kept.
-    func save(_ data: Data) -> Bool
+    /// Written completely before it replaces the one that was read or saved last.
+    func save(_ data: Data) -> SavedChange
+    /// Whether exactly this is saved. Unlike `readSaved`, it does not change which file may be replaced or deleted.
+    func isSaved(_ data: Data) -> Bool
     /// Nil if nothing is saved.
     func readSaved() throws(Unreadable) -> Data?
     /// Only the file that was read or saved last.
-    func deleteSaved() -> SavedDeletion
-    /// Gives the new path, which no file had before. Nil if macOS refuses.
-    func setSavedAside() -> String?
+    func deleteSaved() -> SavedChange
+    /// Only the file that was read or saved last. Also gives the path where it is now, which no file had before.
+    func setSavedAside() -> (change: SavedChange, path: String)
     /// Every file that this or an earlier version set aside. Fails if macOS does not list them all.
     func setAsideFiles() throws(Unreadable) -> [SetAsideFile]
     var savedPath: String { get }
@@ -125,7 +126,7 @@ extension ParkingMac {
     /// Nil if nothing is saved any more.
     func deletionProblem() -> String? {
         switch deleteSaved() {
-        case .deleted: nil
+        case .done: nil
         case .failed: .savedNotDeleted(savedPath)
         case .replaced: .savedReplaced(savedPath)
         }

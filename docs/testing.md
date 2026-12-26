@@ -237,6 +237,7 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 | `OmniparkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
 | `CVirtualDisplay` | The only code that touches the private display classes |
 | `CheckCore` | Compares and judges. It shares only the settings with `gather-windows`, so that a mistake in one is not repeated in the other |
+| `TestAppCore` | Has the rules of the test applications. `SavedPlace` in it looks for the saved positions, for both `parktest` and `omnipark-check` |
 
 - **Logs:** `RunLog` in `OmniparkCore` takes the events and writes them, and `KnownCases` finds the cases among them. It shares nothing with the code that moves windows. `LoggedParkingMac` and `LoggedMac` stand between that code and macOS, and pass every request on unchanged.
 - **Tests** of `gather-windows` and `parktest` use a fake Mac, so they move no real window. It has its own clocks, and stands in for the test applications, sleep and crashes too. The tests of `CheckCore` give it stand-ins for `gather-windows` that are wrong on purpose, with invented windows.

@@ -4,6 +4,7 @@ import OmniparkSettings
 import Testing
 
 @testable import OmniparkCore
+@testable import OmniparkMac
 
 /// The numbers are those of the acceptance criteria in story S1.06. The Mac does not sleep, and
 /// nothing is killed.
@@ -414,18 +415,38 @@ import Testing
         #expect(mac.saves.count == 1 && mac.saved == nil)
     }
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<3)
     func c4_movesNothingIfSavingFails(_ reason: Int) throws {
         switch reason {
         case 0: mac.savesLeft = 0
         case 1: mac.macStart = nil
-        case 2: mac.hidesProcesses = true
-        default: mac.onSave = { [mac] in mac.saved = Data("other".utf8) }
+        default: mac.hidesProcesses = true
         }
         let report = try run()
         #expect(report.status == 2)
         #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
+    }
+
+    /// Another program puts a file there before the new one is read back.
+    @Test func c4_movesNothingAndKeepsTheOtherFileIfItIsNotTheOneThatWasSaved() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = SavedFolder(path: root.path)
+        let (file, other) = (URL(filePath: folder.file), Data("other".utf8))
+        func number() throws -> Int? { try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int }
+        var written: Int?
+        mac.folder = folder
+        mac.onSave = {
+            try? other.write(to: file, options: .atomic)
+            written = try? number()
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains(String.savedReplaced(folder.file)), "\(report.text)")
+        #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
+        #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
+        #expect(try Data(contentsOf: file) == other && written != nil && number() == written)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["parktest-positions.json"])
     }
 
     @Test func c5_savesOnlyWhatIsNeeded() throws {

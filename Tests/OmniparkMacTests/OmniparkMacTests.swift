@@ -167,12 +167,12 @@ import Testing
 
     @Test func c4_savesReplacesAndDeletes() throws {
         #expect(try folder.read() == nil)
-        #expect(folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .done)
         let large = Data(repeating: 7, count: 300_000)
-        #expect(folder.save(large))
+        #expect(folder.save(large) == .done)
         #expect(try folder.read() == large)
         #expect(names == ["parktest-positions.json"])
-        #expect(folder.delete() == .deleted && folder.delete() == .deleted)
+        #expect(folder.delete() == .done && folder.delete() == .done)
         #expect(try folder.read() == nil && names == [])
     }
 
@@ -182,102 +182,84 @@ import Testing
         #expect(chmod(folder.path, 0o777) == 0)
         try Data("half".utf8).write(to: URL(filePath: folder.file + ".new"))
         #expect(chmod(folder.file + ".new", 0o666) == 0)
-        #expect(folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .done)
         #expect(try mode(folder.path) == 0o700 && mode(folder.file) == 0o600)
         #expect(names == ["parktest-positions.json"])
     }
 
     @Test func c4_aFailedSaveKeepsTheEarlierFile() throws {
-        #expect(folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .done)
         // A folder in the way of the new file.
         try FileManager.default.createDirectory(atPath: folder.file + ".new", withIntermediateDirectories: false)
-        #expect(!folder.save(Data("two".utf8)))
+        #expect(folder.save(Data("two".utf8)) == .failed)
         #expect(try folder.read() == Data("one".utf8))
-        #expect(!SavedFolder(path: root.path + "/no/such").save(Data()))
+        #expect(SavedFolder(path: root.path + "/no/such").save(Data()) == .failed)
     }
 
     @Test func c5_followsNoLink() throws {
         let other = root.appending(path: "other")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
         try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: other.path)
-        #expect(!folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .failed)
         try FileManager.default.removeItem(atPath: folder.path)
         try FileManager.default.createDirectory(atPath: folder.path, withIntermediateDirectories: false)
         try Data("other".utf8).write(to: other.appending(path: "file"))
         try FileManager.default.createSymbolicLink(
             atPath: folder.file, withDestinationPath: other.appending(path: "file").path)
         #expect(throws: Unreadable.self) { try folder.read() }
-        #expect(!folder.save(Data("two".utf8)) && folder.delete() == .replaced && folder.setAside(at: Date()) == nil)
+        #expect(folder.save(Data("two".utf8)) == .replaced && folder.delete() == .replaced && folder.setAside(at: Date()).change == .replaced)
         #expect(names == ["parktest-positions.json"])
         #expect(try Data(contentsOf: other.appending(path: "file")) == Data("other".utf8))
     }
 
-    /// `parktest` has read or saved one, and then somebody puts another one there or changes it.
-    @Test(arguments: [true, false]) func c5_keepsAFileThatItDidNotRead(isNew: Bool) throws {
-        func change() throws {
-            if isNew { unlink(folder.file) }
-            try Data("another".utf8).write(to: URL(filePath: folder.file))
+    /// `parktest` has saved one, and then somebody puts another one there, changes it or closes it.
+    @Test(arguments: ["new", "changed", "same length and time", "closed to all"])
+    func c5_leavesAFileThatItDidNotRead(_ kind: String) throws {
+        #expect(folder.save(Data("one".utf8)) == .done)
+        let url = URL(filePath: folder.file)
+        let time = try FileManager.default.attributesOfItem(atPath: folder.file)[.modificationDate]
+        switch kind {
+        case "new": try Data("two".utf8).write(to: url, options: .atomic)
+        case "changed": try Data("another".utf8).write(to: url)
+        case "closed to all": #expect(chmod(folder.file, 0) == 0)
+        default:
+            try Data("two".utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: try #require(time)], ofItemAtPath: folder.file)
         }
-        #expect(folder.save(Data("one".utf8)))
-        try change()
-        #expect(folder.delete() == .replaced && folder.setAside(at: Date()) == nil && names == ["parktest-positions.json"])
-        #expect(try Data(contentsOf: URL(filePath: folder.file)) == Data("another".utf8))
-        // Both are kept.
-        #expect(folder.save(Data("two".utf8)))
-        #expect(try folder.read() == Data("two".utf8))
-        #expect(try folder.setAsideFiles().map(\.data) == [Data("another".utf8)] && names.count == 2)
+        // Reading it back is no permission to delete it.
+        #expect(folder.contains(Data("two".utf8)) == ["new", "same length and time"].contains(kind))
+        #expect(folder.save(Data("three".utf8)) == .replaced && folder.delete() == .replaced)
+        #expect(folder.setAside(at: Date()) == (.replaced, folder.file) && names == ["parktest-positions.json"])
+        #expect(chmod(folder.file, 0o600) == 0)
+        let text = ["changed": "another", "closed to all": "one"][kind] ?? "two"
+        #expect(try Data(contentsOf: url) == Data(text.utf8))
     }
 
     @Test func c5_savesNothingOverAFileThatItNeverRead() throws {
-        #expect(folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .done)
         let other = SavedFolder(path: folder.path)
-        #expect(!other.save(Data("two".utf8)) && other.delete() == .replaced && other.setAside(at: Date()) == nil)
+        #expect(other.save(Data("two".utf8)) == .replaced && other.delete() == .replaced && other.setAside(at: Date()).change == .replaced)
         #expect(try other.read() == Data("one".utf8) && names == ["parktest-positions.json"])
-        #expect(other.delete() == .deleted && names == [])
+        #expect(other.delete() == .done && names == [])
     }
 
     @Test func c9_setsAFileAside() throws {
         for text in ["one", "two"] {
-            #expect(folder.save(Data(text.utf8)))
-            let aside = try #require(folder.setAside(at: Date()))
+            #expect(folder.save(Data(text.utf8)) == .done)
+            let (change, aside) = folder.setAside(at: Date())
+            #expect(change == .done)
             #expect(try Data(contentsOf: URL(filePath: aside)) == Data(text.utf8))
             #expect(try folder.read() == nil && mode(aside) == 0o600)
         }
-        #expect(folder.setAside(at: Date()) == nil)
-    }
-
-    /// As if several programs did it in the same millisecond. Each file has its own text, and none may be lost.
-    @Test func c3_replacesNoFileAlsoWhenSeveralProgramsSetOneAside() throws {
-        #expect(folder.save(Data("first".utf8)) && folder.setAside(at: .distantPast) != nil)
-        let (path, date) = (folder.path, Date())
-        let (programs, files) = (8, 25)
-        DispatchQueue.concurrentPerform(iterations: programs) { program in
-            let folder = SavedFolder(path: path)
-            func setAside() { if (try? folder.read()) != nil { _ = folder.setAside(at: date) } }
-            for file in 0..<files {
-                let own = "\(path)/own-\(program)"
-                try? Data("\(program) \(file)".utf8).write(to: URL(filePath: own))
-                // Until no other program has a file there.
-                var tries = 0
-                while renamex_np(own, folder.file, UInt32(RENAME_EXCL)) != 0, tries < 100_000 {
-                    tries += 1
-                    setAside()
-                }
-                setAside()
-            }
-        }
-        if try folder.read() != nil { _ = folder.setAside(at: date) }
-        let texts = try folder.setAsideFiles().map { String(decoding: try #require($0.data), as: UTF8.self) }
-        #expect(texts.count == programs * files + 1)
-        #expect(Set(texts) == Set((0..<programs).flatMap { program in (0..<files).map { "\(program) \($0)" } } + ["first"]))
+        #expect(folder.setAside(at: Date()).change == .failed)
     }
 
     @Test func c3_theNamesSortByTime() throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         var paths: [String] = []
         for seconds in [0, 0, 0, 1, 1, 60, 86_400, 40_000_000] {
-            #expect(folder.save(Data("x".utf8)))
-            paths.append(try #require(folder.setAside(at: start + TimeInterval(seconds))))
+            #expect(folder.save(Data("x".utf8)) == .done)
+            paths.append(folder.setAside(at: start + TimeInterval(seconds)).path)
         }
         #expect(paths == paths.sorted() && Set(paths).count == paths.count)
         #expect(paths[0].hasSuffix("/parktest-positions-unusable-20270115T080000.000Z.json"))
@@ -287,12 +269,12 @@ import Testing
     /// More than there are milliseconds in a second.
     @Test func c3_findsANameHoweverManyAreTaken() throws {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(folder.save(Data("new".utf8)))
+        #expect(folder.save(Data("new".utf8)) == .done)
         for count in 1...1100 {
             let name = "parktest-positions-unusable-20270115T080000.000Z\(count > 1 ? "_\(count)" : "").json"
             try Data("old".utf8).write(to: URL(filePath: folder.path + "/" + name))
         }
-        let path = try #require(folder.setAside(at: date))
+        let path = folder.setAside(at: date).path
         #expect(path.hasSuffix("/parktest-positions-unusable-20270115T080000.000Z_1101.json"))
         let files = try folder.setAsideFiles()
         #expect(files.count == 1101 && files.allSatisfy { $0.data == Data(($0.path == path ? "new" : "old").utf8) })
@@ -300,7 +282,7 @@ import Testing
 
     @Test func c4_listsOnlyWhatWasSetAside() throws {
         #expect(try folder.setAsideFiles() == [])
-        #expect(folder.save(Data("one".utf8)))
+        #expect(folder.save(Data("one".utf8)) == .done)
         let old = "parktest-positions-unusable.json"
         let near = [
             "parktest-positions-unusable-client-notes.txt", "parktest-positions-unusable copy.json", "parktest-positions-unusable.json~",

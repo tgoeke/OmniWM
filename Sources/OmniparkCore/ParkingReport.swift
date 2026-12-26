@@ -123,9 +123,9 @@ public struct ParkingReport: Equatable, Sendable {
         lines += staying.compactMap { window in
             window.final.map { .leftInView(window.window.application, window: window.window.number, times: window.selfMoves.count, at: $0) }
         }
-        if let note = results.savedNote { lines.append(note) }
         let leftovers = results.appTrial?.leftovers ?? []
         lines += leftovers
+        if let note = results.savedNote { lines.append(note) }
         if !results.isGone {
             lines.append(
                 "The parking display is still there. macOS should remove it when parktest ends, and a physical "
@@ -189,9 +189,9 @@ extension String {
 
     static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
 
-    /// Nobody knows what is in it, so it must not be deleted.
+    /// Nobody knows what is in it now, so it must not be deleted.
     static func savedReplaced(_ path: String) -> String {
-        "Another file has taken the place of the saved positions. It was left there: \(path)"
+        "The file with the saved positions was changed or replaced meanwhile, so it was left as it is: \(path)"
     }
 
     static let savedDamaged = "The saved positions are damaged."

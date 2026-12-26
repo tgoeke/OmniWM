@@ -46,7 +46,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 - **A file that is set aside** gets a new name, `parktest-positions-unusable-` with the date and time in UTC, and a number if that name is taken. It does not hold up a test. If it cannot be set aside, it stays where it is.
 - **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
 - **A file that an earlier version set aside can still be usable.** Then the output says so. If there is no `parktest-positions.json` in the folder, give the file that name, and run `restore` again before the Mac restarts.
-- **If another file takes the place of the saved positions** while `restore` or a test runs, it is kept: it stays there, or gets a name like a file that was set aside. The output of the next `restore` says what is wrong with it.
+- **If another program changes or replaces the file** while `restore` or a test runs, it is left as it is, and the exit status is not `0`. The next `restore` says what is wrong with it.
 - **If a window is out of reach,** run `gather-windows`.
 
 Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnipark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.

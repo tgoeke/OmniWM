@@ -282,7 +282,7 @@ import Testing
 
     @Test func saysOnlyWhatItKnowsAboutSavedPositions() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())").path
-        let (folder, link) = (root + "/omnipark", root + "/link")
+        let (folder, link, broken) = (root + "/omnipark", root + "/link", root + "/broken")
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         defer {
             chmod(folder, 0o700)
@@ -292,6 +292,10 @@ import Testing
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: folder)
         #expect(isSaved(at: folder + "/file") == false && isSaved(at: link + "/file") == nil)
+        // As if the folder above were on a disk that is not there now.
+        try FileManager.default.createSymbolicLink(atPath: broken, withDestinationPath: root + "/none")
+        #expect(isSaved(at: broken + "/file") == nil && isSaved(at: broken + "/omnipark/file") == nil)
+        #expect(isSaved(at: link + "/omnipark/file") == false)
         try Data().write(to: URL(filePath: folder + "/file"))
         #expect(isSaved(at: folder + "/file") == true)
         #expect(chmod(folder, 0) == 0)

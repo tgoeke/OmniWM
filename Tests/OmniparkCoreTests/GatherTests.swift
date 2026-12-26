@@ -490,7 +490,7 @@ import Testing
         ]
         // The saved positions, for parktest restore, and the logs. The lock file stays empty.
         let mayWrite = [
-            "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "renameatx_np(", "mkdir(", ".write("],
+            "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "rename(", "renamex_np(", "mkdir(", ".write("],
             "FileLock.swift": ["O_CREAT", "O_RDWR"],
             // It only passes the text on to LogFile.
             "RunLog.swift": [".write("],

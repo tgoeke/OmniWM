@@ -54,6 +54,7 @@ final class FakeParkingMac: ParkingMac {
     var setAside: Data? { aside.last?.data }
     var cannotRead = false
     var cannotList = false
+    var afterFirstLook: (() -> Void)?
     /// Saves that succeed, and then no more.
     var savesLeft = Int.max
     var canDelete = true
@@ -67,7 +68,7 @@ final class FakeParkingMac: ParkingMac {
     static let start = "6F6B3A52-0000-4000-8000-000000000001"
     static let nextStart = "6F6B3A52-0000-4000-8000-000000000002"
     var macStart: String? = FakeParkingMac.start
-    let pid: Int32 = 0
+    let pid: Int32 = 50
     /// Replaces the normal start of a process. Nil means that it has ended.
     var processStarts: [Int32: Int?] = [:]
     var hidesProcesses = false
@@ -255,37 +256,49 @@ final class FakeParkingMac: ParkingMac {
 
     func lock() -> LockResult { lockResult }
 
-    func save(_ data: Data) -> Bool {
-        guard savesLeft > 0, folder?.save(data) != false else { return false }
+    func save(_ data: Data) -> SavedChange {
+        guard savesLeft > 0 else { return .failed }
+        if let change = folder?.save(data), change != .done { return change }
         savesLeft -= 1
         saved = data
         saves.append(data)
         onSave()
-        return true
+        return .done
     }
+
+    func isSaved(_ data: Data) -> Bool { folder?.contains(data) ?? (saved == data) }
 
     func readSaved() throws(Unreadable) -> Data? {
         if cannotRead { throw Unreadable(reason: "macOS gave error 5") }
+        defer { noteLook() }
         return if let folder { try folder.read() } else { saved }
     }
 
-    func deleteSaved() -> SavedDeletion {
-        guard canDelete else { return folder == nil && saved == nil ? .deleted : .failed }
-        if let folder { return folder.delete() }
-        saved = nil
-        return .deleted
+    /// Between the first look at the files and the second.
+    private func noteLook() {
+        let action = afterFirstLook
+        afterFirstLook = nil
+        action?()
     }
 
-    func setSavedAside() -> String? {
-        guard canSetAside else { return nil }
+    func deleteSaved() -> SavedChange {
+        guard canDelete else { return folder == nil && saved == nil ? .done : .failed }
+        if let folder { return folder.delete() }
+        saved = nil
+        return .done
+    }
+
+    func setSavedAside() -> (change: SavedChange, path: String) {
+        guard canSetAside else { return (.failed, savedPath) }
         if let folder { return folder.setAside(at: date) }
         aside.append(SetAsideFile(path: "/saved/unusable-\(aside.count + 1).json", data: saved))
         saved = nil
-        return aside.last?.path
+        return (.done, aside.last?.path ?? "")
     }
 
     func setAsideFiles() throws(Unreadable) -> [SetAsideFile] {
         if cannotList { throw Unreadable(reason: "macOS gave error 5") }
+        defer { noteLook() }
         return if let folder { try folder.setAsideFiles() } else { aside }
     }
 
@@ -357,7 +370,7 @@ final class FakeParkingMac: ParkingMac {
 
     func openOwnWindows(at frames: [CGRect]) -> [Int] {
         actions.append(.openWindows)
-        for (index, frame) in frames.enumerated() { add(500 + index, app(0, "parktest"), frame) }
+        for (index, frame) in frames.enumerated() { add(500 + index, app(pid, "parktest"), frame) }
         return frames.indices.map { 500 + $0 }
     }
 

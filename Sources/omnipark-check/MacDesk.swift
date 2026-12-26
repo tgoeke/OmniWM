@@ -505,14 +505,13 @@ func readWindows() -> [Window]? {
     }.markingMenuBars(on: readDisplays())
 }
 
-/// Nil if macOS does not say, or if the folder is a link, which `parktest` does not follow.
+/// Nil if macOS does not say. It looks in the same way as `parktest`.
 func isSaved(at path: String) -> Bool? {
-    var about = stat()
-    let folder = (path as NSString).deletingLastPathComponent
-    guard lstat(folder, &about) == 0 else { return errno == ENOENT ? false : nil }
-    guard about.st_mode & S_IFMT == S_IFDIR else { return nil }
-    if lstat(path, &about) == 0 { return true }
-    return errno == ENOENT ? false : nil
+    switch SavedPlace(of: path) {
+    case .present: true
+    case .absent: false
+    case .unknown: nil
+    }
 }
 
 /// In quotes if a shell would take the path for something else.

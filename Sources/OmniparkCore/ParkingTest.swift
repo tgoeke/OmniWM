@@ -357,9 +357,9 @@ public final class ParkingTest {
                     frame: window.frame))
         }
         // Reading it back also proves that it can be understood after a crash.
+        guard let data = try? saved.encoded(), SavedWindows(data) != nil, mac.save(data) == .done else { return false }
         self.saved = saved
-        guard let data = try? saved.encoded(), SavedWindows(data) != nil, mac.save(data) else { return false }
-        return (try? mac.readSaved()) == data
+        return mac.isSaved(data)
     }
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
@@ -370,15 +370,18 @@ public final class ParkingTest {
             return "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
                 + "parktest restore to try again."
         }
+        // Its window may still be hidden.
+        if saved != nil, let testApp = mac.testApp, testApp.end == nil { return .testWindowOpen }
         let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
         guard savedCommand == .apps, !lost.isEmpty, var saved else {
             return mac.deletionProblem()
         }
         saved.windows.removeAll { !lost.contains($0.number) }
-        guard let data = try? saved.encoded(), mac.save(data) else {
-            return "The saved positions could not be updated, so parktest restore would return every window again."
+        switch (try? saved.encoded()).map(mac.save) ?? .failed {
+        case .done: return "The place of each window that is not back is still saved. Run parktest restore to try again."
+        case .failed: return "The saved positions could not be updated, so parktest restore would return every window again."
+        case .replaced: return .savedReplaced(mac.savedPath)
         }
-        return "The place of each window that is not back is still saved. Run parktest restore to try again."
     }
 
     private func openWindows(on displays: [ConnectedDisplay]) throws(Stop) -> [ChosenWindow] {

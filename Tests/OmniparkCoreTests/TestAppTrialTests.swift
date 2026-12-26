@@ -419,6 +419,20 @@ enum Course: CaseIterable {
         #expect(report.lines[0] == "Omnipark Test Fighter is still running. Force-quit it.")
     }
 
+    /// Its window may still be hidden.
+    @Test(arguments: [ParkingCommand.fightsBack(putBack: false), .reopens(putBack: false)])
+    func c6_keepsThePositionsWhileTheApplicationMayBeOpen(_ command: ParkingCommand) throws {
+        (mac.canBeKilled, mac.quitEnd, mac.canDelete) = (false, nil, false)
+        let report = try run(command)
+        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
+        #expect(mac.saved.flatMap(SavedWindows.init)?.windows.count == 1 && !report.text.contains("Delete"))
+        let later = ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run()
+        #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+        mac.endTestApp(.normal)
+        mac.canDelete = true
+        #expect(ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run().status == 0 && mac.saved == nil)
+    }
+
     @Test func c6_saysIfThePositionCannotBeDeleted() throws {
         mac.canForget = false
         let report = try reopen()

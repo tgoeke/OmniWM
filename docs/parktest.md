@@ -29,7 +29,7 @@ After a crash, macOS should remove the parking display and undo its display chan
 | Exit Status | Meaning |
 | --- | --- |
 | `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore. Files that were set aside earlier are only named |
-| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or another one took its place, macOS did not list its folder, or nothing is saved but a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used), whose windows were not returned |
+| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or was changed meanwhile, macOS did not list its folder, or nothing is saved but a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used), whose windows were not returned |
 | `2` | Nothing was moved: the file cannot be used, or `restore` could not run |
 
 If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Read the output after a `0` too: it names every file that was set aside earlier.
@@ -123,7 +123,7 @@ For `own` and `apps`, the output answers three questions with measurements:
 | Exit Status | Meaning |
 | --- | --- |
 | `0` | The test finished, and all three answers are yes. For `fights-back` and `reopens`: the trial finished with a measurement, and every display stayed where it was |
-| `1` | A window or display did not do what it should, even if it was put back, or a test application could not be cleaned up |
+| `1` | A window or display did not do what it should, even if it was put back, or a test application or the saved positions could not be cleaned up |
 | `2` | Nothing was started, or the test ended early or measured nothing, and nothing else went wrong. For `fights-back`, that includes an unknown place of the window at the end |
 
 For `parktest restore`, use [its own table](#exit-status-of-restore). There, `0` can also mean that there was nothing to restore.

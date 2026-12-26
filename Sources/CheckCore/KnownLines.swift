@@ -89,7 +89,7 @@ struct KnownLines {
         "macOS did not say when it started, so the saved windows cannot be told apart from others.",
         "A test window of the last test may still be open, so its place is still saved. If it does not close by itself, quit "
             + "its application. Then run parktest restore again.",
-        "Another file has taken the place of the saved positions. It was left there: @",
+        "The file with the saved positions was changed or replaced meanwhile, so it was left as it is: @",
         "The saved positions have version #, and this parktest uses version #.",
         "The file stays where it is: @",
         "Run parktest restore again once that is corrected.",

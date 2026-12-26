@@ -96,6 +96,10 @@ struct SavedWindows: Codable, Equatable, Sendable {
             // As macOS numbers windows. Any other number would stop the program.
             saved.windows.allSatisfy({ CGWindowID(exactly: $0.number).map { $0 > 0 } ?? false }),
             Set(saved.windows.map(\.number)).count == saved.windows.count,
+            // Otherwise the window would seem to be closed, and its place would be forgotten.
+            // macOS gives no process a higher number, and the last start is in the year 2100.
+            saved.windows.allSatisfy({ (1...99_999).contains($0.pid) }),
+            saved.windows.allSatisfy({ (1...4_102_444_800_000_000).contains($0.processStart) }),
             // Any other text would look like a restart of the Mac.
             UUID(uuidString: saved.macStart) != nil, saved.isConsistent
         else { return nil }
@@ -118,9 +122,10 @@ public struct Unreadable: Error, Equatable {
     public init(reason: String) { self.reason = reason }
 }
 
-public enum SavedDeletion: Sendable {
-    case deleted, failed
-    /// Another file is in its place, and stays there.
+/// What came of saving, moving or deleting the saved positions.
+public enum SavedChange: Sendable {
+    case done, failed
+    /// It is not the file that was read or saved last, or that one has changed since. It stays as it is.
     case replaced
 }
 

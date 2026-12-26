@@ -28,7 +28,7 @@ import Testing
         first.at(time) { [first] in crashed = first.afterCrash() }
         _ = try #require(ParkingTest(command, on: first, settings: Settings())).run()
         let mac = try #require(crashed)
-        #expect(folder.save(try #require(mac.saved)))
+        #expect(folder.save(try #require(mac.saved)) == .done)
         (mac.saved, mac.folder) = (nil, folder)
         return mac
     }
@@ -112,7 +112,7 @@ import Testing
     @Test(arguments: [true, false]) func c1_aFileOfAnotherAccountStays(_ canBeOpened: Bool) throws {
         let mac = try crash()
         if !canBeOpened { #expect(chmod(folder.file, 0) == 0) }
-        mac.folder?.account = geteuid() + 1
+        mac.folder = SavedFolder(path: folder.path, account: geteuid() + 1)
         try confirmTheFileStays(mac, "it belongs to another account")
     }
 
@@ -314,7 +314,7 @@ import Testing
     /// Nobody can tell whether it is hidden, so its place stays saved.
     @Test func c4_keepsOwnWindowsThatMayBeOpen() throws {
         let mac = try crash(.own(putBack: false), at: .seconds(3))
-        mac.add(500, app(0, "parktest"), place)
+        mac.add(500, app(mac.pid, "parktest"), place)
         let before = identity(folder.file)
         for _ in 1...2 {
             let report = restore(mac)
@@ -334,6 +334,19 @@ import Testing
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
         for _ in 1...2 { #expect(restore(mac).status == 1) }
+    }
+
+    /// Otherwise the window would seem to be closed, and its place would be forgotten.
+    @Test(arguments: ["pid", "processStart"], ["-1", "0", "9000000000000000000"])
+    func c4_anImpossibleProcessIsDamage(_ key: String, _ value: String) throws {
+        let mac = try crash()
+        let text = try savedText()
+        let old = "\"\(key)\" : \(key == "pid" ? "1" : "1001")"
+        try #require(text.contains(old))
+        try write(text.replacing(old, with: "\"\(key)\" : \(value)"))
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.text)")
+        for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
     }
 
     @Test(arguments: [0, -1]) func c4_noVersionBelowOneExists(_ version: Int) throws {
@@ -365,27 +378,53 @@ import Testing
         #expect(report.text.contains("could not be listed"))
     }
 
+    /// The same with the real right: the file can be opened by its name.
+    @Test func c4_restoresFromAFolderThatItCannotList() throws {
+        let mac = try crash()
+        #expect(chmod(folder.path, 0o300) == 0)
+        let report = restore(mac)
+        #expect(report.status == 1 && mac.frame(of: 1) == place, "\(report.text)")
+        #expect(report.text.contains("could not be listed") && report.text.contains("this account may not open it"))
+        #expect(chmod(folder.path, 0o700) == 0 && names == [])
+    }
+
     // MARK: Another file comes meanwhile
 
-    /// It comes while `restore` waits for the displays. With `isLeft`, the window does not return, so its place is saved again.
-    @Test(arguments: [true, false]) func c5_neverDeletesAnotherFile(_ isLeft: Bool) throws {
+    /// It happens while `restore` waits for the displays. With `isLeft`, the window does not return, so its place would
+    /// be saved again.
+    @Test(arguments: ["new", "changed", "closed to all"], [true, false])
+    func c5_leavesAnotherOrChangedFileAsItIs(_ kind: String, isLeft: Bool) throws {
         let mac = try crash()
         if isLeft { mac.ignoresMoves = [1] }
         let path = folder.file
-        mac.after(.seconds(1)) {
-            unlink(path)
-            try? Data("another".utf8).write(to: URL(filePath: path))
+        var before: [Int] = []
+        mac.after(.seconds(1)) { [self] in
+            switch kind {
+            case "closed to all": chmod(path, 0)
+            case "new":
+                unlink(path)
+                fallthrough
+            default: try? Data("another".utf8).write(to: URL(filePath: path))
+            }
+            before = identity(path)
         }
         let report = restore(mac)
-        #expect(report.status == 1)
+        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)), "\(report.text)")
+        #expect(!report.text.contains("Still saved"))
         confirmNoAdviceToDelete(report)
-        let texts = try names.map { try String(contentsOfFile: folder.path + "/" + $0, encoding: .utf8) }
-        #expect(texts.contains("another") && texts.count == (isLeft ? 2 : 1), "\(names)")
-        if isLeft {
-            #expect(SavedWindows(try #require(try folder.read()))?.windows.map(\.number) == [1])
-        } else {
-            #expect(names == ["parktest-positions.json"] && report.lines.contains(.savedReplaced(folder.file)), "\(report.text)")
-        }
+        #expect(before != [] && identity(path) == before && names == ["parktest-positions.json"])
+    }
+
+    /// Another program sets it aside between the two looks of `restore`.
+    @Test(arguments: [true, false]) func c4_seesAFileThatIsSetAsideMeanwhile(_ isDamaged: Bool) throws {
+        let mac = try crash()
+        if isDamaged { try write("damaged") }
+        let (path, aside) = (folder.file, folder.path + "/parktest-positions-unusable.json")
+        mac.ignoresMoves = [1]
+        mac.afterFirstLook = { rename(path, aside) }
+        let report = restore(mac)
+        #expect(report.status != 0 && !report.text.contains("nothing to restore"), "\(report.text)")
+        #expect(report.lines.contains("  " + aside) && names.contains("parktest-positions-unusable.json"))
     }
 
     /// The files behind the link can be a copy.

@@ -43,17 +43,18 @@ public struct ParkingRestore {
     public func run() -> ParkingReport {
         if let problem = file.problem { mac.say(problem + "\nThe defaults are used.") }
         if let problem = mac.lockProblem() { return stopped([problem]) }
-        // Before this run sets one aside itself.
+        // In this order, so that a file that is set aside meanwhile is seen at least once. Both before this run sets
+        // one aside itself.
+        let file = SavedFile(on: mac)
         let earlier = EarlierFiles(on: mac)
-        let report = run(after: earlier)
+        let report = run(file, after: earlier)
         return report.adding(
             earlier.lines(savedPath: mac.savedPath, gatherWindows: gatherWindows),
             status: report.status == 0 && earlier.problem != nil ? 1 : nil)
     }
 
-    private func run(after earlier: EarlierFiles) -> ParkingReport {
+    private func run(_ file: SavedFile, after earlier: EarlierFiles) -> ParkingReport {
         let saved: SavedWindows
-        let file = SavedFile(on: mac)
         switch file {
         case .none: return nothingSaved(after: earlier)
         case .unreadable, .otherVersion:
@@ -96,11 +97,14 @@ public struct ParkingRestore {
     }
 
     private func setAside(_ reason: String) -> ParkingReport {
-        let path = mac.setSavedAside()
+        let (change, path) = mac.setSavedAside()
+        let result = switch change {
+        case .done: "The file was set aside, so the next test can start: \(path)"
+        case .failed: "The file could not be set aside. Move it to another folder before the next test: \(path)"
+        case .replaced: String.savedReplaced(path)
+        }
         return stopped([
-            reason,
-            path.map { "The file was set aside, so the next test can start: \($0)" }
-                ?? "The file could not be set aside. Move it to another folder before the next test: \(mac.savedPath)",
+            reason, result,
             "Put the windows back by hand. If one is out of reach, run \(gatherWindows)",
         ])
     }
@@ -395,14 +399,16 @@ public struct ParkingRestore {
         } else {
             var rest = saved
             rest.windows = waiting.map(\.saved)
-            let isSaved = (try? rest.encoded()).map(mac.save) ?? false
-            if !isSaved {
+            let change = (try? rest.encoded()).map(mac.save) ?? .failed
+            if change == .failed {
                 lines.append("The saved positions could not be updated, so the next restore would return every window again.")
             }
             let names = Set(waiting.map(\.saved.application)).sorted().joined(separator: ", ")
             lines.append(
-                "Still saved: \(names). Run parktest restore again. If nothing else helps, quit the application "
-                    + "first. That can interrupt its work, such as copying in Finder. Until then, no other test can start.")
+                change == .replaced
+                    ? .savedReplaced(mac.savedPath)
+                    : "Still saved: \(names). Run parktest restore again. If nothing else helps, quit the application "
+                        + "first. That can interrupt its work, such as copying in Finder. Until then, no other test can start.")
         }
 
         let moved = saved.displays.filter { display in !displays.contains { $0.key == display.key && $0.frame == display.frame } }
