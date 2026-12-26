@@ -82,10 +82,41 @@ final class OmniSpaceSharedFoldersTests: XCTestCase {
     }
 
     func testConnectionHasItsOwnFolder() {
-        guard ProcessInfo.processInfo.environment[IPCSocketPath.environmentKey] == nil else { return }
-        let path = IPCSocketPath.resolvedPath()
-        XCTAssertTrue(path.hasSuffix("/Library/Application Support/works.summitcode.omnispacewm/ipc.sock"), path)
-        XCTAssertFalse(path.contains("com.barut"))
+        for unset in [nil, ""] {
+            let path = IPCSocketPath.resolvedPath(override: unset)
+            XCTAssertTrue(path.hasSuffix("/Library/Application Support/works.summitcode.omnispacewm/ipc.sock"), path)
+            XCTAssertFalse(path.contains("com.barut"))
+        }
+    }
+
+    func testConnectionIsOursAlsoWithAPathThatOmniWMUsesToo() throws {
+        let shared = "/tmp/shared/ipc.sock"
+        let path = IPCSocketPath.resolvedPath(override: shared)
+        XCTAssertEqual(path, "/tmp/shared/ipc.sock.omnispacewm")
+        XCTAssertEqual(IPCSocketPath.secretPath(forSocketPath: path), "/tmp/shared/ipc.sock.omnispacewm.secret")
+
+        let previous = getenv(IPCSocketPath.environmentKey).map { String(cString: $0) }
+        defer {
+            if let previous {
+                setenv(IPCSocketPath.environmentKey, previous, 1)
+            } else {
+                unsetenv(IPCSocketPath.environmentKey)
+            }
+        }
+        setenv(IPCSocketPath.environmentKey, shared, 1)
+        XCTAssertEqual(IPCSocketPath.resolvedPath(), path)
+    }
+
+    func testTerminalSocketsFitForALongAccountName() {
+        let paths = [KittyQuickAccessTerminal.defaultSocketPath(), FootQuickAccessTerminal.defaultSocketPath()]
+        let folder = URL(fileURLWithPath: IPCSocketPath.resolvedPath()).deletingLastPathComponent().path
+        let longFolder = "/Users/" + String(repeating: "a", count: 26)
+            + "/Library/Application Support/works.summitcode.omnispacewm"
+        for path in paths {
+            XCTAssertTrue(path.hasPrefix(folder + "/"), path)
+            let length = (longFolder + path.dropFirst(folder.count)).utf8.count
+            XCTAssertLessThanOrEqual(length, ExternalTerminalProcess.maximumSocketPathLength, path)
+        }
     }
 
     private struct Attributes: Equatable {

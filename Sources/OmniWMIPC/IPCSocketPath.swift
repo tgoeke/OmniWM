@@ -6,10 +6,13 @@ import Foundation
 public enum IPCSocketPath {
     public static let environmentKey = "OMNIWM_SOCKET"
     public static let secretSuffix = ".secret"
+    static let overrideSuffix = ".omnispacewm"
 
-    public static func resolvedPath() -> String {
-        if let override = getenv(environmentKey).map({ String(cString: $0) }), !override.isEmpty {
-            return override
+    public static func resolvedPath(
+        override: String? = getenv(environmentKey).map { String(cString: $0) }
+    ) -> String {
+        if let override, !override.isEmpty {
+            return override + overrideSuffix
         }
 
         return URL.applicationSupportDirectory

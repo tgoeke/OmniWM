@@ -83,7 +83,7 @@ final class KittyQuickAccessTerminal {
     }
 
     static func defaultSocketPath() -> String {
-        ExternalTerminalProcess.socketPath(directory: "kitty-quake")
+        ExternalTerminalProcess.socketPath(directory: "os-kitty")
     }
 
     var instanceArguments: [String] {

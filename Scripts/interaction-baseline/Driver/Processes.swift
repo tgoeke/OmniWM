@@ -94,8 +94,12 @@ enum BenchSeed {
 struct BenchPaths {
     let run: URL
 
-    var socket: String {
+    var socketOverride: String {
         run.appending(path: "ipc.sock").path
+    }
+
+    var socket: String {
+        IPCSocketPath.resolvedPath(override: socketOverride)
     }
 
     var configDirectory: URL {
@@ -133,7 +137,7 @@ final class BenchOmniWM {
         var environment = ProcessInfo.processInfo.environment
         environment["XDG_CONFIG_HOME"] = paths.configDirectory.deletingLastPathComponent().path
         environment["XDG_STATE_HOME"] = paths.stateDirectory.deletingLastPathComponent().path
-        environment[IPCSocketPath.environmentKey] = paths.socket
+        environment[IPCSocketPath.environmentKey] = paths.socketOverride
         process.executableURL = products.appending(path: OmniWMProcess.executableName)
         process.environment = environment
         process.standardInput = FileHandle.nullDevice

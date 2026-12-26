@@ -25,7 +25,7 @@ enum ExternalTerminalProcess {
         URL(fileURLWithPath: IPCSocketPath.resolvedPath())
             .deletingLastPathComponent()
             .appendingPathComponent(directory, isDirectory: true)
-            .appendingPathComponent("control.sock", isDirectory: false)
+            .appendingPathComponent("ctl", isDirectory: false)
             .path
     }
 

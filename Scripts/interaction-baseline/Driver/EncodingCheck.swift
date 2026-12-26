@@ -66,14 +66,15 @@ enum EncodingCheck {
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "ib-\(getpid())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let socketPath = directory.appending(path: "s").path
+        let socketOverride = directory.appending(path: "s").path
+        let socketPath = IPCSocketPath.resolvedPath(override: socketOverride)
         try Data(token.utf8).write(to: URL(fileURLWithPath: IPCSocketPath.secretPath(forSocketPath: socketPath)))
         let listener = try listen(at: socketPath)
         defer { close(listener) }
         var differing: [String] = []
         for form in forms {
             let label = form.words.joined(separator: " ")
-            let line = try requestLine(ctl: ctl, words: form.words, socketPath: socketPath, listener: listener)
+            let line = try requestLine(ctl: ctl, words: form.words, socketOverride: socketOverride, listener: listener)
             let ours = try IPCWire.encodeRequestLine(
                 form.request(IPCWire.decodeRequest(from: line).id)
                     .authorizing(with: token)
@@ -104,12 +105,12 @@ enum EncodingCheck {
         return listener
     }
 
-    private static func requestLine(ctl: URL, words: [String], socketPath: String, listener: Int32) throws -> Data {
+    private static func requestLine(ctl: URL, words: [String], socketOverride: String, listener: Int32) throws -> Data {
         let process = Process()
         process.executableURL = ctl
         process.arguments = words
         process.environment = ProcessInfo.processInfo.environment
-            .merging([IPCSocketPath.environmentKey: socketPath]) { $1 }
+            .merging([IPCSocketPath.environmentKey: socketOverride]) { $1 }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

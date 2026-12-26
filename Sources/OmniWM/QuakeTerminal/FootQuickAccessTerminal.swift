@@ -97,7 +97,7 @@ final class FootQuickAccessTerminal {
     }
 
     static func defaultSocketPath() -> String {
-        ExternalTerminalProcess.socketPath(directory: "foot-quake")
+        ExternalTerminalProcess.socketPath(directory: "os-foot")
     }
 
     var serverArguments: [String] {
