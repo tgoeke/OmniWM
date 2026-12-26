@@ -27,9 +27,11 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red, and a run that reaches the time limit can also be marked as cancelled. Only green counts as passed. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there, the run fails and uses no other.
+After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red, and a run that reaches the time limit ends as "cancelled". Only green counts as passed. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
 
 GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
+
+A run can also fail after about 15 minutes with "The job was not acquired by Runner of type hosted". Then GitHub had no Mac free and tested nothing. Run it again.
 
 | Check | GitHub | Your Own Mac |
 | --- | --- | --- |
@@ -37,7 +39,7 @@ GitHub's macOS can be older than yours, so a green mark says nothing about behav
 | The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
 | `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
 
-The last step of each run, "List what did not run", names every skipped test with its reason. One test is always skipped on GitHub, only to show that the list works.
+The last step, "List what did not run", names every skipped test with its reason, or says that the tests did not start. One test is always skipped on GitHub, only to show that the list works.
 
 **To skip a test on GitHub,** first see it fail there for a reason that GitHub's Mac cannot change, such as a missing display. A slow or broken test is no such reason. Then add `GitHubRunner` to its target in `Package.swift`, import it, and mark the test:
 
@@ -45,7 +47,7 @@ The last step of each run, "List what did not run", names every skipped test wit
 @Test(.disabled(if: isGitHubRunner(), "It needs a real display"))
 ```
 
-This is the only way that `make check` accepts, with the reason in one line of text. It refuses `Test.cancel`, `XCTSkip` and every other condition, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself.
+This is the only way that `make check` accepts, with the reason in one line of text. Besides it, only `arguments:` and `.timeLimit(.minutes(…))` may follow `@Test`. `Test.cancel`, `XCTSkip` and every other condition are refused, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself.
 
 ## Build the Tools for Live Checks
 
@@ -137,7 +139,7 @@ The check prints one line for each criterion, with the times, the windows that d
 
 Press Ctrl-C once. Hidden windows return first, which can take a minute or more with 200, and then the test windows close.
 
-The check never ends `parktest` by force and never ends before it. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. If `parktest` still runs five minutes after it was asked to stop, and every five minutes after that, the check says how many windows are still hidden, goes on waiting and keeps the test windows open. Another Ctrl-C gives the same answer at once.
+The check never ends `parktest` by force and never ends before it. If `parktest` takes longer than 10 minutes besides the time that windows stay hidden, the check asks it to stop in the same way. If `parktest` still runs five minutes after it was asked to stop, and every five minutes after that, the check says how many windows are still hidden, goes on waiting and keeps the test windows open. Another Ctrl-C gives the same answer at once, except when it comes before the check has noticed the first one.
 
 If nothing changes any more, run `pkill -9 -x parktest` in another window of the same terminal application. Wait until the check has ended. Then run `.build/release/parktest restore` in the window where you started the check, because that one is in the right folder. If a window is still missing, see [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test).
 

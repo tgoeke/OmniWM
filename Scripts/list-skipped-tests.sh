@@ -16,7 +16,9 @@ listed="$(find_lines "$known" | sed -E "s/$known/- \`\\2\`: \\3/" | sort)"
 unlisted="$(find_lines "$any" | grep -vE "$known" || true)"
 # One of each for every group of tests.
 started="$(count '^[^ ]+ Test run started\.')"
-ended="$(count '^[^ ]+ Test run with ')"
+ended="$(count '^[^ ]+ Test run with [0-9]+ tests? in [0-9]+ suites? (passed|failed) after [0-9.]+ seconds( with .+)?\.$')"
+# Always skipped on GitHub. Without it, this script cannot read the output any more.
+example='- `skippedOnGitHubToShowThatTheListWorks()`: '
 
 echo "Tests that did not run here:"
 echo
@@ -29,9 +31,8 @@ fi
 if [[ $started -eq 0 || $started -ne $ended ]]; then
     echo "FAILED: the tests did not run to the end, so this list is not complete"
     status=1
-elif [[ -z "$listed" ]]; then
-    # One test is always skipped on GitHub, so this script cannot read the output any more.
-    echo "FAILED: no skipped test was found, although one always is on GitHub"
+elif [[ $'\n'"$listed" != *$'\n'"$example"* ]]; then
+    echo "FAILED: the test that is always skipped on GitHub is not in this list"
     status=1
 fi
 echo

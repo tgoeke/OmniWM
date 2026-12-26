@@ -19,7 +19,7 @@ jobs:
         # Unlike the default, this also fails if a command before a pipe fails.
         shell: bash
     steps:
-      - name: Require Xcode 27.3 and show the versions
+      - name: Require Xcode 27.3 and macOS 27, and show the versions
         run: |
           if [[ ! -d "$DEVELOPER_DIR" ]]; then
             echo "::error::Xcode 27.3 is missing on this runner. No other Xcode is used."
@@ -34,10 +34,16 @@ jobs:
           fi
           xcrun swift --version
           sw_vers
-          xcrun swift -e 'import CoreGraphics
+          macos="$(sw_vers -productVersion)"
+          if [[ "${macos%%.*}" != 27 ]]; then
+            echo "::error::Expected macOS 27, found $macos."
+            exit 1
+          fi
+          xcrun swift -warnings-as-errors -e 'import CoreGraphics
             var (active, connected): (UInt32, UInt32) = (0, 0)
-            CGGetActiveDisplayList(0, nil, &active)
-            CGGetOnlineDisplayList(0, nil, &connected)
+            guard CGGetActiveDisplayList(0, nil, &active) == .success,
+                CGGetOnlineDisplayList(0, nil, &connected) == .success
+            else { fatalError("macOS did not list the displays") }
             print("Displays: \(active) active, \(connected) connected")'
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,5 +55,10 @@ jobs:
         run: make check 2>&1 | tee "$RUNNER_TEMP/check.log"
 
       - name: List what did not run
-        if: always() && steps.check.outcome != 'skipped'
-        run: ./Scripts/list-skipped-tests.sh "$RUNNER_TEMP/check.log" | tee -a "$GITHUB_STEP_SUMMARY"
+        if: always()
+        run: |
+          if [[ -e "$RUNNER_TEMP/check.log" ]]; then
+            ./Scripts/list-skipped-tests.sh "$RUNNER_TEMP/check.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The tests did not start, because a step before them failed." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi

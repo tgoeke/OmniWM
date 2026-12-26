@@ -320,13 +320,13 @@ func windowServerMemory(in output: String) -> Int? {
 extension ParktestRun {
     /// Never ends it by force, and never ends before it: after `limit`, or after Ctrl-C, it gets all the time that
     /// it needs to return the windows. `pause` is called again and again meanwhile. `stillRuns` is called for every
-    /// further Ctrl-C, and each time that `check.parktestStops` has passed.
+    /// further Ctrl-C, and each time that `check.parktestStops` has passed. A test gives its own clock.
     @MainActor
     init(
         _ program: URL, _ arguments: [String], limit: Duration, settings: Settings, children: Children,
-        stillRuns: () -> Void, pause: () -> Void
+        now: () -> ContinuousClock.Instant = { .now }, stillRuns: () -> Void, pause: () -> Void
     ) {
-        let start = ContinuousClock.now
+        let start = now()
         guard let child = try? children.start(program, arguments, endsItself: true) else {
             self.init(run: Run(output: "", status: 127, seconds: 0))
             return
@@ -338,23 +338,23 @@ extension ParktestRun {
         var signals = 0
         while !child.hasEnded {
             if let since = waiting {
-                let isLate = ContinuousClock.now - since >= settings.time(.checkParktestStops)
+                let isLate = now() - since >= settings.time(.checkParktestStops)
                 if isLate || children.signalCount > signals {
                     signals = children.signalCount
                     stillRuns()
                 }
-                if isLate { (stoppedLate, waiting) = (true, .now) }
+                if isLate { (stoppedLate, waiting) = (true, now()) }
             } else if children.areStopped {
                 // The signal handler asks it.
-                (signals, waiting) = (children.signalCount, .now)
-            } else if ContinuousClock.now - start >= limit {
+                (signals, waiting) = (children.signalCount, now())
+            } else if now() - start >= limit {
                 child.stop()
                 wasAskedToStop = true
-                (signals, waiting) = (children.signalCount, .now)
+                (signals, waiting) = (children.signalCount, now())
             }
             pause()
         }
-        let seconds = (ContinuousClock.now - start).inSeconds
+        let seconds = (now() - start).inSeconds
         let output = child.finalOutput()
         self.init(
             run: Run(
