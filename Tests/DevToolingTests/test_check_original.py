@@ -38,7 +38,7 @@ class CheckOriginalTests(unittest.TestCase):
         self.git(self.original, "tag", "v0.9.8")
         self.remix = self.root / "remix"
         self.git(self.root, "clone", "--quiet", "--no-local", str(self.original), str(self.remix))
-        self.git(self.remix, "switch", "--quiet", "--create", "omni-dev")
+        self.git(self.remix, "switch", "--quiet", "--create", "dev")
         self.install_script(self.remix)
         self.commit(self.remix, "ours.txt", "ours\n")
 
@@ -120,7 +120,7 @@ class CheckOriginalTests(unittest.TestCase):
         result = self.check()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Current: branch omni-dev", result.stdout)
+        self.assertIn("Current: branch dev", result.stdout)
         self.assertIn("newest release, 0.9.8.", result.stdout)
         self.assertNotIn("Ignored", result.stdout)
 
@@ -247,7 +247,7 @@ class CheckOriginalTests(unittest.TestCase):
         self.git(self.original, "merge", "--quiet", "--message", "Merge side", "side")
         self.git(self.original, "tag", "v0.9.9")
         self.git(self.remix, "fetch", "--quiet", "--no-tags", str(self.original), "main")
-        self.assertEqual(len(self.git(self.remix, "merge-base", "--all", "omni-dev", "FETCH_HEAD").split()), 2)
+        self.assertEqual(len(self.git(self.remix, "merge-base", "--all", "dev", "FETCH_HEAD").split()), 2)
 
         result = self.check()
 
@@ -398,7 +398,7 @@ class CheckOriginalTests(unittest.TestCase):
     def test_incomplete_history_could_not_be_checked(self):
         shallow = self.root / "shallow"
         self.git(
-            self.root, "clone", "--quiet", "--depth=1", "--branch=omni-dev", f"file://{self.remix}", str(shallow)
+            self.root, "clone", "--quiet", "--depth=1", "--branch=dev", f"file://{self.remix}", str(shallow)
         )
         self.install_script(shallow)
 
@@ -421,7 +421,7 @@ class CheckOriginalTests(unittest.TestCase):
         self.git(self.remix, "config", "uploadpack.allowFilter", "true")
         partial = self.root / "partial"
         self.git(
-            self.root, "clone", "--quiet", "--filter=blob:none", "--branch=omni-dev", f"file://{self.remix}",
+            self.root, "clone", "--quiet", "--filter=blob:none", "--branch=dev", f"file://{self.remix}",
             str(partial),
         )
         self.install_script(partial)
@@ -452,7 +452,7 @@ class CheckOriginalTests(unittest.TestCase):
         })
 
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Not current: branch omni-dev", result.stdout)
+        self.assertIn("Not current: branch dev", result.stdout)
         self.assertNotIn("trace", result.stderr)
 
     def test_failed_step_could_not_be_checked(self):
@@ -485,7 +485,7 @@ class CheckOriginalTests(unittest.TestCase):
             self.assertNotIn(hidden, result.stderr)
 
     def test_wrong_input_could_not_be_checked(self):
-        for name in ("absent", "", "omni-dev~1", "HEAD"):
+        for name in ("absent", "", "dev~1", "HEAD"):
             with self.subTest(name=name):
                 self.assert_could_not_check(self.check(name), "no branch")
         for grace in ("soon", "-1"):
@@ -495,7 +495,7 @@ class CheckOriginalTests(unittest.TestCase):
         for limit in ("0", "soon", "1.5", "-1"):
             with self.subTest(limit=limit):
                 self.assert_could_not_check(self.check(limit=limit), "OMNIWM_ORIGINAL_TIMEOUT")
-        for arguments in (("--help",), ("omni-dev", "main")):
+        for arguments in (("--help",), ("dev", "main")):
             with self.subTest(arguments=arguments):
                 result = self.check(*arguments)
                 self.assertEqual(result.returncode, 2)

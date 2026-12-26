@@ -5,7 +5,7 @@ usage() {
   cat <<'USAGE'
 Usage: Scripts/check-original.sh [branch or commit hash]
 
-Says whether a branch (omni-dev by default) contains the newest release of the
+Says whether a branch (dev by default) contains the newest release of the
 original OmniWM. Changes nothing in this repository.
 
 Exit status:
@@ -57,7 +57,7 @@ cannot_check() {
 trap finish EXIT
 trap 'cannot_check "interrupted."' INT TERM HUP
 
-name="${1-omni-dev}"
+name="${1-dev}"
 if [ "$#" -gt 1 ] || [[ "$name" == -* ]]; then
   usage >&2
   cannot_check "wrong arguments."
