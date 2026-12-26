@@ -19,9 +19,9 @@ import Testing
         preconditionFailure("the build must produce osrec next to the test bundle")
     }()
 
-    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:]) throws -> (process: Process, output: Pipe) {
+    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:], program: URL = executable) throws -> (process: Process, output: Pipe) {
         let process = Process()
-        process.executableURL = Self.executable
+        process.executableURL = program
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["OSREC_LOG_DIR"] = home == nil ? logs.path : nil
@@ -102,6 +102,35 @@ import Testing
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
         #expect(SystemClock.uptimeMs() - asked < 1500)
+    }
+
+    /// A copy of the program under the old name stands in for an old recorder that was started by hand.
+    @Test func doesNotRunBesideTheOldRecorder() async throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let folder = logs.appendingPathComponent("old"), other = logs.appendingPathComponent("new")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let program = folder.appendingPathComponent(OldRecorder.programName)
+        try FileManager.default.copyItem(at: Self.executable, to: program)
+        let (old, _) = try start(["run"], cli: try FakeCLI(), variables: ["OSREC_LOG_DIR": folder.path], program: program)
+        defer { kill(old.processIdentifier, SIGKILL) }
+        let listed = try #require(OldRecorder.processes())
+        #expect(listed.contains { $0.pid == old.processIdentifier && $0.name == OldRecorder.programName })
+
+        let (process, output) = try start(["run"], variables: ["OSREC_LOG_DIR": other.path])
+        for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        let refused = !process.isRunning
+        if !refused { kill(process.processIdentifier, SIGKILL) }
+        process.waitUntilExit()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(refused && process.terminationStatus == 3 && text.contains("already running under its old name"))
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+    }
+
+    @Test func findsProcessesByTheirExactName() throws {
+        // macOS keeps the first 16 characters.
+        let name = String(ProcessInfo.processInfo.processName.prefix(16))
+        #expect(throws: OldRecorderError.self) { try OldRecorder.refuseIfRunning(name: name) }
+        try OldRecorder.refuseIfRunning(name: "no-such-program")
     }
 
     @Test func neverReachesTheOriginalAppThroughTheEnvironment() throws {

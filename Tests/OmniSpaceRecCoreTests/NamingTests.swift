@@ -7,7 +7,6 @@ import Testing
     static let allowed = "Sources/OmniSpaceRecCore/OldRecorder.swift"
     /// Any capitals, and with a space, hyphen, underscore or similar in the middle. Written so that this file does not match.
     static let oldNames = ["omni[^a-z0-9]?" + "rec", "summit" + "codeworks"]
-    static let skipped: Set<String> = [".git", ".build", ".swiftpm", ".claude", "DerivedData", ".DS_Store"]
 
     static func matches(_ text: String) -> Int {
         oldNames.reduce(0) { count, pattern in
@@ -18,16 +17,13 @@ import Testing
 
     @Test func noOldNameIsLeft() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let files = try #require(FileManager.default.enumerator(atPath: root.path))
+        // What Git tracks or would track, so that ignored local files do not matter.
+        let git = ChildProcessRunner().run("/usr/bin/git", ["-C", root.path, "ls-files", "-co", "--exclude-standard", "-z"], timeoutMs: 30_000, cancel: nil)
+        try #require(git.end == .exited(0), "this test needs a Git clone")
         var found: [String] = [], checked = 0
-        while let path = files.nextObject() as? String {
-            let name = (path as NSString).lastPathComponent
-            if Self.skipped.contains(name) || name.hasPrefix(".build-") {
-                files.skipDescendants()
-                continue
-            }
+        for path in String(decoding: git.output, as: UTF8.self).split(separator: "\0").map(String.init) {
             if Self.matches(path) > 0 { found.append(path) }
-            // Folders cannot be read as data.
+            // A tracked file can have been deleted.
             guard let data = try? Data(contentsOf: root.appendingPathComponent(path)) else { continue }
             checked += 1
             let count = Self.matches(String(decoding: data, as: UTF8.self))

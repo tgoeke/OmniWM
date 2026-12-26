@@ -2,7 +2,6 @@ import Darwin
 import Foundation
 
 public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
-    case oldRecorderInstalled(removal: [String])
     case foreignPlist(String)
     case notExecutable(String)
     case cannotWrite(String)
@@ -11,14 +10,6 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .oldRecorderInstalled(let removal): """
-            the recorder is still installed under its old name, and two recorders must not run at once. Nothing was installed.
-            Remove the old one with:
-
-              \(removal.joined(separator: "\n  "))
-
-            Its recordings are kept. Then run 'osrec install' again.
-            """
         case .foreignPlist(let path): "\(path) exists but was not written by osrec, so it was left alone"
         case .notExecutable(let path): "\(path) is not an executable file"
         case .cannotWrite(let path): "cannot write \(path)"
@@ -36,10 +27,15 @@ public struct LaunchAgent: Sendable {
     let folder: URL
     let runner: any ProcessRunning
     let userID: uid_t
+    let refuseIfOldRecorderRuns: @Sendable () throws -> Void
 
     /// `folder` is where the plist goes; tests pass a temporary one.
     public init(folder: URL, runner: any ProcessRunning = ChildProcessRunner(), userID: uid_t = getuid()) {
-        (self.folder, self.runner, self.userID) = (folder, runner, userID)
+        self.init(folder: folder, runner: runner, userID: userID) { try OldRecorder.refuseIfRunning() }
+    }
+
+    init(folder: URL, runner: any ProcessRunning, userID: uid_t, refuseIfOldRecorderRuns: @escaping @Sendable () throws -> Void) {
+        (self.folder, self.runner, self.userID, self.refuseIfOldRecorderRuns) = (folder, runner, userID, refuseIfOldRecorderRuns)
     }
 
     public static func defaultFolder() -> URL {
@@ -54,13 +50,13 @@ public struct LaunchAgent: Sendable {
     }
 
     /// lstat: a symbolic link is managed by something else, even if its target looks like ours.
-    private static func exists(_ plist: URL) -> Bool {
+    static func exists(_ plist: URL) -> Bool {
         var info = stat()
         return lstat(plist.path, &info) == 0
     }
 
     /// The program that a login item written by the recorder runs, or nil if something else wrote the file.
-    private static func program(in plist: URL, label: String, name: String) -> String? {
+    static func program(in plist: URL, label: String, name: String) -> String? {
         var info = stat()
         guard lstat(plist.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, let data = try? Data(contentsOf: plist),
               let content = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
@@ -70,19 +66,10 @@ public struct LaunchAgent: Sendable {
         return arguments[0]
     }
 
-    /// Fails if the old login item has a file or is running. Changes nothing.
-    private func refuseBesideOldRecorder() throws {
-        let old = folder.appendingPathComponent(OldRecorder.label + ".plist")
-        let exists = Self.exists(old), isLoaded = isLoaded(OldRecorder.label)
-        guard exists || isLoaded else { return }
-        throw LaunchAgentError.oldRecorderInstalled(removal: OldRecorder.removalCommands(
-            plist: old.path, plistExists: exists, program: Self.program(in: old, label: OldRecorder.label, name: OldRecorder.programName),
-            service: "\(domain)/\(OldRecorder.label)", isLoaded: isLoaded))
-    }
-
     /// Installs or updates the agent, then starts it.
     public func install(executable: String) throws {
-        try refuseBesideOldRecorder()
+        try OldRecorder.refuseIfInstalled(folder: folder, domain: domain, launchctl: launchctl)
+        try refuseIfOldRecorderRuns()
         guard state != .foreign else { throw LaunchAgentError.foreignPlist(plist.path) }
         var isFolder: ObjCBool = false
         guard executable.hasPrefix("/"), (executable as NSString).lastPathComponent == "osrec",
@@ -134,8 +121,7 @@ public struct LaunchAgent: Sendable {
     }
 
     private var domain: String { "gui/\(userID)" }
-    private var isLoaded: Bool { isLoaded(Self.label) }
-    private func isLoaded(_ label: String) -> Bool { launchctl(["print", "\(domain)/\(label)"]) == .exited(0) }
+    private var isLoaded: Bool { launchctl(["print", "\(domain)/\(Self.label)"]) == .exited(0) }
 
     private func stop() throws {
         guard isLoaded else { return }

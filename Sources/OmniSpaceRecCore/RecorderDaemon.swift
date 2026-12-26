@@ -39,7 +39,9 @@ public enum RecorderDaemon {
     static let queryTimeoutMs = 2000
 
     @MainActor public static func run(directory: URL, locator: any OmniSpaceLocating = RunningAppLocator(), log: @escaping @Sendable (String) -> Void) throws -> Never {
-        // First, because it refuses folders in which not even the lock file may be created.
+        // With a replaced `osctl`, which tests use, this records no app that the old recorder could be recording too.
+        if ProcessInfo.processInfo.environment["OSREC_OSCTL"]?.isEmpty ?? true { try OldRecorder.refuseIfRunning() }
+        // Before the lock, because it refuses folders in which not even the lock file may be created.
         let journal = try Journal(directory: directory)
         let lock = try RecorderLock(directory: directory)
         let cancel = Cancellation()

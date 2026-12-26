@@ -27,8 +27,18 @@ mv ~/.local/bin/osrec.new ~/.local/bin/osrec
 now and at each login. The agent runs the executable from wherever it was when you ran `install`, so run the copy in
 `~/.local/bin`, not the one in the build folder. It refuses to replace a plist that it did not write.
 
-The recorder had another name before. If that one is still installed, `install` changes nothing and shows the command that
-removes it. Run that command, then `install` again. The old recordings stay where they are, and `osrec` does not use them.
+### If you used the recorder under its old name
+
+`install` and `run` refuse while the old recorder is installed or running, and say what to do.
+
+1. Run the command that `install` shows, then `install` again. Keep the old program: only it can read the old recordings, which
+   stay where they are.
+2. If our `init.luau` is already installed, change the program name in its `RECORDER_COMMAND` line to `osrec`. Otherwise the
+   shortcut still runs the old recorder.
+
+To go back, run `~/.local/bin/osrec uninstall`, then the old program with `install`, and undo step 2.
+
+### Update
 
 To update, repeat all the steps. Copying to a new name and then moving it avoids changing the file that is running.
 
@@ -52,7 +62,8 @@ To update, repeat all the steps. Copying to a new name and then moving it avoids
 
 The journal is `~/Library/Logs/omnispacewm/osrec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
 It holds bundle IDs, window numbers, positions, display names and workspace names (`rawName`), and is readable only by you.
-Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable.
+Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable. `osrec` does not write into a folder that holds
+recordings of the old recorder, or into `omnispacewm` itself.
 
 If `doctor` or `status` says that lines are in another version of the recording format, another version of the recorder wrote
 them. They are skipped and left as they are.
@@ -85,12 +96,12 @@ mv ~/.local/bin/osrec.old ~/.local/bin/osrec
 ## Remove
 
 ```sh
-~/.local/bin/osrec uninstall             # stops recording and removes the LaunchAgent; keeps the journal
+~/.local/bin/osrec uninstall   # stops recording and removes the LaunchAgent; keeps the journal
 rm ~/.local/bin/osrec
-rm -r ~/Library/Logs/omnispacewm/osrec   # only if you no longer need the journal
 ```
 
-Leave the folder `omnispacewm` itself. Our other tools can use it too.
+If you no longer need the journal: in Finder, choose **Go > Go to Folder**, enter `~/Library/Logs/omnispacewm`, and move the
+folder `osrec` to the Trash. Leave `omnispacewm` itself, because our other tools can use it too.
 
 ## Test
 
@@ -99,7 +110,7 @@ Leave the folder `omnispacewm` itself. Our other tools can use it too.
 ```
 
 The tests use a synthetic `osctl`, temporary folders and a scripted `launchctl`. They do not touch OmniSpaceWM, the real journal or the
-real LaunchAgents folder. Some of them read the real window list to check that this works, and discard the result.
+real LaunchAgents folder. One needs a Git clone. Some of them read the real window list to check that this works, and discard the result.
 
 ## License
 

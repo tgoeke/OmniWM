@@ -41,6 +41,7 @@ func describe(_ error: any Error) -> String {
     case let error as JournalError: error.description
     case let error as DoctorError: error.description
     case let error as LaunchAgentError: error.description
+    case let error as OldRecorderError: error.description
     case let error as RecorderDaemonError: error.description
     default: "internal error"
     }

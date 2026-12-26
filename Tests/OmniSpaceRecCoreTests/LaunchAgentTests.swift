@@ -36,7 +36,7 @@ import Testing
         executable = folder.appendingPathComponent("osrec").path
         try Data("#!/bin/sh\n".utf8).write(to: URL(fileURLWithPath: executable))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable)
-        agent = LaunchAgent(folder: folder.appendingPathComponent("LaunchAgents"), runner: launchd.runner, userID: 501)
+        agent = LaunchAgent(folder: folder.appendingPathComponent("LaunchAgents"), runner: launchd.runner, userID: 501) {}
     }
 
     @Test func installsUpdatesAndUninstalls() throws {
@@ -100,17 +100,16 @@ import Testing
         return plist
     }
 
-    /// The commands that a refused installation shows.
-    func refusal() throws -> [String] {
-        do { try agent.install(executable: executable) } catch let LaunchAgentError.oldRecorderInstalled(removal) {
-            let text = LaunchAgentError.oldRecorderInstalled(removal: removal).description
-            #expect(removal.allSatisfy(text.contains) && text.contains("Nothing was installed"))
-            #expect(agent.state == .notInstalled && launchd.loaded.withLock { !$0.contains(LaunchAgent.label) }, "nothing may be installed")
-            return removal
+    /// Why the installation was refused. Checks that nothing was installed.
+    func refusal(_ agent: LaunchAgent? = nil) throws -> OldRecorderError? {
+        do { try (agent ?? self.agent).install(executable: executable) } catch let error as OldRecorderError {
+            #expect(self.agent.state == .notInstalled && launchd.loaded.withLock { !$0.contains(LaunchAgent.label) }, "nothing may be installed")
+            return error
         }
-        Issue.record("the installation was not refused")
-        return []
+        return nil
     }
+
+    func shell(_ command: String) -> ProcessEnd { ChildProcessRunner().run("/bin/sh", ["-c", command], timeoutMs: 10_000, cancel: nil).end }
 
     @Test func refusesBesideTheOldRecorderAndShowsHowToRemoveIt() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -118,12 +117,13 @@ import Testing
         let plist = try installOldRecorder(program: program)
         launchd.loaded.withLock { $0 = [Self.oldLabel] }
         let before = try Data(contentsOf: plist)
-        let commands = try refusal()
-        #expect(commands.count == 1 && commands[0].contains(" uninstall && rm "))
+        guard case .installed(let command)? = try refusal() else { return #expect(Bool(false), "not refused") }
+        #expect(OldRecorderError.installed(removal: command).description.contains("\n  \(command)\n"))
         #expect(try Data(contentsOf: plist) == before && launchd.loaded.withLock { $0 == [Self.oldLabel] }, "the old one is left alone")
 
-        #expect(ChildProcessRunner().run("/bin/sh", ["-c", commands[0]], timeoutMs: 10_000, cancel: nil).end == .exited(0))
-        #expect(!FileManager.default.fileExists(atPath: program))
+        #expect(shell(command) == .exited(0))
+        #expect(!FileManager.default.fileExists(atPath: plist.path))
+        #expect(FileManager.default.fileExists(atPath: program), "it can still read the old recordings")
         launchd.loaded.withLock { $0 = [] }
         try agent.install(executable: executable)
         #expect(agent.state == .installed)
@@ -131,28 +131,50 @@ import Testing
 
     @Test func showsManualStepsWhenTheOldProgramIsGone() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let plist = try installOldRecorder(program: nil)
+        let plist = try installOldRecorder(program: nil), bootout = "launchctl bootout gui/501/\(Self.oldLabel)"
         launchd.loaded.withLock { $0 = [Self.oldLabel] }
-        #expect(try refusal() == ["launchctl bootout gui/501/\(Self.oldLabel)", "rm '\(plist.path)'"])
+        #expect(try refusal() == .installed(removal: "\(bootout) && rm '\(plist.path)'"))
 
         launchd.loaded.withLock { $0 = [] }
-        let commands = try refusal()
-        #expect(commands == ["rm '\(plist.path)'"])
-        #expect(ChildProcessRunner().run("/bin/sh", ["-c", commands[0]], timeoutMs: 10_000, cancel: nil).end == .exited(0))
+        #expect(try refusal() == .installed(removal: "rm '\(plist.path)'"))
+        #expect(shell("rm '\(plist.path)'") == .exited(0))
+
+        launchd.loaded.withLock { $0 = [Self.oldLabel] }
+        #expect(try refusal() == .installed(removal: bootout), "loaded, but its file is gone")
+        launchd.loaded.withLock { $0 = [] }
         try agent.install(executable: executable)
     }
 
-    @Test func refusesWhileTheOldRecorderRunsWithoutItsFile() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        launchd.loaded.withLock { $0 = [Self.oldLabel] }
-        #expect(try refusal() == ["launchctl bootout gui/501/\(Self.oldLabel)"])
-    }
-
-    @Test func refusesWhateverIsInPlaceOfTheOldLoginItem() throws {
+    @Test(arguments: [false, true])
+    func neverSuggestsDeletingAFileThatTheOldRecorderDidNotWrite(isLoaded: Bool) throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let plist = agent.folder.appendingPathComponent(Self.oldLabel + ".plist")
         try FileManager.default.createDirectory(at: agent.folder, withIntermediateDirectories: true)
+        launchd.loaded.withLock { $0 = isLoaded ? [Self.oldLabel] : [] }
+        try Data("changed by hand".utf8).write(to: plist)
+        let error = try #require(try refusal())
+        #expect(error == .unknownFile(plist.path, stop: isLoaded ? "launchctl bootout gui/501/\(Self.oldLabel)" : nil))
+        #expect(error.description.contains(plist.path) && !error.description.contains("rm "))
+        #expect(error.description.contains("bootout") == isLoaded)
+
+        try FileManager.default.removeItem(at: plist)
         try FileManager.default.createSymbolicLink(at: plist, withDestinationURL: folder.appendingPathComponent("elsewhere"))
-        #expect(try refusal() == ["rm '\(plist.path)'"])
+        #expect(try refusal() == error)
+    }
+
+    @Test func refusesWithoutAClearAnswer() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        launchd.refuses.withLock { $0 = "print" }
+        #expect(try refusal() == .unclear("launchctl"))
+        for end in [ProcessEnd.timedOut, .exited(112), .signaled, .failedToStart] {
+            let agent = LaunchAgent(folder: agent.folder, runner: ScriptedRunner { _ in end }, userID: 501) {}
+            #expect(try refusal(agent) == .unclear("launchctl"))
+        }
+    }
+
+    @Test func refusesWhileTheOldRecorderRunsWithoutALoginItem() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let agent = LaunchAgent(folder: agent.folder, runner: launchd.runner, userID: 501) { throw OldRecorderError.running(42) }
+        #expect(try refusal(agent) == .running(42))
     }
 }
