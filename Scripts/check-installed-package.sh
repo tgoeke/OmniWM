@@ -16,7 +16,7 @@ fail() {
 
 # What no package may change: the folders that were there, and the settings.
 surroundings() {
-    stat -f '%Su %Sg %Lp %N' /usr/local /usr/local/bin "$settings"
+    stat -f '%Su %Sg %Lp %N' /usr/local /usr/local/bin /usr/local/share "$settings"
     ls -lTRA "$settings"
     cat "$settings/settings.json"
 }
@@ -41,6 +41,7 @@ if [[ "$state" == before || "$state" == removed ]]; then
     [[ -z "$found" && -z "$receipts" && ! -e "$documents" ]] || fail "$state: there is a package: $found $receipts"
 else
     [[ "$found" == "$program" ]] || fail "not one copy: $found"
+    [[ "$(command -v gather-windows)" == "$program" ]] || fail "a terminal does not find $program"
     [[ "$receipts" == "$id" ]] || fail "other receipts: $receipts"
     [[ "$(pkgutil --pkg-info "$id")" == *$'\n'"version: $state"$'\n'* ]] || fail "the receipt has another version"
     [[ "$("$program" --version)" == "gather-windows $state (commit "* ]] || fail "$("$program" --version) is installed"

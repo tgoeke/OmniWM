@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 read -r -a flags <<< "${SWIFT_FLAGS:-}"
-version="$(< VERSION)"
 source="$(Scripts/source-version.sh)"
 if [[ "$source" == *"uncommitted changes)" ]]; then
     echo "No package was made: there are changes that are not committed, so its commit would not say what is in it." >&2
@@ -14,6 +13,7 @@ elif [[ "$source" == *"unknown)" ]]; then
     echo "No package was made: this folder is not a Git repository with a commit, so its source is unknown." >&2
     exit 1
 fi
+version="${source%% *}"
 
 # From a new copy of the commit, because Git does not report every file here that a build would use.
 checkout=.build/package-source
@@ -35,6 +35,7 @@ installed="$folder/root/usr/local/bin/gather-windows"
 # macOS start the program, so it gets the same kind again, without a certificate.
 strip -S "$installed"
 codesign --force --sign - --identifier omnipark.gather-windows "$installed"
+[[ "$(lipo -archs "$installed")" == arm64 ]] || { echo "No package was made: the program is for $(lipo -archs "$installed")." >&2; exit 1; }
 # Whatever the settings of the shell are.
 chmod -R u=rwX,go=rX "$folder/root"
 
