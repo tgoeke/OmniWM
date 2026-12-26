@@ -14,7 +14,7 @@ Exit status:
   2  could not check
 
 Settings (environment variables):
-  OMNIWM_ORIGINAL_URL      address of the original repository
+  OMNIWM_ORIGINAL_URL      address of the original, or of a complete copy of it
                            (default: https://github.com/OmniNull/OmniWM)
   OMNIWM_ORIGINAL_TIMEOUT  seconds to wait for the original (default: 20)
   OMNIWM_ORIGINAL_GRACE    seconds between asking a stuck connection to end
