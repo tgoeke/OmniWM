@@ -20,7 +20,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    git push origin tools-v0.1.0
    ```
 
-4. Wait for the first job, then **look before you approve.** The tagged commit brings its own workflow, scripts and checks. A bad commit could show a green check, and after your approval its scripts can use the keys. So your look is the real guard:
+4. Wait for the first job, then **look before you approve.** The tagged commit brings its own workflow, scripts and checks. A bad commit could show a green check, and after your approval its scripts can use the keys and publish. So your look is the real guard:
 
    - **The tag** is the one that you just pushed, and you expected this run.
    - **The commit** in the summary of the run is the one that you tagged.
@@ -37,13 +37,28 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
-8. **Just before you publish, check that nobody moved the tag.** This prints the commit that it is on now, with your version:
+8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters. The two commands need [GitHub's command `gh`](https://cli.github.com), signed in with `gh auth login`.
+
+   **Is it still on `ospark`?** Paste this command, but do not press Return yet. Paste the commit directly behind it, without a space, and press Return:
 
    ```sh
-   gh api repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0 --jq .sha
+   gh api --jq .status repos/tgoeke/OmniSpaceWM/compare/ospark...
    ```
 
-   Go on only if all 40 characters are the same as in the notes of the draft, under **Source**. Otherwise do not publish. Find out who moved the tag, delete the draft and make a new version.
+   The answer must be `identical` or `behind`.
+
+   **Is the tag still on it?** Run this with your version:
+
+   ```sh
+   gh api --jq .sha repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0
+   ```
+
+   The answer must be exactly the commit that you copied, all 40 characters.
+
+   **If both are right,** go on at once. Otherwise do not publish:
+
+   - **An error or no answer:** keep the draft, and try again later.
+   - **Clearly another answer,** such as `diverged`, `ahead` or another commit: find out who moved the tag or rewrote the branch, delete the draft and make a new version.
 9. Edit the draft, turn **Set as the latest release** off, and publish it.
 
 **The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
@@ -56,7 +71,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 | **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
 | **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
-The commit is read before any of its code runs, and the package is kept before it is opened or installed. After the approval, the tag, the branch and the published releases are checked once more.
+The commit is read before any of its code runs, and the checksum of the package is taken before it is opened or installed. The package is kept for the signing only if everything passed, and only with that checksum. The tag, the branch and the published releases are checked again after the approval, and the tag and the branch once more when the draft is finished.
 
 Every wait is a setting at the top of the job **sign** in `release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
 
@@ -65,10 +80,12 @@ Every wait is a setting at the top of the job **sign** in `release.yml`. The lon
 The program is built once. The one that passed the checks is the one that is signed, but a signature is part of a file. So **the program and the package have other bytes and another checksum than the tested ones.** After signing, [`compare-packages.sh`](../Scripts/compare-packages.sh) checks that the rest is the same:
 
 - the code of the program without its signature, byte for byte. Only the memory size of `__LINKEDIT`, the part that holds the signature, may differ
-- the version, commit and identifier of the program. macOS ties permissions to the identifier
+- the identifier of the program. macOS ties permissions to the identifier
 - every other file, and all owners, permissions and installer rules
 
-Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and the command from `INSTALL.md`.
+Nothing starts the signed program in that job, because a program could change the file that is about to be published.
+
+Then [`check-signed-package.sh`](../Scripts/check-signed-package.sh) asks macOS about the finished file: both signatures with their secure timestamps, Apple's attached answer, and two commands from `INSTALL.md`: the check of the download, and the question before a removal.
 
 ## When a Step Fails
 
@@ -82,7 +99,7 @@ No failure publishes anything. The message in the run says what is wrong.
 | The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
 | GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Delete an unfinished draft, then choose **Re-run all jobs** |
-| The tag moved during the run | Delete an unfinished draft. Find out who moved the tag, then make a new version |
+| The tag moved or the branch was rewritten during the run | Delete an unfinished draft. Find out who did it, then make a new version |
 | Apple had no result in time | Run the job again later. It sends the package again |
 | There is a draft already | Look at it. If you do not want it, delete it, then run the last job again |
 | A draft is named **UNFINISHED** | The last job stopped halfway. Delete the draft, then run that job again |

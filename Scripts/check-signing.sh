@@ -1,22 +1,30 @@
 #!/bin/bash
 # Tries sign-package.sh and compare-packages.sh with certificates made for this test, in a temporary keychain.
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
-# It signs only the program, because productsign wants a certificate that macOS trusts. With `full` it makes macOS trust
-# one, and signs the package too. Only for a machine that GitHub throws away, because that stays trusted.
-# Usage: check-signing.sh [full github-hosted] [PACKAGE]   `full` also needs the two variables of GitHub's machines.
+# It signs only the program, because productsign wants a certificate that macOS trusts. Nothing here makes macOS trust one.
+# check.yml does that on GitHub's machine, between the other two forms, and `full` then signs the package too.
+# Usage: check-signing.sh [PACKAGE]
+#        check-signing.sh certificates FOLDER                   only makes the certificates, in a new FOLDER
+#        check-signing.sh full github-hosted FOLDER [PACKAGE]   uses a copy of them. Only with GitHub's two variables
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 set -euo pipefail
 cd "$(dirname "$0")/.."
-full=no machine=()
-if [[ "${1:-}" == full ]]; then
-    [[ "${2:-}/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
-    full=yes machine=(github-hosted)
-    shift 2
+full=no machine=() folder=""
+if [[ "${1:-}" == certificates ]]; then
+    mkdir -m 700 "${2:?}"
+    folder="$(cd "$2" && pwd)"
+elif [[ "${1:-}" == full ]]; then
+    [[ "${2:-}/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes the list of keychains" >&2; exit 1; }
+    full=yes machine=(github-hosted) made="${3:?}"
+    shift 3
 fi
-tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
-folder="$(mktemp -d)"
-trap 'rm -rf "$folder"' EXIT
+[[ "${1:-}" == certificates ]] || tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
+# Only a folder that was made here is deleted.
+if [[ -z "$folder" ]]; then
+    folder="$(mktemp -d)"
+    trap 'rm -rf "${folder:?}"' EXIT
+fi
 # Also reachable if the system has another one first.
 openssl=/usr/bin/openssl
 export SIGN_WITHOUT_TIMESTAMP=yes SIGNING_LIMIT="${SIGNING_LIMIT:-20s}" SIGNING_FOLDER="$folder/signing-keys"
@@ -26,7 +34,7 @@ fail() {
     exit 1
 }
 
-[[ -e "$tested" ]] || fail "$tested is missing. Run make check first."
+[[ -z "${tested:-}" || -e "$tested" ]] || fail "$tested is missing. Run make check first."
 [[ "$SIGNING_LIMIT" =~ ^([1-9][0-9]*)s$ ]] || fail "SIGNING_LIMIT must be like 45s, not $SIGNING_LIMIT."
 limit="${BASH_REMATCH[1]}"
 limited() { perl -e 'alarm shift; exec @ARGV' "$limit" "$@" < /dev/null; }
@@ -78,14 +86,22 @@ certificate() {
     ssl x509 -req -in "$folder/request" -CA "$folder/$4" -CAkey "$folder/$5" -set_serial "$6" -days 2 \
         -extfile "$folder/openssl.cnf" -extensions "$1" -out "$folder/$1"
 }
-for key in root-key intermediate-key leaf; do ssl genrsa -out "$folder/$key" 2048; done
-ssl req -x509 -new -key "$folder/root-key" -days 2 -subj "/CN=Throwaway Root" -config "$folder/openssl.cnf" \
-    -extensions root -out "$folder/root"
-certificate intermediate "/CN=Throwaway Intermediate" intermediate-key root root-key 2
-certificate Application "$(name Application)" leaf intermediate intermediate-key 3
-certificate Installer "$(name Installer)" leaf intermediate intermediate-key 4
+if [[ $full == no ]]; then
+    for key in root-key intermediate-key leaf; do ssl genrsa -out "$folder/$key" 2048; done
+    ssl req -x509 -new -key "$folder/root-key" -days 2 -subj "/CN=Throwaway Root" -config "$folder/openssl.cnf" \
+        -extensions root -out "$folder/root"
+    certificate intermediate "/CN=Throwaway Intermediate" intermediate-key root root-key 2
+    certificate Application "$(name Application)" leaf intermediate intermediate-key 3
+    certificate Installer "$(name Installer)" leaf intermediate intermediate-key 4
+else
+    cp "$made"/{root,root-key,intermediate,leaf,Application,Installer} "$folder/" || fail "the certificates are missing"
+fi
 # Also on your own Mac, which does not sign with this chain.
 for kind in Application Installer; do ssl verify -CAfile "$folder/root" -untrusted "$folder/intermediate" "$folder/$kind"; done
+if [[ -z "${tested:-}" ]]; then
+    echo "Made certificates for the test"
+    exit
+fi
 if [[ $full == no ]]; then
     for kind in Application Installer; do
         ssl req -x509 -new -key "$folder/leaf" -days 2 -subj "$(name $kind)" -config "$folder/openssl.cnf" -extensions $kind \
@@ -153,23 +169,18 @@ content() { pkgutil --expand-full "$1" "$2"; }
 content "$tested" "$folder/content"
 says="$(Scripts/without-windows.sh "$folder/content/gather-windows.pkg/Payload/usr/local/bin/gather-windows" --version)"
 [[ "$says" =~ ^gather-windows\ ([0-9.]+)\ \(commit\ ([0-9a-f]{9})\)$ ]] || fail "the package to test says: $says"
-source=("${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
-
-if [[ $full == yes ]]; then
-    echo "- The root of the test is added to those that this machine trusts"
-    limited sudo -n security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$folder/root" ||
-        echo "  The command for the root ended with status $?. The signing shows whether macOS trusts it."
-    # Nothing else before the signing: sign-package.sh must meet the machine as a release does.
-fi
+# macOS refuses every start of the program here, because a release must not run the file that it is about to publish.
+compare() { sandbox-exec -p '(version 1)(allow default)(deny process-exec (regex #"/gather-windows$"))' Scripts/compare-packages.sh "$@"; }
 
 echo "- The program is signed, and nothing else in the package changes"
 signed="$folder/signed.pkg"
 signs "$folder/both.p12" "$password" program "$tested" "$signed" || { cat "$folder/said" >&2; fail "the program was not signed"; }
-Scripts/compare-packages.sh "$tested" "$signed" "${source[@]}"
+compare "$tested" "$signed"
 
 program=usr/local/bin/gather-windows
 content "$signed" "$folder/signed-content"
 cp "$folder/signed-content/gather-windows.pkg/Payload/$program" "$folder/signed-program"
+[[ "$(Scripts/without-windows.sh "$folder/signed-program" --version)" == "$says" ]] || fail "the signed program does not start"
 # The signature must hold these certificates, and no others.
 expected=(Application)
 [[ $full == no ]] || expected+=(intermediate root)
@@ -199,7 +210,7 @@ variant() {
 }
 differs() {
     local output
-    if output="$(Scripts/compare-packages.sh "$1" "$2" "${source[@]}" 2>&1)"; then fail "the comparison did not see: $3"; fi
+    if output="$(compare "$1" "$2" 2>&1)"; then fail "the comparison did not see: $3"; fi
     [[ "$output" == *"$3"* ]] || fail "the comparison said: $output, and not: $3"
 }
 echo "- A signature that fails once is tried again, and only once"
@@ -227,11 +238,11 @@ tried() { [[ "$(($(wc -l < "$TRIES")))" == "$1" ]] || fail "$2: $(($(wc -l < "$T
 sign_with() { export "${1?}"; shift; signs "$folder/both.p12" "$password" "$@"; }
 (sign_with CODESIGN="$folder/once-program" program "$tested" "$folder/again.pkg") || { cat "$folder/said" >&2; fail "no second try"; }
 tried 2 "the program, once"
-Scripts/compare-packages.sh "$tested" "$folder/again.pkg" "${source[@]}"
+compare "$tested" "$folder/again.pkg"
 # This stand-in only copies the package, so it needs no trust.
 (sign_with PRODUCTSIGN="$folder/once-package" sign "$tested" "$folder/copied.pkg") || { cat "$folder/said" >&2; fail "no second try"; }
 tried 2 "the package, once"
-Scripts/compare-packages.sh "$tested" "$folder/copied.pkg" "${source[@]}"
+compare "$tested" "$folder/copied.pkg"
 for kind in "CODESIGN program" "PRODUCTSIGN package"; do
     if (sign_with "${kind% *}=$folder/always-${kind#* }" sign "$tested" "$folder/never.pkg"); then fail "a failed signature counts"; fi
     # Again, because a failure of the test itself inside the parentheses looks like the expected one.
@@ -277,10 +288,11 @@ differs "$folder/file.pkg" "$signed" "the payload of the package changed"
 variant "$signed" "$folder/sum.pkg" "codesign -f -s - -i works.summitcode.omnispacewm.gather-windows $program 2> /dev/null"
 differs "$tested" "$folder/sum.pkg" "the size or checksum"
 differs "$tested" "$tested" "not limited by the hardened runtime, or has no certificate"
-right=("${source[@]}")
-source[1]=000000000
-differs "$tested" "$signed" "the program says"
-source=("${right[@]}")
+# A codesign that cannot read the special rights must not look like a program without any.
+mkdir "$folder/no-rights"
+printf '#!/bin/bash\n[[ "$*" != *--entitlements* ]] || exit 1\nexec /usr/bin/codesign "$@"\n' > "$folder/no-rights/codesign"
+chmod +x "$folder/no-rights/codesign"
+(export PATH="$folder/no-rights:$PATH"; differs "$tested" "$signed" "the special rights of the program could not be read")
 
 echo "- macOS does not take it for a package of a known developer"
 if output="$(Scripts/check-signed-package.sh "$signed")"; then fail "the last check accepted it"; fi
@@ -294,7 +306,7 @@ if [[ $full == yes ]]; then
         "1. Developer ID Installer: Throwaway Test" "2. Throwaway Intermediate" "3. Throwaway Root"; do
         [[ "$report" == *"$text"* ]] || { echo "$report" >&2; fail "the signature of the package lacks: $text"; }
     done
-    Scripts/compare-packages.sh "$tested" "$folder/whole.pkg" "${source[@]}"
+    compare "$tested" "$folder/whole.pkg"
     # Removing it would open a dialog that nobody can answer. Its key is deleted with the folder.
     echo "  The throwaway root stays trusted until GitHub deletes this machine."
 else

@@ -71,6 +71,15 @@ says "$program" "$source"
 codesign --verify --strict "$program" || fail "macOS would not start the program"
 [[ "$(codesign -dv "$program" 2>&1)" == *"Identifier=$id"*"(adhoc,runtime)"* ]] ||
     fail "the program has another identifier, or not the limits of a signed release"
+# The question of the instructions before the removal. Only a release has the Developer ID that it wants, so
+# check-signed-package.sh sees whether that one passes. Status 3 is a clear no, and not a mistake in the question.
+question="$(sed -nE "s/^ +(codesign .+) \/usr\/local\/bin\/gather-windows$/\1/p" Installer/Instructions.txt)"
+[[ -n "$question" ]] || fail "the instructions do not ask whether the program is this one"
+for other in "$program" /bin/ls; do
+    status=0
+    eval "$question \"\$other\"" 2> /dev/null || status=$?
+    [[ $status == 3 ]] || fail "the instructions take $other for the released program, or cannot tell: status $status"
+done
 # They would tell who built it.
 ! LC_ALL=C grep -qaF -e "$PWD" -e "$HOME" "$program" || fail "the program contains paths of this Mac"
 

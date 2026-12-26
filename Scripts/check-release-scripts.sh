@@ -49,6 +49,14 @@ case "$method $url" in
         # The tag moves once the draft is there.
         [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
         jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
+    "GET $base/compare/ospark..."*)
+        # The branch is rewritten once the draft is there.
+        if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
+            git -C "$FAKE/../origin" merge-base --is-ancestor "${url##*...}" refs/heads/ospark 2> /dev/null; then
+            echo '{"status": "behind"}'
+        else
+            echo '{"status": "diverged"}'
+        fi ;;
     "GET $base/releases?per_page=100")
         jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
     "POST $base/releases")
@@ -107,6 +115,8 @@ echo '[{"id": 1, "tag_name": "tools-v1.2.30", "name": "old", "draft": false}]' >
 "${check[@]}" tools-v1.2.3 > /dev/null || fail "the release of another version counts"
 echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
 stops "could not be ruled out" "${check[@]}" tools-v1.2.3
+echo "GET repos/owner/tools/compare/ospark...$good" > "$FAKE/broken"
+stops "did not confirm" "${check[@]}" tools-v1.2.3
 rm "$FAKE/broken"
 
 echo "- A draft has everything, and one that exists is never touched"
@@ -116,7 +126,7 @@ sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)"
 draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
-    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves"
+    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -164,16 +174,23 @@ touch "$FAKE/other"
 unfinished "something else made one meanwhile"
 reset
 touch "$FAKE/moves"
-unfinished "The tag changed or could not be read"
+unfinished "The tag or the branch changed"
+reset
+touch "$FAKE/rewritten"
+unfinished "is not on the branch ospark"
 reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
 
+# With words of the key of the test, which must not count as that key.
+canary="a secret line of the developer $$"
+export UNRELATED_TOKEN="$canary"
 echo "- Apple's answers, a wait that is too short and a cancelled run leave no key"
 cat > "$folder/bin/notary" <<'NOTARY'
 #!/bin/bash
 echo "$*" >> "$FAKE/notary-calls"
-env >> "$FAKE/notary-environment"
+# Only whether the key is there, by its name: the rest of the environment is that of the developer.
+[[ -z "${NOTARY_KEY_P8+set}" ]] || echo "$1" >> "$FAKE/key-in-environment"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --key) cat "$2" > "$FAKE/key" ;;
@@ -209,7 +226,7 @@ echo Accepted > "$FAKE/status"
 no_key accepted
 grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/output" || fail "the remarks of Apple are missing"
 [[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
-! grep -q "secret line" "$FAKE/notary-calls" "$FAKE/notary-environment" "$folder/output" ||
+! grep -q "secret line" "$FAKE/notary-calls" "$folder/output" && [[ ! -e "$FAKE/key-in-environment" ]] ||
     fail "the key was in a command, its environment or the log"
 grep -q -- "--timeout 1800s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
 rm "$FAKE/staple-calls"
@@ -261,7 +278,14 @@ mkdir "$folder/mine"
 stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sign-package.sh clean
 [[ -e "$folder/mine" ]] || fail "it deleted another folder"
 
-echo "- What macOS trusts and its list of keychains change only on GitHub's machine, and only if the list could be read"
+! grep -rqF "$canary" "$folder" || fail "the environment of the developer was written to a file"
+unset UNRELATED_TOKEN
+
+echo "- The list of keychains changes only on GitHub's machine, and only if it could be read"
+# Whatever the environment claims, no script may do these. Only check.yml does.
+! grep -rnE --exclude=check-release-scripts.sh --exclude=check-workflows.rb --exclude=check-gather-options.sh \
+    '^[^#]*(sudo|add-trusted-cert|security (add-certificates|trust-settings-import))' Scripts Makefile ||
+    fail "a script changes what macOS trusts, or uses sudo"
 source Scripts/keychain-list.sh
 # Both stop before they do anything, also if this check is broken: the package and the keys are missing.
 for machine in "" self-hosted; do
@@ -272,6 +296,11 @@ for variables in "GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted" "GITHUB_ACTI
     stops "full is only for" env $variables Scripts/check-signing.sh full github-hosted "$folder/none"
     stops "GitHub's own machine" env $variables Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" github-hosted
 done
+mkdir "$folder/others"
+touch "$folder/others/"{root,root-key,intermediate,leaf,Application,Installer,mine}
+stops "Run make check first" env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+    Scripts/check-signing.sh full github-hosted "$folder/others" "$folder/none"
+[[ -e "$folder/others/mine" ]] || fail "it deleted a folder that it did not make"
 stops "GitHub's own machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
 reads() {
@@ -332,8 +361,8 @@ broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commi
 broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
 broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"
-broken check 's/run: .*check-signing.sh/run: true/' "a check is missing"
-broken check 's/(check-signing.sh)/\1 || true/' "a failed command does not count"
+broken check '/check-signing.sh/d' "a check is missing"
+broken check 's/(check-signing.sh full .*)/\1 || true/' "a failed command does not count"
 broken check 's/check-signing.sh full "\$MACHINE"/check-signing.sh/' "the signing is not tried in full"
 broken release 's/ "\$MACHINE"$//' "the signing does not know the machine"
 for file in check release; do
@@ -341,10 +370,23 @@ for file in check release; do
 done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
+broken check '/== github-hosted.*Trust is/d' "the signing is not tried in full"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
-broken check 's/^( +)make package$/\1true/' "is not kept before it is installed"
+broken check 's/^( +)make package$/\1true/' "not kept right after its installation passed"
 broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
+rm -rf "${folder:?}/workflows"
+cp -R .github/workflows "$folder/workflows"
+# The two whole steps change places, and nothing else.
+/usr/bin/ruby -ryaml - "$folder/workflows/check.yml" <<'SWAP'
+file = YAML.load_file(ARGV[0])
+steps = file["jobs"]["check"]["steps"]
+install, keep = ["Install, update", "Keep it"].map { |name| steps.index { |step| step["name"].to_s.start_with?(name) } }
+abort("the steps are not there") unless install && keep == install + 1
+steps[install], steps[keep] = steps[keep], steps[install]
+File.write(ARGV[0], YAML.dump(file))
+SWAP
+stops "not kept right after its installation passed" workflows "$folder/workflows"
 for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_P8 }}" }' "permissions: write-all"; do
     rm -rf "${folder:?}/workflows"
     cp -R .github/workflows "$folder/workflows"
