@@ -20,7 +20,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    git push origin tools-v0.1.0
    ```
 
-4. Wait for the first job, then **look before you approve.** The tagged commit brings its own workflow, scripts and checks. A bad commit could show a green check, and after your approval its scripts can use the keys. So your look is the real guard:
+4. Wait for the first job, then **look before you approve.** The tagged commit brings its own workflow, scripts and checks. A bad commit could show a green check, and after your approval its scripts can use the keys and publish. So your look is the real guard:
 
    - **The tag** is the one that you just pushed, and you expected this run.
    - **The commit** in the summary of the run is the one that you tagged.
@@ -43,7 +43,13 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    gh api repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0 --jq .sha
    ```
 
-   Go on only if all 40 characters are the same as in the notes of the draft, under **Source**. Otherwise do not publish. Find out who moved the tag, delete the draft and make a new version.
+   Go on only if all 40 characters are the same as in the notes of the draft, under **Source**. Then check that the commit is still on `ospark`:
+
+   ```sh
+   gh api repos/tgoeke/OmniSpaceWM/compare/ospark...tools-v0.1.0 --jq .status
+   ```
+
+   Go on only if it says `identical` or `behind`. Otherwise do not publish. Find out who moved the tag or rewrote the branch, delete the draft and make a new version.
 9. Edit the draft, turn **Set as the latest release** off, and publish it.
 
 **The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
@@ -82,7 +88,7 @@ No failure publishes anything. The message in the run says what is wrong.
 | The program or the package could not be signed | The script already tried twice, because Apple's time server can be away for a moment. Read the message, then run the failed jobs again |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
 | GitHub finds no package to download | The tested one is deleted after seven days, the signed one after one. Delete an unfinished draft, then choose **Re-run all jobs** |
-| The tag moved during the run | Delete an unfinished draft. Find out who moved the tag, then make a new version |
+| The tag moved or the branch was rewritten during the run | Delete an unfinished draft. Find out who did it, then make a new version |
 | Apple had no result in time | Run the job again later. It sends the package again |
 | There is a draft already | Look at it. If you do not want it, delete it, then run the last job again |
 | A draft is named **UNFINISHED** | The last job stopped halfway. Delete the draft, then run that job again |

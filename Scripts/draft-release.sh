@@ -42,8 +42,8 @@ gh api "$releases/assets/$asset" -H "Accept: application/octet-stream" > "$folde
 drafts="$(gh api --paginate "$releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")" ||
     fail "GitHub did not list its releases. $unfinished"
 [[ "$drafts" == "$id" ]] || fail "There is not exactly one draft for $tag: something else made one meanwhile. $unfinished"
-# It could have moved meanwhile, and publishing uses the tag.
-"$scripts/release-state.sh" "$tag" "$commit" --tag-only || fail "The tag changed or could not be read. $unfinished"
+# The tag or the branch could have moved meanwhile, and publishing uses the tag.
+"$scripts/release-state.sh" "$tag" "$commit" --tag-only || fail "The tag or the branch changed, or could not be read. $unfinished"
 result="$(jq -n --arg name "gather-windows $version" --rawfile body "$folder/notes.md" \
     '{name: $name, body: $body, draft: true, make_latest: "false"}' |
     gh api -X PATCH "$releases/$id" --input - --jq '"\(.draft) \(.html_url)"')" || fail "The notes were not added. $unfinished"

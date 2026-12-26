@@ -4,7 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag="$1"
-branch=ospark
 
 fail() {
     echo "::error::$1"
@@ -15,8 +14,5 @@ fail() {
 version="$(< VERSION)"
 [[ "$tag" == "tools-v$version" ]] || fail "The tag is $tag, but VERSION says $version. Correct VERSION, or use the tag tools-v$version."
 commit="$(git rev-parse HEAD)"
-git fetch -q --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" || fail "The branch $branch could not be read."
-git merge-base --is-ancestor "$commit" "refs/remotes/origin/$branch" ||
-    fail "Commit ${commit:0:9} is not on the branch $branch, so it is not released. Push it there first."
 Scripts/release-state.sh "$tag" "$commit"
 echo "$tag can be released from commit ${commit:0:9}"

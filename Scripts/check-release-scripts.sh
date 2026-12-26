@@ -49,6 +49,14 @@ case "$method $url" in
         # The tag moves once the draft is there.
         [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
         jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
+    "GET $base/compare/ospark..."*)
+        # The branch is rewritten once the draft is there.
+        if [[ ! -e "$FAKE/rewritten" || "$(jq length "$all")" == 0 ]] &&
+            git -C "$FAKE/../origin" merge-base --is-ancestor "${url##*...}" refs/heads/ospark 2> /dev/null; then
+            echo '{"status": "behind"}'
+        else
+            echo '{"status": "diverged"}'
+        fi ;;
     "GET $base/releases?per_page=100")
         jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
     "POST $base/releases")
@@ -107,6 +115,8 @@ echo '[{"id": 1, "tag_name": "tools-v1.2.30", "name": "old", "draft": false}]' >
 "${check[@]}" tools-v1.2.3 > /dev/null || fail "the release of another version counts"
 echo "GET repos/owner/tools/releases?per_page=100" > "$FAKE/broken"
 stops "could not be ruled out" "${check[@]}" tools-v1.2.3
+echo "GET repos/owner/tools/compare/ospark...$good" > "$FAKE/broken"
+stops "did not confirm" "${check[@]}" tools-v1.2.3
 rm "$FAKE/broken"
 
 echo "- A draft has everything, and one that exists is never touched"
@@ -116,7 +126,7 @@ sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)"
 draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
 repair() {
-    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves"
+    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves" "${FAKE:?}/rewritten"
     echo "$good" > "$FAKE/tools-v1.2.3"
 }
 reset() {
@@ -164,7 +174,10 @@ touch "$FAKE/other"
 unfinished "something else made one meanwhile"
 reset
 touch "$FAKE/moves"
-unfinished "The tag changed or could not be read"
+unfinished "The tag or the branch changed"
+reset
+touch "$FAKE/rewritten"
+unfinished "is not on the branch ospark"
 reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
