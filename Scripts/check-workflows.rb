@@ -86,8 +86,14 @@ wrong("a check can be left out") unless conditions == [[needed[0][0], "inputs.re
   runs.(testing, "list-skipped-tests.sh") == last
 wrong("a failed command does not count") if [sign, draft, testing].any? { |job| job["steps"].any? { |step| step["run"].to_s =~ /\|\| *(true|:)(\s|$)/ } }
 
-# Without `full`, the script leaves out the package. It cannot tell by itself that this is a mistake.
-wrong("the signing is not tried in full") unless testing["steps"][needed[2][0]] == { "name" => "Try the signing", "run" => "./Scripts/check-signing.sh full" }
+# Both jobs ask GitHub itself about the machine first, and hand the answer to the scripts that rely on it.
+machine = { "MACHINE" => "${{ runner.environment }}" }
+wrong("a job does not start with the question about the machine") unless [sign, testing].all? do |job|
+  job["steps"][0]["env"] == machine && job["steps"][0]["run"].start_with?('[[ "$MACHINE" == github-hosted ]] || { echo ') && job["steps"][0]["run"].end_with?("; exit 1; }")
+end
+wrong("the signing is not tried in full") unless
+  testing["steps"][needed[2][0]] == { "name" => "Try the signing", "env" => machine, "run" => './Scripts/check-signing.sh full "$MACHINE"' }
+wrong("the signing does not know the machine") unless with[0]["env"].merge(machine) == with[0]["env"] && with[0]["run"].rstrip.end_with?(' "signed/$PACKAGE" "$MACHINE"')
 
 order = [
   ["the tested checksum is not checked before the signing", "shasum -a 256 -c"],
@@ -123,11 +129,11 @@ wrong("the checksum of the draft is not that of the signed package") unless
 # Every limit of sign-package.sh together, so that it ends and deletes the keys before GitHub stops it.
 time = ->(name) { seconds(sign["env"][name]) }
 tries = sign["env"]["STAPLE_TRIES"].to_i
-# Twelve commands, and a second try for the two that sign.
-signing = 14 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE")
+# 15 commands, a second try for the two that sign, and two minutes for all the rest.
+signing = 17 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE") + 120
 apple = time.("NOTARY_SUBMIT") + time.("NOTARY_WAIT") + 3 * time.("NOTARY_ANSWER") + tries * time.("NOTARY_ANSWER") + (tries - 1) * time.("STAPLE_PAUSE")
 limits = with.map { |step| step["timeout-minutes"].to_i }
-wrong("the signing step ends before its commands do") unless limits[0] * 60 > signing
+wrong("the signing step ends before its commands do") unless limits[0] * 60 >= signing
 wrong("the step for Apple ends before the waits do") unless tries.positive? && limits[1] * 60 > apple
 every = sign["steps"].map { |step| step["timeout-minutes"] }
 wrong("a step of the signing job has no time limit") unless every.all? { |limit| limit.is_a?(Integer) && limit.positive? }

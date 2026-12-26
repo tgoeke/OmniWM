@@ -1,10 +1,12 @@
 #!/bin/bash
 # Signs the package of gather-windows, and has Apple notarize it. The release workflow runs it on GitHub.
-# Usage: sign-package.sh sign PACKAGE SIGNED     signs the program in it, and the package
-#        sign-package.sh program PACKAGE SIGNED  signs only the program, for a test
+# Usage: sign-package.sh sign PACKAGE SIGNED [github-hosted]     signs the program in it, and the package
+#        sign-package.sh program PACKAGE SIGNED [github-hosted]  signs only the program, for a test
 #        sign-package.sh notarize SIGNED         sends it to Apple, waits, and attaches the answer to the file
 #        sign-package.sh clean                   deletes what a run that was killed may have left
 #
+# github-hosted    Says that GitHub throws this machine away, so the temporary keychain goes on its list of keychains.
+#                  A release cannot leave it out: codesign finds Apple's certificates in between only with that list.
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
 # SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
 # SIGNING_PAUSE    Before the second try, if a signature failed. Default: 10s
@@ -19,7 +21,7 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
 scripts="$(cd "$(dirname "$0")" && pwd)"
-source "$scripts/github-mac.sh"
+source "$scripts/keychain-list.sh"
 folder="${SIGNING_FOLDER:?}"
 [[ "$folder" == /* ]] || folder="$PWD/$folder"
 # This folder gets deleted, so it can be no other one by mistake.
@@ -112,7 +114,8 @@ open_keychain() {
     local file="$folder/certificates.p12" password identities kind
     local certificates="${DEVELOPER_ID_P12_BASE64:-}" p12_password="${DEVELOPER_ID_P12_PASSWORD:-}"
     unset DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD
-    [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]] || is_github_mac || fail "RUNNER_ENVIRONMENT names a machine of GitHub, and this is none."
+    # Before the certificates are unpacked.
+    [[ "$machine" != github-hosted ]] || read_keychains "$folder/output" || fail "$problem"
     # Without a password, macOS would open a dialog.
     [[ -n "$certificates" && -n "$p12_password" ]] || fail "The certificates or their password are missing."
     [[ "$p12_password" != *$'\n'* ]] || fail "The password of the certificates has more than one line."
@@ -139,18 +142,19 @@ open_keychain() {
             fail "Apple's intermediate certificate could not be added."
     fi
     # codesign looks for that one only in the keychains of this list. Deleting the keychain takes it off the list.
-    # Only on GitHub's own machines, so that a test never changes the list of a real Mac.
-    if is_github_mac; then
-        read_keychains "$folder/output" || fail "The list of keychains could not be read, so it was not changed."
+    if [[ "$machine" == github-hosted ]]; then
         limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
     fi
 
-    identities="$(security find-identity "$keychain" | grep -oE '[0-9A-F]{40} "Developer ID (Application|Installer): .*"' | sort -u)" ||
+    limited security find-identity "$keychain" < /dev/null > "$folder/output" 2>&1 || fail "The temporary keychain could not be read."
+    identities="$(grep -oE '[0-9A-F]{40} "Developer ID (Application|Installer): .*"' "$folder/output" | sort -u)" ||
         fail "The file has no Developer ID certificate with its key."
     for kind in Application Installer; do
         [[ "$(grep -c "\"Developer ID $kind: " <<< "$identities")" == 1 ]] ||
             fail "The file must have exactly one Developer ID $kind certificate with its key."
-        security find-certificate -c "Developer ID $kind: " -p "$keychain" | openssl x509 -noout -checkend 0 > /dev/null ||
+        limited security find-certificate -c "Developer ID $kind: " -p "$keychain" < /dev/null > "$folder/output" ||
+            fail "The Developer ID $kind certificate could not be read."
+        openssl x509 -noout -checkend 0 < "$folder/output" > /dev/null ||
             fail "The Developer ID $kind certificate has expired."
     done
     application="$(sed -nE 's/^([0-9A-F]{40}) "Developer ID Application: .*/\1/p' <<< "$identities")"
@@ -158,7 +162,9 @@ open_keychain() {
 }
 
 sign() {
-    local what="$1" package="$2" signed="$3" timestamp=--timestamp
+    local what="$1" package="$2" signed="$3" machine="${4-none}" timestamp=--timestamp
+    [[ "$machine" == github-hosted || ( "$machine" == none && "${GITHUB_JOB:-}" != sign ) ]] ||
+        fail "A release is signed only on a github-hosted machine, and this one is: ${machine:-unknown}."
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
     local signing_pause attempt="$folder/attempt/file"
     signing_pause="$(seconds SIGNING_PAUSE 10s)"
@@ -244,7 +250,7 @@ notarize() {
 }
 
 case "${1:-}" in
-    sign | program) sign "$1" "$2" "$3" ;;
+    sign | program) sign "$@" ;;
     notarize) notarize "$2" ;;
     clean) clean ;;
     *) fail "Unknown command: ${1:-none}" ;;

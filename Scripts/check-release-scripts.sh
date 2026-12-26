@@ -262,30 +262,26 @@ stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sig
 [[ -e "$folder/mine" ]] || fail "it deleted another folder"
 
 echo "- What macOS trusts and its list of keychains change only on GitHub's machine, and only if the list could be read"
-source Scripts/github-mac.sh
-# Usage: github_mac ACTIONS ENVIRONMENT USER
-github_mac() { (user="$3"; id() { echo "$user"; }; GITHUB_ACTIONS="$1" RUNNER_ENVIRONMENT="$2"; is_github_mac); }
-github_mac true github-hosted runner || fail "it does not know GitHub's machine"
-for other in "false github-hosted runner" "true self-hosted runner" "true github-hosted person"; do
-    ! github_mac $other || fail "it takes this for GitHub's machine: $other"
-done
+source Scripts/keychain-list.sh
 # Both stop before they do anything, also if this check is broken: the package and the keys are missing.
-stops "full is only for" env RUNNER_ENVIRONMENT= Scripts/check-signing.sh full "$folder/none"
-stops "this is none" env GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg"
-no_key "another machine"
+for machine in "" self-hosted; do
+    stops "full is only for" Scripts/check-signing.sh full "$machine" "$folder/none"
+    stops "only on a github-hosted machine" Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" "$machine"
+done
+stops "only on a github-hosted machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
 reads() {
     (limited() { "$@"; }
     security() { printf '%s' "$text"; return "$status"; }
     status="$1" text="$2"
-    read_keychains "$folder/list" || exit 1
+    read_keychains "$folder/list" || { echo "$problem"; exit 1; }
     printf '%s\n' ${keychains[@]+"${keychains[@]}"})
 }
 [[ "$(reads 0 $'    "/a/login.keychain-db"\n    "/b/with space.keychain-db"\n')" == $'/a/login.keychain-db\n/b/with space.keychain-db' ]] ||
     fail "it read another list"
-! reads 1 $'    "/a/login.keychain-db"\n' || fail "a failed read counts"
-! reads 0 "" || fail "an empty list counts"
-! reads 0 $'    "/a/login.keychain-db"\nerror\n' || fail "a list with something else counts"
+stops "could not be read" reads 1 $'    "/a/login.keychain-db"\n'
+stops "could not be read" reads 0 $'    "/a/login.keychain-db"\nerror\n'
+stops "is empty" reads 0 ""
 
 echo "- In the workflows, only the signing can reach the keys, only the draft can write, and no check is left out"
 workflows() { /usr/bin/ruby -ryaml Scripts/check-workflows.rb "$1"; }
@@ -300,7 +296,7 @@ broken() {
 }
 broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
 broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
-broken release 's/timeout-minutes: 97/timeout-minutes: 96/' "the job ends before its steps do"
+broken release 's/timeout-minutes: 102/timeout-minutes: 101/' "the job ends before its steps do"
 broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
 broken release 's/^  contents: read/  contents: write/' "the token can do more"
 broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
@@ -331,8 +327,11 @@ broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'bra
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"
 broken check 's/run: .*check-signing.sh/run: true/' "a check is missing"
 broken check 's/(check-signing.sh)/\1 || true/' "a failed command does not count"
-broken check 's/check-signing.sh full/check-signing.sh/' "the signing is not tried in full"
-broken check '/name: Try the signing/s/$/\n        env: { TRUST_WAIT: 1s }/' "the signing is not tried in full"
+broken check 's/check-signing.sh full "\$MACHINE"/check-signing.sh/' "the signing is not tried in full"
+broken release 's/ "\$MACHINE"$//' "the signing does not know the machine"
+for file in check release; do
+    broken $file '/name: Is this a machine/,/run:/s/== github-hosted/!= other/' "does not start with the question about the machine"
+done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
@@ -346,9 +345,26 @@ for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_
     stops "another workflow, other.yml" workflows "$folder/workflows"
 done
 
+# Usage: run_of FILE JOB KEY VALUE   The commands of a step.
+run_of() { /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step[ARGV[2]] == ARGV[3] }["run"]' ".github/workflows/$1.yml" "${@:2}"; }
+for file in "check check" "release sign"; do
+    run_of $file name "Is this a machine that GitHub throws away?" > "$folder/machine.sh"
+    MACHINE=github-hosted bash -e "$folder/machine.sh" || fail "it refuses GitHub's machine"
+    for machine in "" self-hosted; do stops "is not one of GitHub's: $machine" env MACHINE="$machine" bash -e "$folder/machine.sh"; done
+done
+
+echo "- The last look for keys fails if a keychain is still listed, or if the list cannot be read"
+mkdir "$folder/last"
+printf '#!/bin/bash\necho "${LISTED:-}"\nexit "${BROKEN:-0}"\n' > "$folder/last/security"
+chmod +x "$folder/last/security"
+run_of release sign name "Leave no key behind" > "$folder/last.sh"
+last() { (export PATH="$folder/last:$PATH"; bash -eo pipefail "$folder/last.sh"); }
+last > /dev/null || fail "it fails without a keychain"
+LISTED=/x/signing-keys/signing.keychain-db stops "still listed" last
+BROKEN=1 stops "could not be read" last
+
 echo "- The commit of the push is the one that is tested, also behind an annotated tag"
-/usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["check"]["steps"].find { |step| step["id"] == "source" }["run"]' \
-    .github/workflows/check.yml > "$folder/source.sh"
+run_of check check id source > "$folder/source.sh"
 in_copy tag --no-sign -a annotated -m "a tag"
 source_step() { (cd "$copy" && GITHUB_SHA="$1" GITHUB_OUTPUT="$folder/step" bash -e "$folder/source.sh"); }
 for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do

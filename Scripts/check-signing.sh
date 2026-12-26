@@ -2,20 +2,20 @@
 # Tries sign-package.sh and compare-packages.sh with certificates made for this test, in a temporary keychain.
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
 # It signs only the program, because productsign wants a certificate that macOS trusts. With `full` it makes macOS trust
-# one, and signs the package too. That works only on GitHub's machine, which is thrown away.
-# Usage: check-signing.sh [full] [PACKAGE]
+# one, and signs the package too. Only for a machine that GitHub throws away, because that stays trusted.
+# Usage: check-signing.sh [full github-hosted] [PACKAGE]
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 # TRUST_WAIT      How long GitHub's machine may take until it signs with the new root. Default: 2m
 # TRUST_PAUSE     Between two tries of that. Default: 1s
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source Scripts/github-mac.sh
-full=no
+source Scripts/keychain-list.sh
+full=no machine=()
 if [[ "${1:-}" == full ]]; then
-    is_github_mac || { echo "FAILED: full is only for a machine that GitHub throws away, because it changes what macOS trusts" >&2; exit 1; }
-    full=yes
-    shift
+    [[ "${2:-}" == github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
+    full=yes machine=(github-hosted)
+    shift 2
 fi
 tested="${1:-.build/package-check/.build/package/gather-windows-$(< VERSION).pkg}"
 folder="$(mktemp -d)"
@@ -40,8 +40,8 @@ limit="$(seconds SIGNING_LIMIT 20s)"
 trust_wait="$(seconds TRUST_WAIT 2m)"
 trust_pause="$(seconds TRUST_PAUSE 1s)"
 limited() { perl -e 'alarm shift; exec @ARGV' "$limit" "$@" < /dev/null; }
-all_keychains() { security list-keychains; security default-keychain; }
-all_keychains > "$folder/keychains"
+all_keychains() { limited security list-keychains && limited security default-keychain; }
+all_keychains > "$folder/keychains" || fail "the list of keychains or the default one could not be read"
 
 # The certificates: a root, one in between, and two for signing. As with Apple's, each of the first two has its own key,
 # and each names the key above it. The two for signing share a key, because openssl puts only one into a file.
@@ -146,7 +146,7 @@ signs() {
     local status=0 file="$1" word="$2"
     shift 2
     DEVELOPER_ID_P12_BASE64="$(base64 -i "$file")" DEVELOPER_ID_P12_PASSWORD="$word" \
-        Scripts/sign-package.sh "$@" > "$folder/said" 2>&1 < /dev/null || status=$?
+        Scripts/sign-package.sh "$@" ${machine[@]+"${machine[@]}"} > "$folder/said" 2>&1 < /dev/null || status=$?
     nothing_left
     return "$status"
 }
@@ -183,11 +183,11 @@ end_trial() {
     [[ ! -e "$folder/list-changed" ]] || limited security list-keychains -d user -s "${keychains[@]}" || true
     [[ ! -e "$trial" ]] || limited security delete-keychain "$trial" > /dev/null || true
 }
-# Usage: soon COMMAND   Like `limited`, but it also ends with the time of the trial.
+# Usage: soon COMMAND   Like `limited`, but it also ends with the time of the trial, and does not start after it.
 soon() {
     local left=$((until - SECONDS))
     ((left < limit)) || left=$limit
-    ((left > 0)) || left=1
+    ((left > 0)) || return 1
     perl -e 'alarm shift; exec @ARGV' "$left" "$@" < /dev/null
 }
 # Only with `full`. Makes macOS trust the root, and waits until it does and codesign finds a whole chain. The chain of an
@@ -195,7 +195,8 @@ soon() {
 # help. So the wait is only a precaution. It signs a copy of a program of macOS, with certificates and a keychain of its
 # own, so a mistake in sign-package.sh cannot show up here.
 trust_root() {
-    local identity said="$folder/trial-said" started=$SECONDS status=0 trusts finds trusted_after="" found_after="" missing left
+    local identity said="$folder/trial-said" started=$SECONDS status=0 trusts finds trusted_after="" found_after="" missing
+    read_keychains "$folder/list" || fail "$problem"
     # It can wait for a person after it added the root, so its status decides nothing. The tries below do.
     limited sudo -n security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$folder/root" || status=$?
     echo "  The root was added after $((SECONDS - started)) s, with status $status."
@@ -212,7 +213,6 @@ trust_root() {
     limited security find-identity "$trial" > "$said" 2>&1 || { cat "$said" >&2; fail "the keychain of the trial could not be read"; }
     [[ "$(< "$said")" =~ [0-9A-F]{40} ]] || { cat "$said" >&2; fail "the keychain of the trial has no key"; }
     identity="${BASH_REMATCH[0]}"
-    read_keychains "$folder/list" || { cat "$folder/list" >&2; fail "the list of keychains could not be read, so it was not changed"; }
     touch "$folder/list-changed"
     limited security list-keychains -d user -s "$trial" "${keychains[@]}"
 
@@ -230,7 +230,7 @@ trust_root() {
         [[ $trusts == no || -n "$trusted_after" ]] || trusted_after="$((SECONDS - started)) s"
         [[ $finds == no || -n "$found_after" ]] || found_after="$((SECONDS - started)) s"
         [[ $trusts$finds != yesyes ]] || break
-        if ((SECONDS >= until)); then
+        if ((SECONDS + trust_pause >= until)); then
             cat "$said" >&2
             echo "  First trust after: ${trusted_after:-never}. First whole chain after: ${found_after:-never}." >&2
             missing="macOS does not trust the root, and codesign does not find the whole chain"
@@ -238,8 +238,7 @@ trust_root() {
             [[ $finds == no ]] || missing="codesign finds the whole chain, but macOS does not trust the root"
             fail "after $trust_wait s, $missing. sign-package.sh was not tried yet."
         fi
-        left=$((until - SECONDS))
-        sleep "$((trust_pause < left ? trust_pause : left))"
+        sleep "$trust_pause"
     done
     echo "  macOS trusts the root after $trusted_after, and codesign finds the whole chain after $found_after."
     end_trial
@@ -249,15 +248,6 @@ trust_root() {
 if [[ $full == yes ]]; then
     echo "- This machine trusts the root of the test"
     trust_root
-    # Before anything else is signed with these certificates, so that macOS cannot know them already.
-    if (export RUNNER_ENVIRONMENT="" SIGNING_PAUSE=1s; signs "$folder/both.p12" "$password" program "$tested" "$folder/unlisted.pkg"); then
-        echo "  codesign also finds the chain without the list of keychains, so this run does not show that the list is needed."
-    else
-        nothing_left
-        grep -q "macOS did not find every certificate up to the root" "$folder/said" ||
-            { cat "$folder/said" >&2; fail "without the list, something else failed"; }
-        echo "  Without its keychain on the list, codesign does not find the chain."
-    fi
 fi
 
 echo "- The program is signed, and nothing else in the package changes"
@@ -268,7 +258,7 @@ Scripts/compare-packages.sh "$tested" "$signed" "${source[@]}"
 program=usr/local/bin/gather-windows
 content "$signed" "$folder/signed-content"
 cp "$folder/signed-content/gather-windows.pkg/Payload/$program" "$folder/signed-program"
-# The signature must hold these certificates, and no others.
+# The signature must hold these certificates, and no others. With `full`, nothing before this gave macOS the one in between.
 expected=(Application)
 [[ $full == no ]] || expected+=(intermediate root)
 limited codesign -d --extract-certificates="$folder/in-program-" "$folder/signed-program" 2> "$folder/output" ||

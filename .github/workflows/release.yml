@@ -29,7 +29,7 @@ jobs:
     needs: check
     environment: release-signing
     # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
-    timeout-minutes: 97
+    timeout-minutes: 102
     runs-on: xcode-27
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
@@ -48,6 +48,13 @@ jobs:
       SIGNING_FOLDER: signing-keys
       PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
     steps:
+      # Before any step that has a key.
+      - name: Is this a machine that GitHub throws away?
+        timeout-minutes: 1
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: '[[ "$MACHINE" == github-hosted ]] || { echo "::error::This runner is not one of GitHub''s: $MACHINE"; exit 1; }'
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 5
         with:
@@ -76,13 +83,14 @@ jobs:
 
       # `exec`, so that a cancelled run tells the script itself, which then deletes the keys.
       - name: Sign
-        timeout-minutes: 12
+        timeout-minutes: 16
         env:
+          MACHINE: ${{ runner.environment }}
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
         run: |
           mkdir signed
-          exec ./Scripts/sign-package.sh sign "tested/$PACKAGE" "signed/$PACKAGE"
+          exec ./Scripts/sign-package.sh sign "tested/$PACKAGE" "signed/$PACKAGE" "$MACHINE"
 
       - name: Have Apple notarize it
         timeout-minutes: 55
@@ -97,7 +105,8 @@ jobs:
         timeout-minutes: 2
         run: |
           ./Scripts/sign-package.sh clean
-          if security list-keychains | grep -F signing-keys; then echo "::error::The keychain is still listed."; exit 1; fi
+          list="$(security list-keychains)" || { echo "::error::The list of keychains could not be read."; exit 1; }
+          if grep -F signing-keys <<< "$list"; then echo "::error::The keychain is still listed."; exit 1; fi
 
       - name: Is it still the tested package, and does macOS accept it?
         timeout-minutes: 5

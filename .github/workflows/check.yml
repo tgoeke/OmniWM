@@ -37,6 +37,12 @@ jobs:
         # Unlike the default, this also fails if a command before a pipe fails.
         shell: bash
     steps:
+      # The later steps change what macOS trusts, and install the package.
+      - name: Is this a machine that GitHub throws away?
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: '[[ "$MACHINE" == github-hosted ]] || { echo "::error::This runner is not one of GitHub''s: $MACHINE"; exit 1; }'
+
       - name: Require Xcode 27.3 and macOS 27, and show the versions
         run: |
           if [[ ! -d "$DEVELOPER_DIR" ]]; then
@@ -94,7 +100,9 @@ jobs:
 
       # With certificates made for this test, which only this machine trusts, and only here.
       - name: Try the signing
-        run: ./Scripts/check-signing.sh full
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: ./Scripts/check-signing.sh full "$MACHINE"
 
       # From this commit. Its checksum is taken, and a release keeps the file, before the package is opened or installed.
       # The signing starts only if everything after this passes too.
