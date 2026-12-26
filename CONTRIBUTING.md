@@ -4,6 +4,8 @@ Bug fixes, documentation improvements, performance work, focused features, and t
 
 Documentation-only contributions do not require building the app. For website changes, follow the [website development guide](website/README.md).
 
+**This guide comes from OmniWM, the original project, and describes how to contribute there.** To build OmniSpaceWM, its unofficial remix, begin with [Build the App](README.md#build-the-app), which says which steps of this guide to follow. Steps 3 to 5, the separate settings and the signing certificate describe OmniSpaceWM.
+
 ## Quick Start
 
 ### 1. Install Xcode
@@ -223,8 +225,8 @@ Start with `make doctor` and the first error reported by the failing command.
 - **Wrong Swift version:** from the repository directory, run `swiftly install` and check `swift --version` against `.swift-version`. Ensure swiftly's `bin` directory is on `PATH`. Use `make doctor` to check the Swift toolchain and selected Xcode installation separately.
 - **Missing dependencies:** run `make setup`. If an existing GhosttyKit fails its checksum, move your custom framework aside before running setup again; the helper will not replace it for you.
 - **Permissions requested again:** check the signing identity with `make doctor`, rebuild with the same valid certificate, and grant the permissions again when prompted. Those of the official OmniWM are separate.
-- **Switching stops because OmniWM is still running:** quit that copy from its menu, then retry. The helper does not force-kill it or install over a running copy.
-- **Normal app not found:** install the release or supply `OMNIWM_RELEASE_APP` as shown above.
+- **Switching stops because OmniWM or OmniSpaceWM is still running:** quit that app from its menu, then retry. The helper does not force-kill it or install over a running copy.
+- **Official OmniWM not found:** install it or supply `OMNIWM_RELEASE_APP` as shown above.
 
 ## Pull Request Expectations
 
