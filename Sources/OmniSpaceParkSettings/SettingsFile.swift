@@ -93,7 +93,10 @@ public struct SettingsFile: Sendable {
             let reason = errno
             var about = stat()
             // A link to nothing is a mistake, not a missing file.
-            if reason == ENOENT, lstat(path, &about) != 0 { return nil }
+            if reason == ENOENT, lstat(path, &about) != 0 {
+                guard Folders.isBehindBrokenLink(path) else { return nil }
+                throw Unreadable(reason: "a link to its folder leads to nothing")
+            }
             throw Unreadable(reason: "the file could not be opened: \(String(cString: strerror(reason)))")
         }
         defer { close(file) }

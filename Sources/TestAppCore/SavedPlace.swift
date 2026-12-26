@@ -1,4 +1,5 @@
 import Foundation
+import OmniSpaceParkSettings
 
 /// Whether a file with saved positions is there. `parktest` and `ospark-check` look in the same way, so that they
 /// never disagree.
@@ -12,7 +13,9 @@ public enum SavedPlace {
         let folder = (file as NSString).deletingLastPathComponent
         var about = stat()
         guard lstat(folder, &about) == 0 else {
-            self = errno == ENOENT ? Self.withoutFolder(folder) : .unknown(reason: Self.reason(errno))
+            let error = errno
+            self = error != ENOENT ? .unknown(reason: Self.reason(error))
+                : Folders.isBehindBrokenLink(folder) ? .unknown(reason: "a link to their folder leads to nothing") : .absent
             return
         }
         switch about.st_mode & S_IFMT {
@@ -25,16 +28,6 @@ public enum SavedPlace {
         case S_IFLNK: self = .unknown(reason: "their folder is a link")
         default: self = .unknown(reason: "something else has the name of their folder")
         }
-    }
-
-    /// A link further up can lead to a disk that is not there now.
-    private static func withoutFolder(_ folder: String) -> SavedPlace {
-        var (place, about) = (folder, stat())
-        while lstat(place, &about) != 0, errno == ENOENT, place != "/" {
-            place = (place as NSString).deletingLastPathComponent
-        }
-        let isBroken = about.st_mode & S_IFMT == S_IFLNK && stat(place, &about) != 0
-        return isBroken ? .unknown(reason: "a link to their folder leads to nothing") : .absent
     }
 
     public static func reason(_ error: Int32) -> String {

@@ -318,6 +318,19 @@ import Testing
         #expect(time < .seconds(5))
     }
 
+    /// The file can be on a disk that is not there now, so the defaults would be a guess.
+    @Test func c6_aFolderBehindABrokenLinkIsAMistake() throws {
+        let (link, disk) = (folder.path + "/link", folder.path + "/disk")
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: disk)
+        for path in [link + "/ospark.json", link + "/omnispacewm/ospark.json"] {
+            let file = SettingsFile(path: path)
+            #expect(file.problem?.contains("a link to its folder leads to nothing") == true && file.settings == Settings())
+        }
+        // With the disk, there is just no file.
+        try FileManager.default.createDirectory(atPath: disk, withIntermediateDirectories: false)
+        for path in [link + "/ospark.json", link + "/omnispacewm/ospark.json"] { #expect(SettingsFile(path: path).problem == nil) }
+    }
+
     @Test func c6_refusesAHugeFileAndALockedOne() throws {
         #expect(FileManager.default.createFile(atPath: path, contents: nil))
         // No disk space is used.
