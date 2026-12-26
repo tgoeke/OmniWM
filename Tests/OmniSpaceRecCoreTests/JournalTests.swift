@@ -194,7 +194,8 @@ import Testing
     }
 
     /// The fields can be in another order or spaced if another program has written the file again.
-    @Test(arguments: [#"{"kind":"mark","t":1000,"schema":1}"#, #"{ "schema" : 1, "t" : 1000 }"#])
+    @Test(arguments: [#"{"kind":"mark","t":1000,"schema":1}"#, #"{ "schema" : 1, "t" : 1000 }"#,
+                      #"{"kind":"mark","t":1000,"metadata":{"schema":2,"v":0},"schema":1}"#])
     func findsAnOldRecordInAnyNotation(line: String) throws {
         let folder = try TemporaryFolder(), journal = try Journal(directory: folder.journal, maxBytes: 1)
         _ = try journal.append([Synthetic.mark(1)])
