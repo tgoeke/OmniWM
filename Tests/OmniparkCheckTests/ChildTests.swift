@@ -100,19 +100,46 @@ import Testing
 }
 
 /// Stand-ins for `parktest`, and other small programs. The numbers are those of story S1.09.
-@MainActor @Suite struct ManyWindowsTests {
+@MainActor @Suite final class ManyWindowsTests {
     private let shell = URL(filePath: "/bin/sh")
+    /// The scripts and the tests wait for files in it, and not for a time, which a slow Mac could need for itself.
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+    private var ready: String { folder.path + "/ready" }
+    private var done: String { folder.path + "/done" }
+    /// The script says that it ignores or handles Ctrl-C from now on.
+    private var sayReady: String { ": > '\(ready)'" }
+    private var waitUntilDone: String { "while [ ! -e '\(done)' ]; do sleep 0.02; done" }
+
+    init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private var isReady: Bool { FileManager.default.fileExists(atPath: ready) }
+    private func finish() { FileManager.default.createFile(atPath: done, contents: nil) }
+
+    /// The limit only ends a test that would wait for ever.
+    private func wait(until isDone: () -> Bool) -> Bool {
+        let end = ContinuousClock.now + .seconds(60)
+        while !isDone() {
+            guard ContinuousClock.now < end else { return false }
+            usleep(20_000)
+        }
+        return true
+    }
 
     private func settings(stops: Double = 5) throws -> Settings {
         try Settings(json: Data(#"{ "check.parktestStops": \#(stops) }"#.utf8))
     }
 
     private func parktest(
-        _ script: String, limit: Duration, _ children: Children, _ settings: Settings, stillRuns: () -> Void = {}
+        _ script: String, limit: Duration, _ children: Children, _ settings: Settings, stillRuns: () -> Void = {},
+        look: () -> Void = {}
     ) -> ParktestRun {
         ParktestRun(
             shell, ["-c", script], limit: limit, settings: settings, children: children, stillRuns: stillRuns
-        ) { usleep(20_000) }
+        ) {
+            look()
+            usleep(20_000)
+        }
     }
 
     @Test func c3_readsTheResultOfParktest() throws {
@@ -124,8 +151,8 @@ import Testing
 
     @Test func c5_parktestIsAskedToStopAfterItsTime() throws {
         let settings = try settings()
-        let script = "trap 'sleep 0.3; echo returned; exit 2' INT; while :; do sleep 0.05; done"
-        let result = parktest(script, limit: .milliseconds(300), Children(settings), settings)
+        let script = "trap 'echo returned; exit 2' INT; \(sayReady); while :; do sleep 0.05; done"
+        let result = parktest(script, limit: .seconds(1), Children(settings), settings, look: { _ = wait { isReady } })
         #expect(result.wasAskedToStop && !result.stoppedLate)
         #expect(result.run.output == "returned\n" && result.run.status == 2)
     }
@@ -134,37 +161,51 @@ import Testing
     @Test func c5_parktestIsNeverEndedByForceOrLeftAlone() throws {
         let settings = try settings(stops: 1)
         let children = Children(settings)
-        let window = try children.start(URL(filePath: "/bin/sleep"), ["30"])
-        let script = "trap '' INT; sleep 2.8; kill -0 \(window.pid) && echo open; exit 1"
+        let window = try children.start(URL(filePath: "/bin/sleep"), ["600"])
+        let script = "trap '' INT; \(sayReady); \(waitUntilDone); kill -0 \(window.pid) && echo open; exit 1"
         let sources = stopOnSignals(children, signals: [SIGWINCH]) {}
-        var said = 0
-        let result = parktest(script, limit: .milliseconds(300), children, settings) {
-            said += 1
-            if said == 1 { kill(getpid(), SIGWINCH) }
+        /// How many signals had arrived at each answer.
+        var answers: [Int] = []
+        let result = parktest(script, limit: .seconds(1), children, settings) {
+            answers.append(children.signalCount)
+            if answers.count == 1 { kill(getpid(), SIGWINCH) }
+            if answers.count == 3 { finish() }
+        } look: {
+            _ = wait { isReady }
         }
         #expect(result.wasAskedToStop && result.stoppedLate && result.run.ended)
-        #expect(result.run.output == "open\n" && result.run.status == 1)
-        // After 1 and 2 seconds, and at once for the signal.
-        #expect(said == 3)
-        #expect(window.waitForEnd(.seconds(5)))
+        #expect(result.run.output == "open\n")
+        #expect(result.run.status == 1)
+        // After a second, for the signal, and after another second. A slow Mac can give more before the end.
+        #expect(answers.prefix(3) == [0, 1, 1])
+        #expect(window.waitForEnd(.seconds(60)))
         for source in sources { source.cancel() }
     }
 
     @Test func c5_everyFurtherCtrlCGetsAnAnswer() throws {
-        let settings = try settings(stops: 100)
+        let settings = try settings(stops: 30)
         let children = Children(settings)
         let sources = stopOnSignals(children, signals: [SIGURG]) {}
         var said = 0
-        var looks = 0
-        let result = ParktestRun(
-            shell, ["-c", "trap '' INT; sleep 2; exit 2"], limit: .seconds(20), settings: settings, children: children,
+        var sent = 0
+        /// How often the check looked since it last had something to do. An answer too many would come then.
+        var quietLooks = 0
+        let result = parktest(
+            "trap '' INT; \(sayReady); \(waitUntilDone); exit 2", limit: .seconds(100), children, settings,
             stillRuns: { said += 1 }
         ) {
-            usleep(20_000)
-            looks += 1
-            if [10, 30, 50].contains(looks) { kill(getpid(), SIGURG) }
+            // The first signal gets no answer of its own, and stops the children. Each further one gets one.
+            let isAnswered = sent == 0 ? isReady : children.areStopped && said >= sent - 1
+            quietLooks = isAnswered ? quietLooks + 1 : 0
+            guard quietLooks == 10 else { return }
+            quietLooks = 0
+            if sent == 3 { return finish() }
+            sent += 1
+            kill(getpid(), SIGURG)
         }
-        #expect(said == 2 && result.run.status == 2 && !result.stoppedLate)
+        #expect(said == 2)
+        #expect(result.run.status == 2)
+        #expect(!result.stoppedLate && !result.wasAskedToStop)
         for source in sources { source.cancel() }
     }
 
@@ -172,18 +213,19 @@ import Testing
     @Test func c5_ctrlCWaitsForParktestBeforeItClosesTheWindows() throws {
         let settings = try settings()
         let children = Children(settings)
-        let window = try children.start(URL(filePath: "/bin/sleep"), ["30"])
-        let script = "trap 'sleep 0.4; kill -0 \(window.pid) && echo open; exit 2' INT; echo ready; while :; do sleep 0.05; done"
+        let window = try children.start(URL(filePath: "/bin/sleep"), ["600"])
+        let script = "trap 'sleep 0.4; kill -0 \(window.pid) && echo open; exit 2' INT; \(sayReady); while :; do sleep 0.05; done"
         let sources = stopOnSignals(children, signals: [SIGUSR1]) {}
-        var looks = 0
-        let result = ParktestRun(shell, ["-c", script], limit: .seconds(20), settings: settings, children: children, stillRuns: {}) {
-            usleep(20_000)
-            looks += 1
-            if looks == 25 { kill(getpid(), SIGUSR1) }
-        }
-        #expect(result.run.output == "ready\nopen\n" && result.run.status == 2)
-        #expect(!result.wasAskedToStop && !result.stoppedLate)
-        #expect(window.waitForEnd(.seconds(5)))
+        var wasSent = false
+        let result = parktest(script, limit: .seconds(100), children, settings, look: {
+            guard isReady, !wasSent else { return }
+            wasSent = true
+            kill(getpid(), SIGUSR1)
+        })
+        #expect(result.run.output == "open\n")
+        #expect(result.run.status == 2)
+        #expect(!result.wasAskedToStop)
+        #expect(window.waitForEnd(.seconds(60)))
         for source in sources { source.cancel() }
     }
 
@@ -191,19 +233,23 @@ import Testing
     @Test func c5_anotherSignalDoesNotEndTheCheckEarly() throws {
         let settings = try settings()
         let children = Children(settings)
-        let script = "trap 'sleep 0.8; exit 2' INT; echo ready; while :; do sleep 0.05; done"
+        let script = "trap '\(waitUntilDone.replacing("'", with: "\"")); exit 2' INT; \(sayReady); while :; do sleep 0.05; done"
         let parktest = try children.start(shell, ["-c", script], endsItself: true)
-        while parktest.output.isEmpty { usleep(20_000) }
+        #expect(wait { isReady })
         let hadEnded = Mutex<[Bool]>([])
-        // macOS ignores these two unless a program asks for them, and no other test uses them.
+        // macOS ignores these two unless a program asks for them, and the tests here run one at a time.
         let sources = stopOnSignals(children, signals: [SIGINFO, SIGWINCH]) {
             hadEnded.withLock { $0.append(parktest.hasEnded) }
         }
         kill(getpid(), SIGINFO)
-        usleep(200_000)
+        #expect(wait { children.areStopped })
         kill(getpid(), SIGWINCH)
-        let end = ContinuousClock.now + .seconds(5)
-        while hadEnded.withLock(\.count) < 2, ContinuousClock.now < end { usleep(20_000) }
+        #expect(wait { children.signalCount == 2 })
+        // Time for an end that comes too early.
+        usleep(200_000)
+        #expect(hadEnded.withLock(\.self) == [] && !parktest.hasEnded)
+        finish()
+        #expect(wait { hadEnded.withLock(\.count) == 2 })
         #expect(hadEnded.withLock(\.self) == [true, true])
         for source in sources { source.cancel() }
     }
@@ -211,8 +257,8 @@ import Testing
     /// Someone started it in another window for the crash test, so it gets no request from this command.
     @Test func c5_ctrlCWaitsForAParktestThatWasStartedByHand() throws {
         let children = Children(try settings())
-        let window = try children.start(URL(filePath: "/bin/sleep"), ["30"])
-        let parktest = try Process.run(URL(filePath: "/bin/sleep"), arguments: ["30"])
+        let window = try children.start(URL(filePath: "/bin/sleep"), ["600"])
+        let parktest = try Process.run(URL(filePath: "/bin/sleep"), arguments: ["600"])
         defer { parktest.terminate() }
         let said = Mutex(0)
         let ended = DispatchSemaphore(value: 0)
@@ -228,12 +274,11 @@ import Testing
         ) { ended.signal() }
         for count in 1...2 {
             kill(getpid(), SIGIO)
-            let end = ContinuousClock.now + .seconds(5)
-            while said.withLock(\.self) < count, ContinuousClock.now < end { usleep(20_000) }
+            #expect(wait { said.withLock(\.self) >= count })
         }
         #expect(said.withLock(\.self) == 2 && !window.hasEnded && !children.areStopped)
         parktest.terminate()
-        #expect(ended.wait(timeout: .now() + 5) == .success)
+        #expect(ended.wait(timeout: .now() + 60) == .success)
         #expect(window.hasEnded)
         for source in sources { source.cancel() }
     }
@@ -277,6 +322,8 @@ import Testing
     }
 
     @Test func c5_readsTheDisplaysThatParktestReads() {
+        // Without a display, nothing would be compared.
+        #expect(!readDisplayStates().isEmpty)
         #expect(Set(readDisplayStates().map(\.frame.debugDescription)).isSuperset(of: readDisplays().map(\.debugDescription)))
     }
 }

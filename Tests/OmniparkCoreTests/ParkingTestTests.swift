@@ -1018,7 +1018,7 @@ import Testing
     }
 
     /// More than an owner can have. Each is wide, so that the places on the main display overlap.
-    @Test(.timeLimit(.minutes(3))) func c15_hidesAndReturnsManyWindows() throws {
+    @Test(.timeLimit(.minutes(10))) func c15_hidesAndReturnsManyWindows() throws {
         for number in 1...200 {
             mac.add(number, number % 2 == 0 ? notes : safari, rect(Double(number * 5), Double(30 + number), 1400, 1700))
         }

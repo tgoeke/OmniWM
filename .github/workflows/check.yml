@@ -34,7 +34,11 @@ jobs:
           fi
           xcrun swift --version
           sw_vers
-          system_profiler SPDisplaysDataType
+          xcrun swift -e 'import CoreGraphics
+            var (active, connected): (UInt32, UInt32) = (0, 0)
+            CGGetActiveDisplayList(0, nil, &active)
+            CGGetOnlineDisplayList(0, nil, &connected)
+            print("Displays: \(active) active, \(connected) connected")'
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
