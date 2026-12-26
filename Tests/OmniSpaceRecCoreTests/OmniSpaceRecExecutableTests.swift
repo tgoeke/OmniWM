@@ -116,6 +116,12 @@ import Testing
         let listed = try #require(OldRecorder.processes())
         #expect(listed.contains { $0.pid == old.processIdentifier && $0.name == OldRecorder.programName })
 
+        // No login item and no loaded service, so only the process can be the reason, whatever is installed on this Mac.
+        let agent = LaunchAgent(folder: logs.appendingPathComponent("no-agents"), runner: ScriptedRunner { _ in .exited(113) })
+        let error = #expect(throws: OldRecorderError.self) { try agent.refuseBesideOldRecorder() }
+        let oldPids = listed.filter { $0.name == OldRecorder.programName }.map(\.pid)
+        #expect(oldPids.contains { error == .running($0) })
+
         let text = try await refusalToRun(variables: ["OSREC_LOG_DIR": other.path])
         #expect(text.contains("under its old name"))
         #expect(!FileManager.default.fileExists(atPath: other.path))
