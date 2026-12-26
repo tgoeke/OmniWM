@@ -98,6 +98,7 @@ open_copy() {
 
 install_dev() {
   validate_destination
+  require_own_app
   OMNIWM_APP_NAME="$DEV_APP_NAME" \
   OMNIWM_BUNDLE_ID="$DEV_BUNDLE_ID" \
   OMNIWM_SIGNING_IDENTITY="$DEV_IDENTITY" \
@@ -121,6 +122,7 @@ use_copy() {
     *) usage ;;
   esac
   [ -d "$app" ] || fail "$app is missing; run 'make dev-install' to build OmniSpaceWM"
+  if [ "$1" = dev ]; then require_own_app; fi
   keep_pid="$(quit_other_copies "$app")"
   wait_for_no_other_omniwm "$keep_pid"
   open_copy "$app"

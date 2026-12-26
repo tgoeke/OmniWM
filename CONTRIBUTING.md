@@ -123,6 +123,8 @@ The helper copies no settings. To start with your OmniWM settings, copy `setting
 
 Absolute `XDG_CONFIG_HOME` and `XDG_STATE_HOME` values replace the corresponding base directories, with `omnispacewm` appended. Relative values are ignored. These variables must be available to the app process: a variable set only in a Terminal session is not automatically available to a Finder launch.
 
+A path in `OMNIWM_SOCKET` may have at most 91 bytes, because OmniSpaceWM and `osctl` add `.omnispacewm` to it.
+
 The helper does not change login registration. Use `make run` to rebuild.
 
 ### Testing the CLI

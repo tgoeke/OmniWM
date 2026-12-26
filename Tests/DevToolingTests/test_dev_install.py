@@ -187,11 +187,34 @@ class DevInstallTests(unittest.TestCase):
                     app.mkdir(parents=True)
                 kept = app / "kept"
                 kept.touch()
-                result = self.install()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("is not OmniSpaceWM", result.stderr)
-                self.assertTrue(kept.exists())
-                self.assertFalse((self.root / "opened").exists())
+                self.set_running({"identifier": OWN, "path": "/other/OmniSpaceWM.app"})
+                for command in (("install",), ("use", "dev")):
+                    result = self.install(*command)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("is not OmniSpaceWM", result.stderr)
+                    self.assertNotIn("quit ", result.stderr)
+                    self.assertTrue(kept.exists())
+                    self.assertFalse((self.root / "dist").exists())
+                    self.assertFalse((self.root / "opened").exists())
+
+    def test_app_that_appears_while_packaging_is_not_replaced(self):
+        with (self.root / "Scripts/package-app.sh").open("a") as package:
+            package.write(
+                'mkdir -p "$OMNIWM_DEV_INSTALL_DIR/$OMNIWM_APP_NAME.app"\n'
+                'touch "$OMNIWM_DEV_INSTALL_DIR/$OMNIWM_APP_NAME.app/kept"\n'
+            )
+        self.set_running({"identifier": OWN, "path": "/other/OmniSpaceWM.app"})
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not OmniSpaceWM", result.stderr)
+        self.assertNotIn("quit ", result.stderr)
+        self.assertTrue((self.dev_app / "kept").exists())
+
+    def test_use_dev_opens_our_own_app(self):
+        self.make_app(self.dev_app, OWN)
+        result = self.install("use", "dev")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.root / "opened").exists())
 
     def test_move_failure_stops_before_success_message_and_launch(self):
         self.write_command(self.root / "tools" / "mv", "exit 1\n")
