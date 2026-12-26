@@ -63,7 +63,7 @@ Run all the commands under [Install](#install) again. Copying to a new name and 
 The journal is `~/Library/Logs/omnispacewm/osrec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
 It holds bundle IDs, window numbers, positions, display names and workspace names (`rawName`), and is readable only by you.
 Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable. `osrec` does not write into a folder that holds
-recordings of the old recorder, or into `omnispacewm` itself.
+recordings of the old recorder. It also refuses the old recorder's own log folder and `~/Library/Logs/omnispacewm` itself.
 
 If `doctor` or `status` says that lines are in another version of the recording format, another version of the recorder wrote
 them. They are skipped and left as they are.
@@ -110,7 +110,7 @@ folder `osrec` to the Trash. Leave `omnispacewm` itself, because our other tools
 ```
 
 The tests use a synthetic `osctl`, temporary folders and a scripted `launchctl`. They do not touch OmniSpaceWM, the real journal or the
-real LaunchAgents folder. One needs a Git clone. Some of them read the real window list to check that this works, and discard the result.
+real LaunchAgents folder. One needs a Git clone, and is skipped without it. Some of them read the real window list to check that this works, and discard the result.
 
 ## License
 

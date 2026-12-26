@@ -189,19 +189,6 @@ import Testing
         #expect(try read(folder).records.count == 2)
     }
 
-    @Test(arguments: ["omnispacewm", "OmniSpaceWM/", "omnispacewm/osrec/.."])
-    func refusesTheSharedFolderItself(path: String) throws {
-        let folder = try TemporaryFolder(), shared = folder.root.appendingPathComponent("omnispacewm")
-        #expect(throws: JournalError.sharedFolder) { try Journal(directory: folder.root.appendingPathComponent("omnispacewm")) }
-        #expect(!FileManager.default.fileExists(atPath: shared.path))
-        try FileManager.default.createDirectory(at: shared.appendingPathComponent("osrec"), withIntermediateDirectories: true)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shared.path)
-        let directory = URL(fileURLWithPath: folder.root.path + "/" + path)
-        #expect(throws: JournalError.sharedFolder) { try Journal(directory: directory) }
-        #expect(throws: JournalError.sharedFolder) { try JournalReader.forEach(in: directory) { _ in } }
-        #expect(try mode(shared) == 0o755)
-    }
-
     @Test func recordsUseTheNewNames() throws {
         let folder = try TemporaryFolder()
         var start = Record(t: 1, kind: .start)

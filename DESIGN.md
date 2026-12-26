@@ -11,9 +11,9 @@ Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must
 Everything we named begins with `osrec` or `OmniSpace`. "OmniWM" means only the original project. The recorder's own former
 name appears only in `OldRecorder.swift`. `NamingTests` checks this.
 
-Two recorders must never run at once. `install` refuses while the old login item has a file or is loaded, and when `launchctl`
-gives any answer but "found" or "service not found". `install` and `run` refuse while this user runs a process with the old
-name. `run` skips that check if `OSREC_OSCTL` is set, because the tests then record a stand-in. Nothing of the old recorder is
+Two recorders must never run at once. `install` and `run` refuse while the old login item has a file or is loaded, while this
+user runs a process with the old name, and when `launchctl` gives any answer but "found" or "service not found". `uninstall`
+needs such a clear answer too, and otherwise keeps the login item. `run` skips the checks if `OSREC_OSCTL` is set, because the tests then record a stand-in. Nothing of the old recorder is
 ever changed: `install` shows the old program's own `uninstall`, or the manual steps if that program is gone. It never suggests
 deleting a file that the old recorder did not write.
 
@@ -58,7 +58,8 @@ owned by the user, not a symbolic link. Its permissions are never changed, and i
 
 `schema` is the version of the recording format, now 2. Version 1 had other field names and codes for the app. Lines of any
 other version are skipped, counted separately in `status` and in the notes of `doctor`, and left as they are. A folder with
-a version 1 record is never written to, because rotation would replace the older file. The shared folder itself is refused.
+a version 1 record is never written to, because rotation would replace the older file. The shared folder itself and the
+old recorder's own folder are refused by their paths, before they are opened.
 
 Full snapshots are written at start, after a gap, at a mark, every 30 minutes, and first in a rotated file. Everything
 else is a `diff` against the previous state, and an unchanged observation is an empty diff. A marker from another

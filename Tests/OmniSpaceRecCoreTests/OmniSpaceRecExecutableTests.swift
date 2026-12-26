@@ -116,14 +116,57 @@ import Testing
         let listed = try #require(OldRecorder.processes())
         #expect(listed.contains { $0.pid == old.processIdentifier && $0.name == OldRecorder.programName })
 
-        let (process, output) = try start(["run"], variables: ["OSREC_LOG_DIR": other.path])
+        let text = try await refusalToRun(variables: ["OSREC_LOG_DIR": other.path])
+        #expect(text.contains("under its old name"))
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+    }
+
+    /// The old login item counts even while launchd is only waiting to start it again.
+    @Test func doesNotRunBesideTheOldLoginItem() async throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let agents = logs.appendingPathComponent("Library/LaunchAgents"), plist = agents.appendingPathComponent(OldRecorder.label + ".plist")
+        try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+        try Data("synthetic".utf8).write(to: plist)
+        #expect(try await refusalToRun(home: logs).contains(plist.path))
+        #expect(!FileManager.default.fileExists(atPath: logs.appendingPathComponent("Library/Logs").path))
+    }
+
+    /// What `run` prints when it refuses. Ends a recorder that does not refuse.
+    func refusalToRun(home: URL? = nil, variables: [String: String] = [:]) async throws -> String {
+        let (process, output) = try start(["run"], home: home, variables: variables)
         for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
         let refused = !process.isRunning
         if !refused { kill(process.processIdentifier, SIGKILL) }
         process.waitUntilExit()
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(refused && process.terminationStatus == 3 && text.contains("already running under its old name"))
-        #expect(!FileManager.default.fileExists(atPath: other.path))
+        #expect(refused && process.terminationStatus == 3)
+        return text
+    }
+
+    /// In a temporary home folder, with every way to write the path.
+    @Test(arguments: ["omnispacewm", "OmniSpaceWM/", "omnispacewm/osrec/..", OldRecorder.programName])
+    func refusesTheLogFoldersOfOthers(path: String) throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let folder = logs.appendingPathComponent("Library/Logs"), fake = try FakeCLI(), files = FileManager.default
+        let variables = ["OSREC_LOG_DIR": folder.path + "/" + path]
+        #expect(try run(["mark"], cli: fake, home: logs, variables: variables).status == 3)
+        #expect(!files.fileExists(atPath: folder.path), "nothing may be created")
+
+        try files.createDirectory(atPath: folder.path + "/omnispacewm/osrec", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: folder.path + "/" + OldRecorder.programName, withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path + "/" + path)
+        for command in ["mark", "doctor"] {
+            let result = try run([command], cli: fake, home: logs, variables: variables)
+            #expect(result.status == 3 && result.text.contains("refusing to use the"))
+        }
+        #expect(try files.attributesOfItem(atPath: folder.path + "/" + path)[.posixPermissions] as? Int == 0o755)
+    }
+
+    @Test func usesAFolderElsewhereWithTheSharedName() throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let elsewhere = logs.appendingPathComponent("omnispacewm")
+        #expect(try run(["mark"], cli: try FakeCLI(), home: logs, variables: ["OSREC_LOG_DIR": elsewhere.path]).status == 0)
+        #expect(FileManager.default.fileExists(atPath: elsewhere.path + "/journal.jsonl"))
     }
 
     @Test func findsProcessesByTheirExactName() throws {

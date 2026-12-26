@@ -13,6 +13,7 @@ public struct AppendResult: Equatable, Sendable {
 public enum JournalError: Error, Equatable, CustomStringConvertible {
     case unsafePath(String)
     case sharedFolder
+    case oldFolder
     case oldFormat
     case lockTimeout
     case system(operation: String, code: Int32)
@@ -21,6 +22,7 @@ public enum JournalError: Error, Equatable, CustomStringConvertible {
         switch self {
         case let .unsafePath(name): "refusing to use \(name): it is a symbolic link, has the wrong type, or has another owner"
         case .sharedFolder: "refusing to use the \(Journal.sharedFolderName) log folder itself, because other tools share it. Use a folder inside it"
+        case .oldFolder: "refusing to use the log folder of the old recorder. Use another folder"
         case .oldFormat: "refusing to write to the journal folder: it holds a recording in the old format, which could be lost. Use another folder"
         case .lockTimeout: "timed out waiting for the journal lock"
         case let .system(operation, code): "journal \(operation) failed: \(String(cString: strerror(code)))"
@@ -119,12 +121,19 @@ public final class Journal: Sendable {
         deinit { close(raw) }
     }
 
+    /// Whether `path` leads to this folder in `~/Library/Logs`, however it is written. Opens nothing.
+    private static func isInLogs(_ path: String, _ name: String) -> Bool {
+        func real(_ url: URL) -> String { url.resolvingSymlinksInPath().path.lowercased() }
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/" + name)
+        return real(URL(fileURLWithPath: path)) == real(folder)
+    }
+
     static func openDirectory(_ url: URL, create: Bool) throws -> Descriptor {
         // A trailing slash would make O_NOFOLLOW follow a link.
         var path = url.path
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
-        let name = ((path as NSString).standardizingPath as NSString).lastPathComponent
-        guard name.lowercased() != sharedFolderName else { throw JournalError.sharedFolder }
+        if isInLogs(path, sharedFolderName) { throw JournalError.sharedFolder }
+        if isInLogs(path, OldRecorder.programName) { throw JournalError.oldFolder }
         let parent = (path as NSString).deletingLastPathComponent
         if create { try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true) }
         let shared = (parent as NSString).lastPathComponent == sharedFolderName ? try openSharedFolder(parent) : nil

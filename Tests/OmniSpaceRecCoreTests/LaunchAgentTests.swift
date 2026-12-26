@@ -82,6 +82,14 @@ import Testing
         #expect(agent.state == .installed)
     }
 
+    @Test func uninstallKeepsThePlistWithoutAClearAnswer() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try agent.install(executable: executable)
+        launchd.refuses.withLock { $0 = "print" }
+        #expect(throws: LaunchAgentError.unclear) { try agent.uninstall() }
+        #expect(agent.state == .installed)
+    }
+
     // MARK: - The old recorder
 
     static let oldLabel = OldRecorder.label

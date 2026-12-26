@@ -15,16 +15,19 @@ import Testing
         }
     }
 
-    @Test func noOldNameIsLeft() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        // What Git tracks or would track, so that ignored local files do not matter.
+    static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    /// What Git tracks or would track, so that ignored local files do not matter. nil without a Git clone.
+    static let files: [String]? = {
         let git = ChildProcessRunner().run("/usr/bin/git", ["-C", root.path, "ls-files", "-co", "--exclude-standard", "-z"], timeoutMs: 30_000, cancel: nil)
-        try #require(git.end == .exited(0), "this test needs a Git clone")
+        return git.end == .exited(0) ? String(decoding: git.output, as: UTF8.self).split(separator: "\0").map(String.init) : nil
+    }()
+
+    @Test(.enabled(if: files != nil, "needs a Git clone")) func noOldNameIsLeft() throws {
         var found: [String] = [], checked = 0
-        for path in String(decoding: git.output, as: UTF8.self).split(separator: "\0").map(String.init) {
+        for path in try #require(Self.files) {
             if Self.matches(path) > 0 { found.append(path) }
             // A tracked file can have been deleted.
-            guard let data = try? Data(contentsOf: root.appendingPathComponent(path)) else { continue }
+            guard let data = try? Data(contentsOf: Self.root.appendingPathComponent(path)) else { continue }
             checked += 1
             let count = Self.matches(String(decoding: data, as: UTF8.self))
             if path == Self.allowed {

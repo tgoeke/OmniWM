@@ -7,6 +7,7 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
     case cannotWrite(String)
     case cannotRemove(String)
     case launchctl(action: String, status: Int32?)
+    case unclear
 
     public var description: String {
         switch self {
@@ -14,6 +15,7 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
         case .notExecutable(let path): "\(path) is not an executable file"
         case .cannotWrite(let path): "cannot write \(path)"
         case .cannotRemove(let path): "cannot remove \(path)"
+        case .unclear: "cannot tell whether osrec is loaded, because launchctl gave no clear answer. The login item was left as it is. Try again"
         case .launchctl(let action, let status): "launchctl \(action) failed" + (status.map { " with status \($0)" } ?? "")
         }
     }
@@ -66,10 +68,15 @@ public struct LaunchAgent: Sendable {
         return arguments[0]
     }
 
-    /// Installs or updates the agent, then starts it.
-    public func install(executable: String) throws {
+    /// Fails while the old recorder is installed, loaded or running.
+    func refuseBesideOldRecorder() throws {
         try OldRecorder.refuseIfInstalled(folder: folder, domain: domain, launchctl: launchctl)
         try refuseIfOldRecorderRuns()
+    }
+
+    /// Installs or updates the agent, then starts it.
+    public func install(executable: String) throws {
+        try refuseBesideOldRecorder()
         guard state != .foreign else { throw LaunchAgentError.foreignPlist(plist.path) }
         var isFolder: ObjCBool = false
         guard executable.hasPrefix("/"), (executable as NSString).lastPathComponent == "osrec",
@@ -110,7 +117,7 @@ public struct LaunchAgent: Sendable {
         case .foreign: throw LaunchAgentError.foreignPlist(plist.path)
         case .notInstalled:
             // The plist may have been deleted by hand while the agent still runs.
-            let wasLoaded = isLoaded
+            let wasLoaded = try isLoaded()
             if wasLoaded { try stop() }
             return wasLoaded
         case .installed:
@@ -121,12 +128,25 @@ public struct LaunchAgent: Sendable {
     }
 
     private var domain: String { "gui/\(userID)" }
-    private var isLoaded: Bool { launchctl(["print", "\(domain)/\(Self.label)"]) == .exited(0) }
+
+    /// What `launchctl print` says about a service, or nil if that is unclear. 113 is "Could not find specified service".
+    static func isLoaded(_ end: ProcessEnd) -> Bool? {
+        switch end {
+        case .exited(0): true
+        case .exited(113): false
+        default: nil
+        }
+    }
+
+    private func isLoaded() throws -> Bool {
+        guard let isLoaded = Self.isLoaded(launchctl(["print", "\(domain)/\(Self.label)"])) else { throw LaunchAgentError.unclear }
+        return isLoaded
+    }
 
     private func stop() throws {
-        guard isLoaded else { return }
+        guard try isLoaded() else { return }
         let end = launchctl(["bootout", "\(domain)/\(Self.label)"])
-        if end != .exited(0), isLoaded { throw LaunchAgentError.launchctl(action: "bootout", status: end.status) }
+        if end != .exited(0), try isLoaded() { throw LaunchAgentError.launchctl(action: "bootout", status: end.status) }
     }
 
     private func launchctl(_ arguments: [String]) -> ProcessEnd {
