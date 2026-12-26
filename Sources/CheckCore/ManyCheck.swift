@@ -109,11 +109,13 @@ enum ManyCriterion: Int, Judged {
     // MARK: Before anything opens
 
     private func confirmReady() throws(CannotCheck) {
+        // Any other advice could close a window that restore can still return.
+        guard let isSaved = desk.parktestHasSavedPositions else {
+            throw CannotCheck(reason: "It is not known whether an earlier parktest left saved positions. To see why, run:\n\(restoreCommand)")
+        }
+        if isSaved { throw CannotCheck(reason: "An earlier parktest left saved positions. First run:\n\(restoreCommand)") }
         try confirmTimeIsEnough()
         _ = try desk.confirmReady()
-        guard !desk.parktestHasSavedPositions else {
-            throw CannotCheck(reason: "An earlier parktest left saved positions. First run:\n\(restoreCommand)")
-        }
         let windows = try desk.allWindows()
         try confirmTerminalStays(windows)
         start = ownWindows(in: windows)
@@ -720,8 +722,10 @@ enum ManyCriterion: Int, Judged {
         if watch.mostHidden < tests.count {
             results.failed(.crash, "only \(watch.mostHidden) of \(tests.count) test windows were hidden before the crash")
         }
-        if desk.parktestHasSavedPositions {
-            results.failed(.crash, "parktest still has saved positions, so parktest restore did not return every window")
+        switch desk.parktestHasSavedPositions {
+        case false: break
+        case true: results.failed(.crash, "parktest still has saved positions, so parktest restore did not return every window")
+        case nil: results.couldNotRun(.crash, "it is not known whether parktest still has saved positions")
         }
         let away = Self.changes(home, last, evenGoneSmallOnes: true)
         if !away.isEmpty { results.notes += ["Not in their places before Ctrl-C:"] + away.map { "  \($0)" } }
@@ -740,8 +744,10 @@ enum ManyCriterion: Int, Judged {
         }
         while !areAllClosed(), desk.now < end { desk.wait(settings.time(.checkPauseBetweenWindowLists)) }
 
-        if desk.parktestHasSavedPositions {
-            results.notes.append("parktest still has saved positions. Run:\n\(restoreCommand)")
+        switch desk.parktestHasSavedPositions {
+        case false: break
+        case true: results.notes.append("parktest still has saved positions. Run:\n\(restoreCommand)")
+        case nil: results.notes.append("It is not known whether parktest still has saved positions. To see it, run:\n\(restoreCommand)")
         }
         guard let windows = desk.windows() else { return results.couldNotRun(.leave, "macOS gave no window list") }
         let left = windows.count(where: \.isTest)

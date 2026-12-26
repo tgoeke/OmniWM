@@ -1066,7 +1066,7 @@ import Testing
 
     @Test func c9_noticesThatTheMacHasRestarted() throws {
         let crashed = try crash()
-        crashed.macStart = "start 2"
+        crashed.macStart = FakeParkingMac.nextStart
         let report = restore(crashed)
         #expect(report.status == 2 && report.lines[0].contains("restarted"))
         #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside != nil)

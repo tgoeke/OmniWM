@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite final class SavedFileTests {
     private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
-    private var folder: SavedFolder { SavedFolder(path: root.path + "/omnipark") }
+    private lazy var folder = SavedFolder(path: root.path + "/omnipark")
     private let place = rect(-2000, 0, 800, 600)
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
@@ -19,12 +19,14 @@ import Testing
     }
 
     /// `parktest` was killed while it hid a window, and its file is in the folder.
-    private func crash() throws -> FakeParkingMac {
+    private func crash(
+        _ command: ParkingCommand = .apps(nil, putBack: false), at time: Duration = .seconds(10)
+    ) throws -> FakeParkingMac {
         let first = FakeParkingMac()
         first.add(1, notes, place)
         var crashed: FakeParkingMac?
-        first.at(.seconds(10)) { [first] in crashed = first.afterCrash() }
-        _ = try #require(ParkingTest(.apps(nil, putBack: false), on: first, settings: Settings())).run()
+        first.at(time) { [first] in crashed = first.afterCrash() }
+        _ = try #require(ParkingTest(command, on: first, settings: Settings())).run()
         let mac = try #require(crashed)
         #expect(folder.save(try #require(mac.saved)))
         (mac.saved, mac.folder) = (nil, folder)
@@ -155,7 +157,7 @@ import Testing
         let mac = try crash()
         let good = try savedText()
         try write("old", to: "parktest-positions-unusable.json")
-        mac.macStart = "start 2"
+        mac.macStart = FakeParkingMac.nextStart
         // The clock of the pretend Mac stands still.
         var all = ["parktest-positions-unusable.json": "old"]
         for text in ["one", good, "", "two", good + "}"] {
@@ -163,7 +165,7 @@ import Testing
             let report = restore(mac)
             #expect(report.status == 2)
             let new = try #require(Set(names).subtracting(all.keys).first)
-            #expect(new.wholeMatch(of: /parktest-positions-unusable-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z\.json/) != nil, "\(new)")
+            #expect(new.wholeMatch(of: /parktest-positions-unusable-[0-9]{8}T[0-9]{6}\.[0-9]{3}Z(_[0-9]+)?\.json/) != nil, "\(new)")
             #expect(report.lines.contains { $0.hasSuffix(folder.path + "/" + new) }, "\(report.text)")
             all[new] = text
             #expect(names == all.keys.sorted())
@@ -199,7 +201,7 @@ import Testing
 
     @Test func c4_aFileFromBeforeARestartIsOnlyNamed() throws {
         let mac = try crash()
-        mac.macStart = "start 2"
+        mac.macStart = FakeParkingMac.nextStart
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("restarted"))
         confirmNoAdviceToDelete(first)
@@ -226,10 +228,10 @@ import Testing
         try FileManager.default.moveItem(atPath: folder.file, toPath: old)
         switch kind {
         case "damaged": try write("{}", to: "parktest-positions-unusable.json")
-        case "restart": mac.macStart = "start 2"
+        case "restart": mac.macStart = FakeParkingMac.nextStart
         case "version": try write("{\"version\": 1}", to: "parktest-positions-unusable.json")
         case "unreadable":
-            mac.macStart = "start 2"
+            mac.macStart = FakeParkingMac.nextStart
             #expect(chmod(old, 0) == 0)
         case "no start": mac.macStart = nil
         default: break
@@ -240,12 +242,23 @@ import Testing
             #expect(report.status == (kind == "restart" ? 0 : 1), "\(report.text)")
             #expect(report.lines.contains("  " + old) && identity(old) == before)
             #expect(report.text.contains("nothing to restore") == (kind == "restart"))
+            #expect(report.text.contains("They can still be used") == (kind == "same start"))
             confirmNoAdviceToDelete(report)
         }
         // It does not hold up a test.
-        mac.macStart = "start 2"
+        mac.macStart = FakeParkingMac.nextStart
         #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().status == 0)
         #expect(identity(old) == before)
+    }
+
+    /// As the output says.
+    @Test func c4_aFileThatCanStillBeUsedReturnsTheWindow() throws {
+        let mac = try crash()
+        let old = folder.path + "/parktest-positions-unusable.json"
+        try FileManager.default.moveItem(atPath: folder.file, toPath: old)
+        #expect(restore(mac).text.contains("If there is no parktest-positions.json in the same folder, give one of them that name"))
+        try FileManager.default.moveItem(atPath: old, toPath: folder.file)
+        #expect(restore(mac).status == 0 && mac.frame(of: 1) == place && names == [])
     }
 
     @Test func c4_aUsableFileIsRestoredAsBeforeAndNamesTheOther() throws {
@@ -258,10 +271,12 @@ import Testing
         #expect(restore(mac).status == 1)
     }
 
+    private nonisolated static let ownTests: [ParkingCommand] = [.own(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)]
+
     /// The file of a test that only had windows of its own is deleted, and hides no other.
-    @Test(arguments: [true, false]) func c4_theEndOfOwnWindowsHidesNoOtherFile(_ isDamagedLeft: Bool) throws {
-        let mac = try crash()
-        try write(try savedText().replacing("\"apps\"", with: "\"own\""))
+    @Test(arguments: ownTests, [true, false])
+    func c4_theEndOfOwnWindowsHidesNoOtherFile(_ command: ParkingCommand, isDamagedLeft: Bool) throws {
+        let mac = try crash(command, at: .seconds(3))
         if isDamagedLeft { try write("damaged", to: "parktest-positions-unusable.json") }
         for _ in 1...2 {
             let report = restore(mac)
@@ -269,6 +284,133 @@ import Testing
             #expect(report.text.contains("nothing to restore") == !isDamagedLeft, "\(report.text)")
         }
         #expect(names == (isDamagedLeft ? ["parktest-positions-unusable.json"] : []))
+    }
+
+    @Test(arguments: ownTests) func c3_ownWindowsFromBeforeARestartAreSetAside(_ command: ParkingCommand) throws {
+        let mac = try crash(command, at: .seconds(3))
+        let text = try savedText()
+        mac.macStart = FakeParkingMac.nextStart
+        let test = try #require(ParkingTest(command, on: mac, settings: Settings())).run()
+        #expect(test.isRefusal && test.lines[0] == String.savedBeforeRestart + " Run parktest restore first.", "\(test.text)")
+        #expect(try savedText() == text)
+        #expect(restore(mac).status == 2 && names.count == 1)
+        #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == text)
+        #expect(restore(mac).status == 0)
+    }
+
+    /// The window is still hidden, and only the command in the file has changed.
+    @Test(arguments: ["own", "fights-back", "reopens"]) func c4_aChangedCommandIsDamage(_ command: String) throws {
+        let mac = try crash()
+        let text = try savedText().replacing("\"apps\"", with: "\"\(command)\"")
+        try write(text)
+        let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        #expect(test.isRefusal && test.lines[0].contains("damaged") && names == ["parktest-positions.json"])
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == text)
+        #expect(restore(mac).status == 1 && restore(mac).status == 1)
+    }
+
+    /// Nobody can tell whether it is hidden, so its place stays saved.
+    @Test func c4_keepsOwnWindowsThatMayBeOpen() throws {
+        let mac = try crash(.own(putBack: false), at: .seconds(3))
+        mac.add(500, app(0, "parktest"), place)
+        let before = identity(folder.file)
+        for _ in 1...2 {
+            let report = restore(mac)
+            #expect(report.status == 2 && report.text.contains("may still be open"), "\(report.text)")
+            confirmNoAdviceToDelete(report)
+            #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
+            #expect(identity(folder.file) == before)
+        }
+        mac.windowsByNumber[500] = nil
+        #expect(restore(mac).status == 0 && names == [])
+    }
+
+    /// Otherwise it would look like a restart, which needs no more attention.
+    @Test(arguments: ["", "x", "6F6B3A52"]) func c4_aDamagedStartOfTheMacIsNoRestart(_ start: String) throws {
+        let mac = try crash()
+        try write(try savedText().replacing(FakeParkingMac.start, with: start))
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        for _ in 1...2 { #expect(restore(mac).status == 1) }
+    }
+
+    @Test(arguments: [0, -1]) func c4_noVersionBelowOneExists(_ version: Int) throws {
+        let mac = try crash()
+        try write("{\"version\": \(version)}")
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
+        #expect(restore(mac).status == 1)
+    }
+
+    @Test func c4_aRunningTestKeepsItsFile() throws {
+        let mac = try crash()
+        try write("damaged")
+        let before = identity(folder.file)
+        mac.lockResult = .busy
+        for _ in 1...2 {
+            let report = restore(mac)
+            #expect(report.status == 2 && report.lines[0].contains("Another parktest is running"), "\(report.text)")
+            #expect(identity(folder.file) == before && names == ["parktest-positions.json"])
+        }
+    }
+
+    /// Even if everything else went well, nobody knows whether a file is left.
+    @Test func c4_showsInTheStatusThatItCouldNotLook() throws {
+        let mac = try crash()
+        mac.cannotList = true
+        let report = restore(mac)
+        #expect(report.status == 1 && mac.frame(of: 1) == place && names == [], "\(report.text)")
+        #expect(report.text.contains("could not be listed"))
+    }
+
+    // MARK: Another file comes meanwhile
+
+    /// It comes while `restore` waits for the displays. With `isLeft`, the window does not return, so its place is saved again.
+    @Test(arguments: [true, false]) func c5_neverDeletesAnotherFile(_ isLeft: Bool) throws {
+        let mac = try crash()
+        if isLeft { mac.ignoresMoves = [1] }
+        let path = folder.file
+        mac.after(.seconds(1)) {
+            unlink(path)
+            try? Data("another".utf8).write(to: URL(filePath: path))
+        }
+        let report = restore(mac)
+        #expect(report.status == 1)
+        confirmNoAdviceToDelete(report)
+        let texts = try names.map { try String(contentsOfFile: folder.path + "/" + $0, encoding: .utf8) }
+        #expect(texts.contains("another") && texts.count == (isLeft ? 2 : 1), "\(names)")
+        if isLeft {
+            #expect(SavedWindows(try #require(try folder.read()))?.windows.map(\.number) == [1])
+        } else {
+            #expect(names == ["parktest-positions.json"] && report.lines.contains(.savedReplaced(folder.file)), "\(report.text)")
+        }
+    }
+
+    /// The files behind the link can be a copy.
+    @Test(arguments: ["there", "missing", "missing above"]) func c1_neverWorksThroughALink(_ kind: String) throws {
+        let mac = try crash()
+        let other = root.path + "/other"
+        try FileManager.default.moveItem(atPath: folder.path, toPath: other)
+        let before = identity(other + "/parktest-positions.json")
+        var target = other
+        if kind == "missing" { target = root.path + "/none" }
+        if kind == "missing above" {
+            let above = root.path + "/above"
+            try FileManager.default.createSymbolicLink(atPath: above, withDestinationPath: root.path + "/none")
+            mac.folder = SavedFolder(path: above + "/omnipark")
+        } else {
+            try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: target)
+        }
+        for _ in 1...2 {
+            let report = restore(mac)
+            #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.text.contains("link"), "\(report.text)")
+            #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
+        }
+        #expect(identity(other + "/parktest-positions.json") == before && mac.actions.isEmpty)
+        // For the cleanup.
+        if kind != "missing above" { unlink(folder.path) }
     }
 
     /// The program can look for one file by its name, but macOS does not list the folder.
@@ -287,7 +429,7 @@ import Testing
 
     @Test(arguments: [true, false]) func c5_aFileThatCannotBeSetAsideStays(_ isDamaged: Bool) throws {
         let mac = try crash()
-        if isDamaged { try write("damaged") } else { mac.macStart = "start 2" }
+        if isDamaged { try write("damaged") } else { mac.macStart = FakeParkingMac.nextStart }
         let before = identity(folder.file)
         #expect(chmod(folder.path, 0o500) == 0)
         for _ in 1...2 {

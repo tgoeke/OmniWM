@@ -170,11 +170,16 @@ import Testing
         #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
         for reason in [
             "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",
-            "this account may not open it", "macOS gave error 5",
+            "this account may not open it", "macOS gave error 5", "their folder is a link", "something else has the name of their folder",
+            "a link to their folder leads to nothing",
         ] {
             let lines = SavedFile.unreadable(Unreadable(reason: reason)).reasonToStay(at: "/saved.json")
             #expect(try #require(lines).count == 4 && unknown(lines ?? []) == [])
         }
+        #expect(unknown([
+            .savedDamaged + " Run parktest restore first.", .savedBeforeRestart + " Run parktest restore first.", .macStartUnknown,
+            .testWindowOpen, .savedReplaced("/saved.json"),
+        ]) == [])
         #expect(unknown(SavedFile.otherVersion(1).reasonToStay(at: "/saved.json") ?? ["none"]) == [])
     }
 

@@ -19,8 +19,8 @@ public struct ParktestRun: Sendable {
 @MainActor public protocol CrowdedDesk: Desk {
     /// Somebody pressed Ctrl-C. The test applications are then closed already, or will be in a moment.
     var wasStopped: Bool { get }
-    /// `parktest` starts no test while it has saved positions.
-    var parktestHasSavedPositions: Bool { get }
+    /// `parktest` starts no test while it has saved positions. Nil if macOS does not say.
+    var parktestHasSavedPositions: Bool? { get }
     /// Starts `parktest restore` in any folder: the `parktest` that this check uses, installed or not.
     var restoreCommand: String { get }
     /// Every running `parktest`, also one that somebody started by hand. Nil if macOS does not say.

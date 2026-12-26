@@ -300,10 +300,20 @@ public final class ParkingTest {
         switch file {
         case .none: break
         case .unreadable, .otherVersion: reasons += file.reasonToStay(at: mac.savedPath) ?? []
-        case .windows(let saved) where !saved.needsRestoring:
-            if !mac.deleteSaved() { reasons.append(.savedNotDeleted(mac.savedPath)) }
-        case .damaged, .windows:
-            reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
+        case .damaged: reasons.append(.savedDamaged + " Run parktest restore first.")
+        case .windows(let saved):
+            switch saved.isFromBeforeRestart(mac.macStart) {
+            case nil: reasons.append(.macStartUnknown)
+            case true: reasons.append(.savedBeforeRestart + " Run parktest restore first.")
+            case false where saved.needsRestoring:
+                reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
+            case false:
+                if mac.mayBeOpen(saved.windows) {
+                    reasons.append(.testWindowOpen)
+                } else if let problem = mac.deletionProblem() {
+                    reasons.append(problem)
+                }
+            }
         }
         if mac.applications.contains(where: \.isOmniWM) { reasons.append(.omniWMIsRunning) }
         if mac.gatherWindows == nil {
@@ -362,7 +372,7 @@ public final class ParkingTest {
         }
         let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
         guard savedCommand == .apps, !lost.isEmpty, var saved else {
-            return mac.deleteSaved() ? nil : .savedNotDeleted(mac.savedPath)
+            return mac.deletionProblem()
         }
         saved.windows.removeAll { !lost.contains($0.number) }
         guard let data = try? saved.encoded(), mac.save(data) else {
@@ -382,7 +392,7 @@ public final class ParkingTest {
             guard index < numbers.count, let frame = mac.frame(of: numbers[index]), home.frame.contains(frame)
             else { throw .windowNotOpened(display: home.name) }
             opened.append(
-                ChosenWindow(number: numbers[index], pid: mac.pid, application: "parktest", frame: frame))
+                ChosenWindow(number: numbers[index], pid: mac.pid, application: SavedWindows.ownApplication, frame: frame))
         }
         return opened
     }

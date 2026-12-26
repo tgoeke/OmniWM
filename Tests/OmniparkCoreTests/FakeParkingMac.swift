@@ -53,6 +53,7 @@ final class FakeParkingMac: ParkingMac {
     private(set) var aside: [SetAsideFile] = []
     var setAside: Data? { aside.last?.data }
     var cannotRead = false
+    var cannotList = false
     /// Saves that succeed, and then no more.
     var savesLeft = Int.max
     var canDelete = true
@@ -62,7 +63,10 @@ final class FakeParkingMac: ParkingMac {
     private(set) var saves: [Data] = []
     var savedPath: String { folder?.file ?? "/saved/positions.json" }
     var date = Date(timeIntervalSince1970: 1_800_000_000)
-    var macStart: String? = "start 1"
+    /// What macOS says before and after a restart.
+    static let start = "6F6B3A52-0000-4000-8000-000000000001"
+    static let nextStart = "6F6B3A52-0000-4000-8000-000000000002"
+    var macStart: String? = FakeParkingMac.start
     let pid: Int32 = 0
     /// Replaces the normal start of a process. Nil means that it has ended.
     var processStarts: [Int32: Int?] = [:]
@@ -189,11 +193,12 @@ final class FakeParkingMac: ParkingMac {
         }
     }
 
-    /// The same Mac after `parktest` was killed at this moment. macOS removes the parking display.
+    /// The same Mac after `parktest` was killed at this moment. macOS removes the parking display, and the test
+    /// application has closed itself.
     func afterCrash() -> FakeParkingMac {
         let mac = FakeParkingMac(displays: displays.physical)
         mac.applications = applications
-        mac.windowsByNumber = windowsByNumber.filter { $0.value.pid != pid }
+        mac.windowsByNumber = windowsByNumber.filter { $0.value.pid != pid && $0.value.pid != testApp?.pid }
         mac.order = order
         mac.saved = saved
         return mac
@@ -264,10 +269,11 @@ final class FakeParkingMac: ParkingMac {
         return if let folder { try folder.read() } else { saved }
     }
 
-    func deleteSaved() -> Bool {
-        if let folder { return canDelete && folder.delete() }
-        if canDelete { saved = nil }
-        return saved == nil
+    func deleteSaved() -> SavedDeletion {
+        guard canDelete else { return folder == nil && saved == nil ? .deleted : .failed }
+        if let folder { return folder.delete() }
+        saved = nil
+        return .deleted
     }
 
     func setSavedAside() -> String? {
@@ -279,7 +285,8 @@ final class FakeParkingMac: ParkingMac {
     }
 
     func setAsideFiles() throws(Unreadable) -> [SetAsideFile] {
-        if let folder { try folder.setAsideFiles() } else { aside }
+        if cannotList { throw Unreadable(reason: "macOS gave error 5") }
+        return if let folder { try folder.setAsideFiles() } else { aside }
     }
 
     func processStart(of pid: Int32) throws(NoAnswer) -> Int? {

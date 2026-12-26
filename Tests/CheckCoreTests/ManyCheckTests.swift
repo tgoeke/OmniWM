@@ -726,6 +726,15 @@ import Testing
                 saved.parktestHasSavedPositions = true
             }
         }) == [4])
+        let unknown = FakeCrowd()
+        #expect(numbers("not run", in: try keepOpen(unknown) { wait in
+            if wait == 10 { unknown.hideForACrash() }
+            if wait == 100 { unknown.crash() }
+            if wait == 200 {
+                unknown.restore()
+                unknown.parktestHasSavedPositions = nil
+            }
+        }) == [4])
     }
 
     /// On a line of its own, so that it can be pasted.
@@ -950,6 +959,14 @@ import Testing
             ("no window list", Settings(), { $0.list = nil }),
             ("out of reach: Notes.", Settings(), { $0.change(1) { $0.frame.origin.x = 4450 } }),
             ("saved positions. First run:\n  '/my tools/parktest' restore", Settings(), { $0.parktestHasSavedPositions = true }),
+            // Before any advice that could close a window.
+            ("saved positions. First run:\n  '/my tools/parktest' restore", long, {
+                $0.parktestHasSavedPositions = true
+                $0.change(1) { $0.frame.origin.x = 4450 }
+            }),
+            ("not known whether an earlier parktest left saved positions. To see why, run:\n  '/my tools/parktest' restore", Settings(), {
+                $0.parktestHasSavedPositions = nil
+            }),
             ("out of reach: Mail.", Settings(), { $0.refusal = "Would move 1 window to the main display:\n  Mail: 1" }),
             ("an answer from, or cannot move a window of: Mail", Settings(), { $0.refusal = "Mail did not answer, so" }),
             ("Not wholly on one display: Terminal, window 2 of process 2, 2500,100 800 x 600", Settings(), {

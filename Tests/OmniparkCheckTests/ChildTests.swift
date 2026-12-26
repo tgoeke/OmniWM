@@ -280,6 +280,24 @@ import Testing
         #expect(String(decoding: output, as: UTF8.self) == "right one: restore")
     }
 
+    @Test func saysOnlyWhatItKnowsAboutSavedPositions() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())").path
+        let (folder, link) = (root + "/omnipark", root + "/link")
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer {
+            chmod(folder, 0o700)
+            try? FileManager.default.removeItem(atPath: root)
+        }
+        #expect(isSaved(at: folder + "/file") == false)
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: folder)
+        #expect(isSaved(at: folder + "/file") == false && isSaved(at: link + "/file") == nil)
+        try Data().write(to: URL(filePath: folder + "/file"))
+        #expect(isSaved(at: folder + "/file") == true)
+        #expect(chmod(folder, 0) == 0)
+        #expect(isSaved(at: folder + "/file") == nil)
+    }
+
     @Test func aPlainPathNeedsNoQuotes() {
         #expect(restoreCommand(of: URL(filePath: "/a-b/c_d.e/parktest")) == "/a-b/c_d.e/parktest restore")
     }

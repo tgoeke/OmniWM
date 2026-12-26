@@ -85,7 +85,7 @@ What it does:
 
 It opens nothing and ends with `2` for the same reasons as `rescue`, and also if:
 
-- `parktest` has saved positions
+- `parktest` has saved positions, or macOS does not say whether it has. This is checked first, because a window may still be hidden
 - macOS does not give the resolution of a display
 - a window of the terminal application is not wholly on one display
 - the test applications could close themselves too early with your settings
@@ -149,7 +149,7 @@ Go on only if the run with 200 windows passed. The test windows close themselves
 2. In the second window, run `.build/release/parktest apps --all --hold 10 --put-back`. Wait until the first window says "All 200 test windows are hidden". If it does not within five minutes, stop as described above.
 3. In the third window, run `pkill -9 -x parktest`. The parking display goes, and macOS puts the windows somewhere on the displays, many on top of each other. Wait until the first window says "The crash was seen", with a command for step 4 that works in any folder. If it does not within ten seconds, go on, and criterion 4 will not be run.
 4. In the third window, run `.build/release/parktest restore; echo "Exit status $?"`. Expect every window back in its place and exit status `0`. Read the output, and check that the windows are back **before** you press Ctrl-C in the first window. If one is not back, or the status is not `0`, keep the output, record the test as failed, and do not run `restore` again. Go on with step 5 in any case.
-5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
+5. In the first window, press Ctrl-C. The test windows close, and the results appear again. Criterion 4 is the check's own measurement of the crash test, from the last look before Ctrl-C: "200 of 200 test windows were in their places before Ctrl-C". Each window is compared with its place just before step 2. It fails if a window was not hidden before the crash or is not back, and names it, or if `parktest` still has saved positions. It is not run, and the exit status is `2`, if the check saw no crash, macOS did not say whether `parktest` has saved positions, macOS gave no window list at the last look, or the test windows closed too early. Criterion 5 also says whether your windows and the displays are as they were at the start.
 6. If criterion 3 said that a window of yours moved itself, criterion 5 passes for it only if it is where it was just before step 2. If it is somewhere else but wholly in view, criterion 5 is not run, and names the window with both places, because the check does not see what `parktest restore` printed. Compare the new place with the line "moved its window … back by itself" from step 4, which must have the same window number. If they differ by more than 1 point, or step 4 printed no such line, count criterion 5 as failed and keep both outputs.
 
 ## Check Another Command

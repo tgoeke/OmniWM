@@ -23,12 +23,13 @@ public protocol ParkingMac: AnyObject {
     var terminalPid: Int32? { get }
 
     // The saved positions
-    /// Written completely before it replaces the earlier one. False if that is not certain.
+    /// Written completely before it replaces the one that was read or saved last. False if that is not certain.
+    /// Any other file is kept.
     func save(_ data: Data) -> Bool
     /// Nil if nothing is saved.
     func readSaved() throws(Unreadable) -> Data?
-    /// True if nothing is saved any more.
-    func deleteSaved() -> Bool
+    /// Only the file that was read or saved last.
+    func deleteSaved() -> SavedDeletion
     /// Gives the new path, which no file had before. Nil if macOS refuses.
     func setSavedAside() -> String?
     /// Every file that this or an earlier version set aside. Fails if macOS does not list them all.
@@ -118,6 +119,27 @@ extension ParkingMac {
         case .taken: nil
         case .busy: "Another parktest is running. Wait until it has ended."
         case .failed: "The lock file that keeps two tests apart could not be opened."
+        }
+    }
+
+    /// Nil if nothing is saved any more.
+    func deletionProblem() -> String? {
+        switch deleteSaved() {
+        case .deleted: nil
+        case .failed: .savedNotDeleted(savedPath)
+        case .replaced: .savedReplaced(savedPath)
+        }
+    }
+
+    /// Whether one of these windows may still be open, and so may be hidden.
+    func mayBeOpen(_ windows: [SavedWindows.Window]) -> Bool {
+        windows.contains { window in
+            do throws(NoAnswer) {
+                guard try owner(of: window.number) == window.pid else { return false }
+                return try processStart(of: window.pid) == window.processStart
+            } catch {
+                return true
+            }
         }
     }
 

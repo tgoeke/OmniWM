@@ -37,14 +37,16 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 
 | What Is Wrong | What `restore` Does | What You Can Do |
 | --- | --- | --- |
-| It may not be opened or read, belongs to another account, or is no ordinary file | Leaves it where it is | Correct what the output names, and run `restore` again |
+| It may not be opened or read, belongs to another account, is no ordinary file, or its folder is a link | Leaves it where it is | Correct what the output names, and run `restore` again |
 | It is from another version of `parktest` | Leaves it where it is, and names both versions | Run `restore` with the version that wrote it, before the Mac restarts |
-| It is damaged | Sets it aside | Put the windows back by hand |
+| It is damaged, or its windows do not fit its command | Sets it aside | Put the windows back by hand |
 | The Mac has restarted since | Sets it aside, because no program can match the places to windows any more | Put the windows back by hand |
 
 - **A file that stays where it is** holds up every test, which gives the same reason. If you cannot correct it, put your windows back by hand and move the file to another folder.
-- **A file that is set aside** gets a new name, `parktest-positions-unusable-` with the date and time in UTC, and does not hold up a test. If it cannot be set aside, it stays where it is.
-- **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named.
+- **A file that is set aside** gets a new name, `parktest-positions-unusable-` with the date and time in UTC, and a number if that name is taken. It does not hold up a test. If it cannot be set aside, it stays where it is.
+- **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
+- **A file that an earlier version set aside can still be usable.** Then the output says so. If there is no `parktest-positions.json` in the folder, give the file that name, and run `restore` again before the Mac restarts.
+- **If another file takes the place of the saved positions** while `restore` or a test runs, it is kept: it stays there, or gets a name like a file that was set aside. The output of the next `restore` says what is wrong with it.
 - **If a window is out of reach,** run `gather-windows`.
 
 Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnipark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
@@ -69,7 +71,7 @@ Some windows move themselves, such as the one in which Finder shows the progress
 
 ## The Saved Positions
 
-Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnipark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is simply deleted.
+Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnipark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is deleted when they are closed, unless the Mac has restarted since. While one may still be open, `restore` ends with `2` and keeps the file.
 
 **A window stays in the file if:**
 

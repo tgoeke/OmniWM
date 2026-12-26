@@ -172,10 +172,7 @@ extension MacDesk: CrowdedDesk {
     /// The same path as in `parktest`. A test compares the two.
     nonisolated static let savedPositions = URL.applicationSupportDirectory.path + "/omnipark/parktest-positions.json"
 
-    var parktestHasSavedPositions: Bool {
-        var about = stat()
-        return lstat(Self.savedPositions, &about) == 0
-    }
+    var parktestHasSavedPositions: Bool? { isSaved(at: Self.savedPositions) }
 
     var restoreCommand: String { omnipark_check.restoreCommand(of: parktest) }
 
@@ -506,6 +503,16 @@ func readWindows() -> [Window]? {
             isOnScreen: entry[kCGWindowIsOnscreen] as? Bool ?? false,
             alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
     }.markingMenuBars(on: readDisplays())
+}
+
+/// Nil if macOS does not say, or if the folder is a link, which `parktest` does not follow.
+func isSaved(at path: String) -> Bool? {
+    var about = stat()
+    let folder = (path as NSString).deletingLastPathComponent
+    guard lstat(folder, &about) == 0 else { return errno == ENOENT ? false : nil }
+    guard about.st_mode & S_IFMT == S_IFDIR else { return nil }
+    if lstat(path, &about) == 0 { return true }
+    return errno == ENOENT ? false : nil
 }
 
 /// In quotes if a shell would take the path for something else.

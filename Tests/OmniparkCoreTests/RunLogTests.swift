@@ -172,7 +172,7 @@ final class MemoryLog: LogWriter {
         mac.saved = Data("a".utf8)
         let (memory, other) = (MemoryLog(), FakeParkingMac())
         let ending = RunLog("x", pid: 1, to: memory, start: Date())
-        #expect(LoggedParkingMac(mac, log: ending).deleteSaved() && mac.saved == nil)
+        #expect(LoggedParkingMac(mac, log: ending).deleteSaved() == .deleted && mac.saved == nil)
         // Too late: the end goes on, and writes its result.
         #expect(!ending.interrupt(signal: 2) && !ending.wasInterrupted)
         #expect(ending.finish("one", status: 0) == nil)
@@ -185,7 +185,7 @@ final class MemoryLog: LogWriter {
         // The first signal ends the program, once its line is written.
         #expect(interrupted.interrupt(signal: 2) && !interrupted.interrupt(signal: 15))
         let logged = LoggedParkingMac(other, log: interrupted)
-        #expect(!logged.save(Data()) && !logged.deleteSaved() && logged.setSavedAside() == nil)
+        #expect(!logged.save(Data()) && logged.deleteSaved() == .failed && logged.setSavedAside() == nil)
         #expect(other.saved == Data("b".utf8) && other.setAside == nil)
     }
 

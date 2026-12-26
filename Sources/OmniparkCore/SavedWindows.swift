@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TestAppCore
 
 /// What a test saves before it moves a window, so that `parktest restore` can return the windows
 /// after a crash. It has no field for a title.
@@ -41,6 +42,30 @@ struct SavedWindows: Codable, Equatable, Sendable {
     /// The windows of every other command close with it.
     var needsRestoring: Bool { command == .apps }
 
+    /// Whether the windows fit the command. Otherwise the file was changed, and says nothing for certain.
+    private var isConsistent: Bool {
+        func isOneProgram(_ name: String) -> Bool {
+            windows.allSatisfy {
+                $0.application == name && $0.pid == windows[0].pid && $0.processStart == windows[0].processStart
+            }
+        }
+        return switch command {
+        case .apps: true
+        case .own: isOneProgram(Self.ownApplication)
+        case .fightsBack: windows.count == 1 && isOneProgram(TestAppKind.fighter.name)
+        case .reopens: windows.count == 1 && isOneProgram(TestAppKind.reopener.name)
+        }
+    }
+
+    /// What the windows of `parktest own` are saved under.
+    static let ownApplication = "parktest"
+
+    /// Nil if macOS did not say when it started.
+    func isFromBeforeRestart(_ now: String?) -> Bool? {
+        guard let now = now.flatMap(UUID.init) else { return nil }
+        return UUID(uuidString: macStart) != now
+    }
+
     /// The display that showed most of the window.
     func home(of window: Window) -> Display? {
         displays.max { $0.frame.sharedArea(with: window.frame) < $1.frame.sharedArea(with: window.frame) }
@@ -58,7 +83,7 @@ struct SavedWindows: Codable, Equatable, Sendable {
     static func otherVersion(in data: Data) -> Int? {
         struct Versioned: Decodable { var version: Int }
         let version = (try? JSONDecoder().decode(Versioned.self, from: data))?.version
-        return version == currentVersion ? nil : version
+        return version.flatMap { $0 < 1 || $0 == currentVersion ? nil : $0 }
     }
 
     /// Nil if the file is damaged or has another version.
@@ -70,7 +95,9 @@ struct SavedWindows: Codable, Equatable, Sendable {
             (saved.displays.map(\.frame) + saved.windows.map(\.frame)).allSatisfy(\.isUsable),
             // As macOS numbers windows. Any other number would stop the program.
             saved.windows.allSatisfy({ CGWindowID(exactly: $0.number).map { $0 > 0 } ?? false }),
-            Set(saved.windows.map(\.number)).count == saved.windows.count
+            Set(saved.windows.map(\.number)).count == saved.windows.count,
+            // Any other text would look like a restart of the Mac.
+            UUID(uuidString: saved.macStart) != nil, saved.isConsistent
         else { return nil }
         self = saved
     }
@@ -89,6 +116,12 @@ public struct Unreadable: Error, Equatable {
     /// Goes on after "because".
     public let reason: String
     public init(reason: String) { self.reason = reason }
+}
+
+public enum SavedDeletion: Sendable {
+    case deleted, failed
+    /// Another file is in its place, and stays there.
+    case replaced
 }
 
 /// A file with positions that an earlier run could not use. No program changes or deletes it.
@@ -144,7 +177,9 @@ enum SavedFile {
 /// What earlier runs of `restore` set aside.
 struct EarlierFiles {
     /// Their windows were not returned.
-    private(set) var unreturned: [String] = []
+    private(set) var unusable: [String] = []
+    /// Nor were these, but an earlier version set aside even a file that it could not read just then.
+    private(set) var usable: [String] = []
     /// From before a restart of the Mac, so nothing can return their windows any more.
     private(set) var outdated: [String] = []
     /// Why macOS does not list the files.
@@ -153,13 +188,12 @@ struct EarlierFiles {
     @MainActor
     init(on mac: any ParkingMac) {
         do throws(Unreadable) {
-            let start = mac.macStart
             // What is in a file decides, because its name does not say why it was set aside.
             for file in try mac.setAsideFiles() {
-                if let start, let saved = file.data.flatMap(SavedWindows.init), saved.macStart != start {
-                    outdated.append(file.path)
-                } else {
-                    unreturned.append(file.path)
+                switch file.data.flatMap(SavedWindows.init)?.isFromBeforeRestart(mac.macStart) {
+                case true: outdated.append(file.path)
+                case false: usable.append(file.path)
+                case nil: unusable.append(file.path)
                 }
             }
         } catch {
@@ -167,10 +201,19 @@ struct EarlierFiles {
         }
     }
 
+    var areAllReturned: Bool { unusable.isEmpty && usable.isEmpty }
+
     func lines(savedPath: String, gatherWindows: String) -> [String] {
         var lines: [String] = []
-        if !unreturned.isEmpty {
-            lines += ["These saved positions could not be used, so their windows were not returned:"] + unreturned.map { "  \($0)" }
+        if !usable.isEmpty {
+            lines += ["These saved positions were set aside, so their windows were not returned:"] + usable.map { "  \($0)" }
+            lines += [
+                "They can still be used. If there is no \((savedPath as NSString).lastPathComponent) in the same folder, give one "
+                    + "of them that name, and run parktest restore again.",
+            ]
+        }
+        if !unusable.isEmpty {
+            lines += ["These saved positions could not be used, so their windows were not returned:"] + unusable.map { "  \($0)" }
             lines += [
                 "Put those windows back by hand. If one is out of reach, run \(gatherWindows)",
                 "Then move each of these files to another folder. Until then, restore ends with 1 if nothing else is saved.",
