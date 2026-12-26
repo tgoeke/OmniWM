@@ -61,7 +61,7 @@ struct AdvancedSettingsPage: View {
                 Toggle("External Claims", isOn: $settings.externalClaimsEnabled)
                     .settingsField(.generalExternalClaimsEnabled)
                 SettingsCaption(
-                    "Let local tools such as Agent Screen manage selected displays and windows until they release them."
+                    "Let local tools manage selected displays and windows until they release them."
                 )
                 if let status = controller.externalClaimsStatus {
                     SettingsCaption(status)

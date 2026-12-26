@@ -35,6 +35,9 @@ final class VisibleNameTests: XCTestCase {
         ],
         "OmniWM/Core/AppTheming/AppThemeOutputPolicy.swift": ["omniwm-dev"],
         "OmniWM/Core/Diagnostics/Log.swift": ["com.barut.OmniWM"],
+        "OmniWM/Core/ExternalClaims/ExternalClaimLifecycle.swift": [
+            "OmniWM or another OmniSpaceWM is providing External Claims."
+        ],
         "OmniWM/Core/Launcher/LauncherHelperExecutable.swift": ["omniwmctl"],
         "OmniWM/Core/Shell/CommunityCatalog+Inventory.swift": ["Needs OmniWM * or later"],
         "OmniWM/Core/Shell/ShellGitHubStyleSource.swift": ["OmniWM"],
@@ -159,6 +162,7 @@ final class VisibleNameTests: XCTestCase {
             "/OmniWM.app",
             "state/omniwm/x",
             "OMNIWM",
+            "brew upgrade --cask omniwm", "brew install omninull/tap/omniwm",
             "github.com/OmniNull/OmniWM/releases"
         ] {
             XCTAssertTrue(Self.hasOldName(text), text)
@@ -187,7 +191,7 @@ final class VisibleNameTests: XCTestCase {
         let rest = keptEverywhere.reduce(text) {
             $0.replacingOccurrences(of: $1, with: "", options: .regularExpression)
         }
-        let old = #"\bOmniWM\b|\bOMNIWM\b|omniwmctl|omniwm-dev|(config|state)/omniwm\b"#
+        let old = #"\bOmniWM\b|\bOMNIWM\b|omniwmctl|omniwm-dev|(config|state)/omniwm\b|\bbrew\b.*\bomniwm\b"#
         return rest.range(of: old, options: .regularExpression) != nil
     }
 
