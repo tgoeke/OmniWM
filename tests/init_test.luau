@@ -1,5 +1,5 @@
 -- Behavior tests for ../init.luau with a stub of the omniwm global. Run with ./run.sh
--- The stub models queueing, timers, capturing launches and events. It is not OmniWM.
+-- The stub models queueing, timers, capturing launches and events. It is not OmniSpaceWM.
 
 -- The groups in init.luau belong to the owner, so the tests replace them with their own.
 
@@ -50,7 +50,7 @@ local function start(source: string?)
         notices = {},
         focused = {},
         moved = {},
-        refusals = 0, -- how many of the next moves OmniWM refuses
+        refusals = 0, -- how many of the next moves OmniSpaceWM refuses
         windows = {},
         truncated = nil,
         workspace = HOME,
@@ -416,7 +416,7 @@ tests["several windows of one launch all go to the group"] = function()
     list(w.moved, { "test.a#1>2", "test.a#2>2" })
 end
 
-tests["a window OmniWM restored elsewhere joins the group"] = function()
+tests["a window OmniSpaceWM restored elsewhere joins the group"] = function()
     local w = start()
     w.press()
     w.finishLaunch()
@@ -479,7 +479,7 @@ tests["refused launches end with a notice and no lasting block"] = function()
     local w = start()
     w.press()
     for _ = 1, 4 do
-        table.clear(w.launches) -- OmniWM never calls back for a refused launch
+        table.clear(w.launches) -- OmniSpaceWM never calls back for a refused launch
         w.advance(3)
     end
     w.advance(27) -- the last launch was at 9 seconds

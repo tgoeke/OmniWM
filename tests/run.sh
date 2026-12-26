@@ -27,7 +27,7 @@ if [ ! -x "$build/runner" ] || [ "$here/runner.cpp" -nt "$build/runner" ]; then
     clang++ "$build"/obj/*.o -o "$build/runner"
 fi
 echo "old names"
-old='omni[^[:alnum:]]?rec|summit[c]odeworks' # does not match itself
+old='omni[^[:alnum:]]?rec|summit[c]odeworks|omniwm[ -]dev([^e]|$)|omniwm[c]tl' # does not match itself
 cd "$here/.."
 names="$(git ls-files -co --exclude-standard)"
 found="$(grep -iE "$old" <<< "$names" || true; git ls-files -co --exclude-standard -z | xargs -0 grep -HniE "$old" || true)"

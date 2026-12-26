@@ -1,5 +1,5 @@
 --!strict
--- OmniWM script: app groups, native fullscreen return and the recorder hotkey.
+-- OmniSpaceWM script: app groups, native fullscreen return and the recorder hotkey.
 -- See README.md for deployment and editing. Edit sections 1 and 2; the rest is machinery.
 
 local wm = omniwm
@@ -31,7 +31,7 @@ local groups: { Group } = {
 ---------------------------------------------------------------------------------------------------
 local RECORDER_CHORD = "Control+Option+Shift+W"
 local RECORDER_COMMAND = 'exec "$HOME/.local/bin/osrec" mark --source hotkey'
-local DEADLINE_SECONDS = 30 -- stop waiting for windows this long after the last launch; at least 30, OmniWM's launch limit
+local DEADLINE_SECONDS = 30 -- stop waiting for windows this long after the last launch; at least 30, OmniSpaceWM's launch limit
 local LAUNCH_SECONDS = 3 -- open the next app after this long, even if the last launch has not reported back
 local SETTLE_SECONDS = 2 -- quiet time after a window opens before it may be moved; at least 1
 
@@ -72,7 +72,7 @@ local function openApps(windows: { read [number]: ConfigWindowRow }, tiledOnly: 
     return open
 end
 
--- OmniWM does not tell the script that it refused a launch, so a silent one may still be under way.
+-- OmniSpaceWM does not tell the script that it refused a launch, so a silent one may still be under way.
 -- A second press must not repeat it. Apps that show only floating windows do not hold up a press.
 local function stillOpening(run: Run, open: { [string]: boolean }): boolean
     if os.time() > run.expires then
@@ -191,7 +191,7 @@ local function launchFrom(run: Run, queue: { App }, index: number)
         run.deadline.rearm(DEADLINE_SECONDS)
     end
 
-    -- OmniWM never calls back for a launch it refuses, such as while Overview is open. The timer
+    -- OmniSpaceWM never calls back for a launch it refuses, such as while Overview is open. The timer
     -- comes first because a refusal stops the rest of this callback, but not a timer it created.
     local advanced = false
     local function advance()

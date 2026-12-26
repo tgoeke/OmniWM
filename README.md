@@ -1,19 +1,20 @@
-# OmniWM configuration
+# OmniSpaceWM configuration
 
-`init.luau` is the script for OmniWM Dev: app groups, native fullscreen return and the recorder hotkey. It gives no app a
+`init.luau` is the script for OmniSpaceWM: app groups, native fullscreen return and the recorder hotkey. It gives no app a
 fixed workspace, but it can move the new windows of a group to the workspace where you opened the group. `settings.luau`
-is not kept here, because OmniWM writes it; the changes to make in it are listed below.
+is not kept here, because OmniSpaceWM writes it; the changes to make in it are listed below.
 
 | Shortcut | Action |
 | --- | --- |
 | `Control + Option + Shift + W` | Record a layout problem with `osrec mark` |
 
-No default OmniWM shortcut uses this chord. Magnet and Raycast were not checked; look there if it does nothing. There are
-no app groups yet. Each one you add appears in the command palette as **Open Group: Name**, with a chord if you give it one.
+No default OmniSpaceWM shortcut uses this chord. Magnet and Raycast were not checked; look there if it does nothing. There
+are no app groups yet. Each one you add appears in the command palette as **Open Group: Name**, with a chord if you give it
+one.
 
 ## Install
 
-OmniWM Dev uses `~/.config/omniwm-dev`. Launch the app once first, so that the folder exists, and [make a
+OmniSpaceWM uses `~/.config/omnispacewm`. Launch the app once first, so that the folder exists, and [make a
 backup](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/backup.md#make-a-backup) of it. The backup closes the app,
 so open it again.
 
@@ -23,20 +24,20 @@ so open it again.
    git clone --branch omniwm-config --single-branch https://github.com/tgoeke/OmniWM.git omniwm-config
    ```
 
-2. Read `init.luau` in the new `omniwm-config` folder. A script runs with your full rights, and OmniWM loads it as soon as it
-   is in the settings folder.
-3. In Finder, copy that file into `~/.config/omniwm-dev`. If Finder says that an `init.luau` is already there, click **Stop**.
-   Then add the parts that you want to the file that is already there.
+2. Read `init.luau` in the new `omniwm-config` folder. A script runs with your full rights, and OmniSpaceWM loads it as soon
+   as it is in the settings folder.
+3. In Finder, copy that file into `~/.config/omnispacewm`. If Finder says that an `init.luau` is already there, click
+   **Stop**. Then add the parts that you want to the file that is already there.
 
-From now on, edit the installed copy, `~/.config/omniwm-dev/init.luau`. OmniWM reloads it when it changes. If it does not
-load, a notice says why, **Issues Detected** in the status menu lists the error, and the last script that loaded keeps
-running. When OmniWM starts with a script that does not load, nothing from it runs. If the script loads but a shortcut fails
-later, the same notice appears and the new script stays active.
+From now on, edit the installed copy, `~/.config/omnispacewm/init.luau`. OmniSpaceWM reloads it when it changes. If it does
+not load, a notice says why, **Issues Detected** in the status menu lists the error, and the last script that loaded keeps
+running. When OmniSpaceWM starts with a script that does not load, nothing from it runs. If the script loads but a shortcut
+fails later, the same notice appears and the new script stays active.
 
-**To install a newer version:** put your groups and other changes into the new `init.luau`. In the settings folder, rename the
-old file to a name that is not used yet, such as `init-old.luau`. Then do step 3 again. The script's
-shortcuts may stop until the new file loads. If copying fails or an **init.luau error** appears, move any new `init.luau` out of
-the folder and give the old file its name back.
+**To install a newer version:** put your groups and other changes into the new `init.luau`. In the settings folder, rename
+the old file to a name that is not used yet, such as `init-old.luau`. Then do step 3 again. The script's shortcuts may stop
+until the new file loads. If copying fails or an **init.luau error** appears, move any new `init.luau` out of the folder and
+give the old file its name back.
 
 ## Check a changed script
 
@@ -56,8 +57,8 @@ Then run the check:
 
 This type-checks against the definitions in the `main` branch and runs the behavior tests with a stub of the OmniWM API, in
 the Luau VM that OmniWM vendors. Without `OMNIWM_BRANCH`, it uses the `omni-dev` branch. It needs the tools that `make setup`
-installed when you built the app. The tests use their own group, so adding groups does not require changing them, and your own
-groups are not tried.
+installed when you built the app. The tests use their own group, so adding groups does not require changing them, and your
+own groups are not tried.
 
 ## Add an app group
 
@@ -84,17 +85,17 @@ of the installed `init.luau` and starts empty. To add one, put a block like this
 ### How opening a group behaves
 
 - Apps with any managed window are left alone, wherever the window is, including minimized and native fullscreen windows.
-- Missing apps open one at a time, without coming to the front. One that fails is named in a notice, and the rest still
-  open. If a launch does not report back within `LAUNCH_SECONDS`, the next app opens anyway. OmniWM refuses launches while
+- Missing apps open one at a time, without coming to the front. One that fails is named in a notice, and the rest still open.
+  If a launch does not report back within `LAUNCH_SECONDS`, the next app opens anyway. OmniSpaceWM refuses launches while
   Overview is open.
-- A second press opens nothing while an app from the group has no window yet, even if OmniWM refused its launch, because the
-  script cannot tell a refused launch from a slow one. You can try again when the wait ends (`DEADLINE_SECONDS` after the
+- A second press opens nothing while an app from the group has no window yet, even if OmniSpaceWM refused its launch, because
+  the script cannot tell a refused launch from a slow one. You can try again when the wait ends (`DEADLINE_SECONDS` after the
   last launch) and a notice names the missing apps.
-- If OmniWM's window list is incomplete (more than 256 windows, or 128 KiB), nothing opens.
+- If OmniSpaceWM's window list is incomplete (more than 256 windows, or 128 KiB), nothing opens.
 
 ### If you switch workspace while a group opens
 
-OmniWM puts a new window on the workspace in use when the window appears, or back where it was if the app was quit less
+OmniSpaceWM puts a new window on the workspace in use when the window appears, or back where it was if the app was quit less
 than two minutes ago. The script sends such windows to the workspace where you started the group. You normally stay where
 you are; the last paragraph of this section gives the exceptions.
 
@@ -104,19 +105,19 @@ you are; the last paragraph of this section gives the exceptions.
   yours. A floating window may be a splash screen, so the script keeps watching for the main one. An app that only opens
   floating windows, such as Calculator, is watched until the deadline.
 - A window you have already moved or closed, or that is in native fullscreen, is left alone.
-- If OmniWM refuses a move, for example while Overview is open, it shows a notice and the script tries again until the
+- If OmniSpaceWM refuses a move, for example while Overview is open, it shows a notice and the script tries again until the
   deadline.
 - `DEADLINE_SECONDS` after the last launch, the script gives up. An app that opens later than that opens where you are.
 
-Keep `focus.followsWindowToMonitor` at its default, `false`. If it is on, OmniWM follows a focused window that moves, which
-would take you back to the group. An app that takes focus again after its window has moved can also take you there.
+Keep `focus.followsWindowToMonitor` at its default, `false`. If it is on, OmniSpaceWM follows a focused window that moves,
+which would take you back to the group. An app that takes focus again after its window has moved can also take you there.
 
-## Settings for OmniWM Dev
+## Settings for OmniSpaceWM
 
-**The `rank` form below needs our own build.** The official releases, including 0.9.7, reject the whole file if it contains
-`type = "rank"`. Never copy these settings to a release install.
+**The `rank` form below needs our own build.** The official OmniWM, including release 0.9.7, rejects the whole file if it
+contains `type = "rank"`. Never copy these settings to an official OmniWM.
 
-Edit the `settings.luau` that OmniWM generated. Do not replace the file with these fragments: a list you supply replaces
+Edit the `settings.luau` that OmniSpaceWM generated. Do not replace the file with these fragments: a list you supply replaces
 the whole default list, and one unknown key or bad value rejects the whole file. Keep all nine workspace rows, their `id`
 values and the default `appRules`. Finish the Welcome setup first, and also Monitor Setup if you have more than one
 display connected. Their choices for layout, shortcuts, bar, animations and display routing are yours, so nothing here
@@ -167,24 +168,24 @@ monitorAssignment = { type = "rank", rank = 4 },
   },
   ```
 
-  Use the names OmniWM reports. Two displays with the same name each need a `displayUUID` as well. This command lists both. It
-  needs `general.ipcEnabled`, which is in the table above:
+  Use the names OmniSpaceWM reports. Two displays with the same name each need a `displayUUID` as well. This command lists
+  both. It needs `general.ipcEnabled`, which is in the table above:
 
   ```sh
-  "$HOME/Applications/OmniWM Dev.app/Contents/MacOS/omniwmctl" query displays --fields name,uuid --format json
+  "$HOME/Applications/OmniSpaceWM.app/Contents/MacOS/osctl" query displays --fields name,uuid --format json
   ```
 
 - To have more than nine workspaces, click the plus button in **Settings > Workspaces**. By hand, copy a complete row,
-  because OmniWM rejects the whole file if a row lacks `id`, `name`, `layoutType` or `monitorAssignment`. Give the copy a new
-  `id` (`uuidgen` prints one) and the next number, in quotes, as `name`. Keep that `id` from then on.
+  because OmniSpaceWM rejects the whole file if a row lacks `id`, `name`, `layoutType` or `monitorAssignment`. Give the copy
+  a new `id` (`uuidgen` prints one) and the next number, in quotes, as `name`. Keep that `id` from then on.
 - Default shortcuts cover workspaces 1 to 9. Set others in **Settings > Keyboard Shortcuts**.
 
-The `rank` form matches the branches `main` and `omni-dev`. It has not been tried in a running Dev build yet.
+The `rank` form matches the branches `main` and `omni-dev`. It has not been tried in the running app yet.
 
 ## Roll back
 
 - **Script only:** in the config folder, rename `init.luau` to a name that is not used yet, such as `init.luau.off`, or
-  put the previous one back. OmniWM drops its shortcuts at once. Windows stay where they are.
+  put the previous one back. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
 - **Everything:** see [Restore Everything](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/backup.md#restore-everything).
 
 ## Not verified on the host
