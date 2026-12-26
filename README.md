@@ -26,9 +26,16 @@ In this folder, run all of this at once. It stops at the first step that fails:
   mkdir -p ~/.local/bin &&
   cp "$(/usr/bin/swift build -c release --show-bin-path)/osrec" ~/.local/bin/osrec.new &&
   mv ~/.local/bin/osrec.new ~/.local/bin/osrec &&
-  ~/.local/bin/osrec install &&
-  ~/.local/bin/osrec status
+  ~/.local/bin/osrec install
 ```
+
+Then look whether it records:
+
+```sh
+~/.local/bin/osrec status
+```
+
+If not, it says what is missing, for example that OmniSpaceWM is not running. That is no reason to roll back.
 
 `install` writes the login item and starts recording, now and at each login. The agent runs the
 executable from wherever it was when you ran `install`, so run the copy in `~/.local/bin`, not the one in the build folder. It refuses to replace a login item that does not run `osrec`.
@@ -37,8 +44,8 @@ executable from wherever it was when you ran `install`, so run the copy in `~/.l
 
 `install` and `run` refuse while the old recorder is installed or running, and say what to do.
 
-1. Run the command that `install` shows, then `install` again. Keep the old program: only it can read the old recordings, which
-   stay where they are.
+1. Keep the old program: only it can read the old recordings, which stay where they are. Run the command that `install` shows,
+   then `install` again.
 2. If our `init.luau` is already installed, change the program name in its `RECORDER_COMMAND` line to `osrec`. Otherwise the
    shortcut still runs the old recorder.
 
@@ -55,7 +62,8 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
    If it prints anything, there is no good copy. Another version may have that name already: use a new name in place of `osrec.old`,
    and go on only when nothing is printed.
 2. In the `osrec` folder that you cloned, run `git pull --ff-only`. If it reports an error, stop.
-3. Do what [Install](#install) says again. If it fails, [roll back](#roll-back). Copying to a new name and then moving it avoids
+3. Do what [Install](#install) says again. If the build or the copying fails, the old program is
+   still in place. Only if `osrec install` fails, [roll back](#roll-back). Copying to a new name and then moving it avoids
    changing the file that is running.
 
 ## Use
