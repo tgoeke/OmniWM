@@ -85,10 +85,12 @@ public final class RunningParkingMac: NSObject, ParkingMac, NSApplicationDelegat
 
     // MARK: Saved positions
 
-    public func save(_ data: Data) -> Bool { saved.save(data) }
+    public func save(_ data: Data) -> SavedChange { saved.save(data) }
+    public func isSaved(_ data: Data) -> Bool { saved.contains(data) }
     public func readSaved() throws(Unreadable) -> Data? { try saved.read() }
-    public func deleteSaved() -> Bool { saved.delete() }
-    public func setSavedAside() -> String? { saved.setAside() }
+    public func deleteSaved() -> SavedChange { saved.delete() }
+    public func setSavedAside() -> (change: SavedChange, path: String) { saved.setAside(at: date) }
+    public func setAsideFiles() throws(Unreadable) -> [SetAsideFile] { try saved.setAsideFiles() }
     public var savedPath: String { saved.file }
     public var date: Date { Date() }
     public var macStart: String? { Starts.mac }

@@ -17,7 +17,9 @@ public struct LogFolder: Sendable {
     init(path: String) { self.path = path }
 
     /// The time comes first, so that the names sort by it. It is in UTC, because the owner travels.
-    static func name(tool: String, date: Date, pid: Int32) -> String {
+    static func name(tool: String, date: Date, pid: Int32) -> String { "\(stamp(date))-\(tool)-\(pid).log" }
+
+    static func stamp(_ date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .nanosecond], from: date)
@@ -25,7 +27,7 @@ public struct LogFolder: Sendable {
         let time = String(
             format: "%02d%02d%02d.%03d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0,
             (parts.nanosecond ?? 0) / 1_000_000)
-        return "\(day)T\(time)Z-\(tool)-\(pid).log"
+        return "\(day)T\(time)Z"
     }
 
     static func isLogName(_ name: String) -> Bool {
@@ -65,10 +67,8 @@ public struct LogFolder: Sendable {
         }
         defer { closedir(list) }
         var logs: [(name: String, number: UInt64)] = []
-        while let entry = readdir(list) {
-            let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
-                pointer.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
-            }
+        guard let names = names(in: list) else { return nil }
+        for name in names {
             var about = stat()
             guard isLogName(name), fstatat(folder, name, &about, AT_SYMLINK_NOFOLLOW) == 0,
                 about.st_mode & S_IFMT == S_IFREG, about.st_uid == geteuid()
@@ -76,6 +76,19 @@ public struct LogFolder: Sendable {
             logs.append((name, about.st_ino))
         }
         return logs.sorted { $0.number > $1.number }.map(\.name)
+    }
+
+    /// Nil, with the reason in `errno`, if macOS does not list them all.
+    static func names(in list: UnsafeMutablePointer<DIR>) -> [String]? {
+        var names: [String] = []
+        errno = 0
+        while let entry = readdir(list) {
+            names.append(withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
+            })
+            errno = 0
+        }
+        return errno == 0 ? names : nil
     }
 
     /// Keeps the newest ones, and always the one of this run.

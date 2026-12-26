@@ -172,10 +172,9 @@ extension MacDesk: CrowdedDesk {
     /// The same path as in `parktest`. A test compares the two.
     nonisolated static let savedPositions = URL.applicationSupportDirectory.path + "/omnipark/parktest-positions.json"
 
-    var parktestHasSavedPositions: Bool {
-        var about = stat()
-        return lstat(Self.savedPositions, &about) == 0
-    }
+    var parktestHasSavedPositions: Bool? { isSaved(at: Self.savedPositions) }
+
+    var restoreCommand: String { omnipark_check.restoreCommand(of: parktest) }
 
     var parktestPids: Set<Int32>? { processes(named: "parktest") }
 
@@ -504,4 +503,20 @@ func readWindows() -> [Window]? {
             isOnScreen: entry[kCGWindowIsOnscreen] as? Bool ?? false,
             alpha: entry[kCGWindowAlpha] as? Double ?? 1, frame: frame)
     }.markingMenuBars(on: readDisplays())
+}
+
+/// Nil if macOS does not say. It looks in the same way as `parktest`.
+func isSaved(at path: String) -> Bool? {
+    switch SavedPlace(of: path) {
+    case .present: true
+    case .absent: false
+    case .unknown: nil
+    }
+}
+
+/// In quotes if a shell would take the path for something else.
+func restoreCommand(of parktest: URL) -> String {
+    let path = parktest.path
+    let isPlain = path.wholeMatch(of: /[A-Za-z0-9\/._-]+/) != nil
+    return (isPlain ? path : "'\(path.replacing("'", with: "'\\''"))'") + " restore"
 }

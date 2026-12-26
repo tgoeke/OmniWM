@@ -360,6 +360,52 @@ import Testing
         #expect(MacDesk.logFolder == LogFolder.standard.path)
     }
 
+    /// Runs what the shells of macOS make of the command.
+    @Test(arguments: ["/bin/sh", "/bin/zsh", "/bin/bash"], ["plain", "with space", "it's $HOME (1) & more", "=~#!", "-é"])
+    func thePrintedCommandCanBePasted(shell: String, name: String) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let program = folder.appending(path: "parktest")
+        try Data("#!/bin/sh\nprintf 'right one: %s' \"$*\"\n".utf8).write(to: program)
+        #expect(chmod(program.path, 0o700) == 0)
+        let process = Process()
+        let pipe = Pipe()
+        (process.executableURL, process.arguments) = (URL(filePath: shell), ["-c", restoreCommand(of: program)])
+        process.standardOutput = pipe
+        try process.run()
+        let output = try pipe.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        #expect(String(decoding: output, as: UTF8.self) == "right one: restore")
+    }
+
+    @Test func saysOnlyWhatItKnowsAboutSavedPositions() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())").path
+        let (folder, link, broken) = (root + "/omnipark", root + "/link", root + "/broken")
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        defer {
+            chmod(folder, 0o700)
+            try? FileManager.default.removeItem(atPath: root)
+        }
+        #expect(isSaved(at: folder + "/file") == false)
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: folder)
+        #expect(isSaved(at: folder + "/file") == false && isSaved(at: link + "/file") == nil)
+        // As if the folder above were on a disk that is not there now.
+        try FileManager.default.createSymbolicLink(atPath: broken, withDestinationPath: root + "/none")
+        #expect(isSaved(at: broken + "/file") == nil && isSaved(at: broken + "/omnipark/file") == nil)
+        #expect(isSaved(at: link + "/omnipark/file") == false)
+        try Data().write(to: URL(filePath: folder + "/file"))
+        #expect(isSaved(at: folder + "/file") == true)
+        #expect(chmod(folder, 0) == 0)
+        #expect(isSaved(at: folder + "/file") == nil)
+    }
+
+    @Test func aPlainPathNeedsNoQuotes() {
+        #expect(restoreCommand(of: URL(filePath: "/a-b/c_d.e/parktest")) == "/a-b/c_d.e/parktest restore")
+    }
+
     @Test func c4_seesWhetherAProgramRuns() throws {
         #expect(processes(named: "probe\(UInt32.random(in: 0...UInt32.max))") == [])
         let children = Children(Settings())

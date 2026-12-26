@@ -4,6 +4,7 @@ import OmniparkSettings
 import TestAppCore
 
 @testable import OmniparkCore
+@testable import OmniparkMac
 
 /// A Mac with invented displays, windows and time. It records everything that a test does to it.
 @MainActor
@@ -47,8 +48,13 @@ final class FakeParkingMac: ParkingMac {
 
     // The saved positions
     var saved: Data?
-    private(set) var setAside: Data?
+    /// Real files instead of the invented ones.
+    var folder: SavedFolder?
+    private(set) var aside: [SetAsideFile] = []
+    var setAside: Data? { aside.last?.data }
     var cannotRead = false
+    var cannotList = false
+    var afterFirstLook: (() -> Void)?
     /// Saves that succeed, and then no more.
     var savesLeft = Int.max
     var canDelete = true
@@ -56,10 +62,13 @@ final class FakeParkingMac: ParkingMac {
     /// Runs after each save.
     var onSave: () -> Void = {}
     private(set) var saves: [Data] = []
-    let savedPath = "/saved/positions.json"
+    var savedPath: String { folder?.file ?? "/saved/positions.json" }
     var date = Date(timeIntervalSince1970: 1_800_000_000)
-    var macStart: String? = "start 1"
-    let pid: Int32 = 0
+    /// What macOS says before and after a restart.
+    static let start = "6F6B3A52-0000-4000-8000-000000000001"
+    static let nextStart = "6F6B3A52-0000-4000-8000-000000000002"
+    var macStart: String? = FakeParkingMac.start
+    let pid: Int32 = 50
     /// Replaces the normal start of a process. Nil means that it has ended.
     var processStarts: [Int32: Int?] = [:]
     var hidesProcesses = false
@@ -185,11 +194,12 @@ final class FakeParkingMac: ParkingMac {
         }
     }
 
-    /// The same Mac after `parktest` was killed at this moment. macOS removes the parking display.
+    /// The same Mac after `parktest` was killed at this moment. macOS removes the parking display, and the test
+    /// application has closed itself.
     func afterCrash() -> FakeParkingMac {
         let mac = FakeParkingMac(displays: displays.physical)
         mac.applications = applications
-        mac.windowsByNumber = windowsByNumber.filter { $0.value.pid != pid }
+        mac.windowsByNumber = windowsByNumber.filter { $0.value.pid != pid && $0.value.pid != testApp?.pid }
         mac.order = order
         mac.saved = saved
         return mac
@@ -246,29 +256,50 @@ final class FakeParkingMac: ParkingMac {
 
     func lock() -> LockResult { lockResult }
 
-    func save(_ data: Data) -> Bool {
-        guard savesLeft > 0 else { return false }
+    func save(_ data: Data) -> SavedChange {
+        guard savesLeft > 0 else { return .failed }
+        if let change = folder?.save(data), change != .done { return change }
         savesLeft -= 1
         saved = data
         saves.append(data)
         onSave()
-        return true
+        return .done
     }
+
+    func isSaved(_ data: Data) -> Bool { folder?.contains(data) ?? (saved == data) }
 
     func readSaved() throws(Unreadable) -> Data? {
-        if cannotRead { throw Unreadable() }
-        return saved
+        if cannotRead { throw Unreadable(reason: "macOS gave error 5") }
+        defer { noteLook() }
+        return if let folder { try folder.read() } else { saved }
     }
 
-    func deleteSaved() -> Bool {
-        if canDelete { saved = nil }
-        return saved == nil
+    /// Between the first look at the files and the second.
+    private func noteLook() {
+        let action = afterFirstLook
+        afterFirstLook = nil
+        action?()
     }
 
-    func setSavedAside() -> String? {
-        guard canSetAside else { return nil }
-        (setAside, saved) = (saved, nil)
-        return "/saved/unusable.json"
+    func deleteSaved() -> SavedChange {
+        guard canDelete else { return folder == nil && saved == nil ? .done : .failed }
+        if let folder { return folder.delete() }
+        saved = nil
+        return .done
+    }
+
+    func setSavedAside() -> (change: SavedChange, path: String) {
+        guard canSetAside else { return (.failed, savedPath) }
+        if let folder { return folder.setAside(at: date) }
+        aside.append(SetAsideFile(path: "/saved/unusable-\(aside.count + 1).json", data: saved))
+        saved = nil
+        return (.done, aside.last?.path ?? "")
+    }
+
+    func setAsideFiles() throws(Unreadable) -> [SetAsideFile] {
+        if cannotList { throw Unreadable(reason: "macOS gave error 5") }
+        defer { noteLook() }
+        return if let folder { try folder.setAsideFiles() } else { aside }
     }
 
     func processStart(of pid: Int32) throws(NoAnswer) -> Int? {
@@ -339,7 +370,7 @@ final class FakeParkingMac: ParkingMac {
 
     func openOwnWindows(at frames: [CGRect]) -> [Int] {
         actions.append(.openWindows)
-        for (index, frame) in frames.enumerated() { add(500 + index, app(0, "parktest"), frame) }
+        for (index, frame) in frames.enumerated() { add(500 + index, app(pid, "parktest"), frame) }
         return frames.indices.map { 500 + $0 }
     }
 

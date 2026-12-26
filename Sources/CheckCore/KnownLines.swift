@@ -81,6 +81,20 @@ struct KnownLines {
         // Before and during a test
         "{Another parktest is running. Wait until it has ended.|The lock file that keeps two tests apart could not be opened.}",
         "An earlier test ended before every window was back. Run parktest restore first.",
+        "The saved positions cannot be used, because {it is not an ordinary file|it belongs to another account"
+            + "|it is larger than # bytes|this account may not open it|macOS gave error #|their folder is a link|something else has the name of their folder"
+            + "|a link to their folder leads to nothing}.",
+        "{The saved positions are damaged.|The Mac has restarted since the positions were saved, so they fit no open window.} "
+            + "Run parktest restore first.",
+        "macOS did not say when it started, so the saved windows cannot be told apart from others.",
+        "A test window of the last test may still be open, so its place is still saved. If it does not close by itself, quit "
+            + "its application. Then run parktest restore again.",
+        "The file with the saved positions was changed or replaced meanwhile, so it was left as it is: @",
+        "The saved positions have version #, and this parktest uses version #.",
+        "The file stays where it is: @",
+        "Run parktest restore again once that is corrected.",
+        "The version of parktest that wrote it can still use it, unless the Mac has restarted since.",
+        "No test can start before the file is restored or moved to another folder.",
         "OmniWM is running, and it would move the windows. Quit OmniWM first.",
         "gather-windows was not found beside parktest. It is needed if a window does not return.",
         "This version of macOS does not give the numbers of windows (_AXUIElementGetWindow).",

@@ -87,7 +87,7 @@ final class MemoryLog: LogWriter {
         }
         let outcome = try run(scenario)
         let text = outcome.log.text
-        #expect(text.hasPrefix("omnipark log 5e0c8a41: parktest apps --apps, process 0, started "))
+        #expect(text.hasPrefix("omnipark log 5e0c8a41: parktest apps --apps, process 50, started "))
         #expect(text.contains("Result, with exit status 0:\n\(outcome.report.text)\n"))
         for message in outcome.mac.messages { #expect(text.contains("Printed: \(message)")) }
         #expect(outcome.log.lines.count { $0.contains(": asked to ") } == outcome.mac.requestCount)
@@ -172,7 +172,7 @@ final class MemoryLog: LogWriter {
         mac.saved = Data("a".utf8)
         let (memory, other) = (MemoryLog(), FakeParkingMac())
         let ending = RunLog("x", pid: 1, to: memory, start: Date())
-        #expect(LoggedParkingMac(mac, log: ending).deleteSaved() && mac.saved == nil)
+        #expect(LoggedParkingMac(mac, log: ending).deleteSaved() == .done && mac.saved == nil)
         // Too late: the end goes on, and writes its result.
         #expect(!ending.interrupt(signal: 2) && !ending.wasInterrupted)
         #expect(ending.finish("one", status: 0) == nil)
@@ -185,7 +185,7 @@ final class MemoryLog: LogWriter {
         // The first signal ends the program, once its line is written.
         #expect(interrupted.interrupt(signal: 2) && !interrupted.interrupt(signal: 15))
         let logged = LoggedParkingMac(other, log: interrupted)
-        #expect(!logged.save(Data()) && !logged.deleteSaved() && logged.setSavedAside() == nil)
+        #expect(logged.save(Data()) == .failed && logged.deleteSaved() == .failed && logged.setSavedAside().change == .failed)
         #expect(other.saved == Data("b".utf8) && other.setAside == nil)
     }
 

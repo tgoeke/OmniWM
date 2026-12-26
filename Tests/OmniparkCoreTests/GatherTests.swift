@@ -486,11 +486,11 @@ import Testing
         let forbidden = [
             "kAXTitle", "AXTitle", "kCGWindowName", "kAXDocument", "AXDocument", "kAXValueAttribute",
             "kAXDescription", "FileManager", "FileHandle", "UserDefaults", "write(to", "fopen", "NSLog", "Logger",
-            "print(", "O_CREAT", "O_WRONLY", "O_RDWR", "rename(", "mkdir(", ".write(", "createDirectory",
+            "print(", "O_CREAT", "O_WRONLY", "O_RDWR", "rename(", "renamex_np(", "renameatx_np(", "mkdir(", ".write(", "createDirectory",
         ]
         // The saved positions, for parktest restore, and the logs. The lock file stays empty.
         let mayWrite = [
-            "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "rename(", "mkdir(", ".write("],
+            "SavedFolder.swift": ["O_CREAT", "O_WRONLY", "rename(", "renamex_np(", "mkdir(", ".write("],
             "FileLock.swift": ["O_CREAT", "O_RDWR"],
             // It only passes the text on to LogFile.
             "RunLog.swift": [".write("],

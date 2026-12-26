@@ -69,8 +69,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 1. If a `parktest` is running, wait until it ends. Then look in `~/Library/Application Support/omnipark` for files whose names begin with `parktest-positions`:
    - **None:** go on.
-   - **Only `parktest-positions.json`:** run `parktest restore; echo $?` once, and check your windows. If the last line is not `0`, the file is still there or a window is not back, see [When `parktest restore` Cannot Return a Window](docs/parktest-restore.md).
-   - **Any other:** do not run `restore`. See [If the Saved File Cannot Be Used](docs/parktest-restore.md#if-the-saved-file-cannot-be-used).
+   - **Any:** first copy all of them to another folder, because an older version can replace one. Then run `parktest restore; echo $?` with the version that you have, because a later one cannot always use the file. Check your windows. If the last line is not `0` or a window is not back, see [When `parktest restore` Cannot Return a Window](docs/parktest-restore.md).
 2. In the `omnipark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
 
 ## Remove
@@ -82,7 +81,7 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
    rm ~/.local/bin/gather-windows ~/.local/bin/parktest
    ```
 
-3. If you like, delete your settings in `~/.config/omnipark`, the folder `~/Library/Application Support/omnipark`, and the logs in `~/Library/Logs/omnipark`. You can delete the logs at any time.
+3. If you like, delete your settings in `~/.config/omnipark` and the logs in `~/Library/Logs/omnipark`. Delete `~/Library/Application Support/omnipark` only when all windows are back or its files are kept elsewhere.
 
 ## Work on It
 

@@ -296,12 +296,24 @@ public final class ParkingTest {
     private func reasonsNotToStart() -> [String] {
         if let problem = mac.lockProblem() { return [problem] }
         var reasons: [String] = []
-        switch SavedFile(on: mac) {
+        let file = SavedFile(on: mac)
+        switch file {
         case .none: break
-        case .windows(let saved) where !saved.needsRestoring:
-            if !mac.deleteSaved() { reasons.append(.savedNotDeleted(mac.savedPath)) }
-        case .damaged, .windows:
-            reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
+        case .unreadable, .otherVersion: reasons += file.reasonToStay(at: mac.savedPath) ?? []
+        case .damaged: reasons.append(.savedDamaged + " Run parktest restore first.")
+        case .windows(let saved):
+            switch saved.isFromBeforeRestart(mac.macStart) {
+            case nil: reasons.append(.macStartUnknown)
+            case true: reasons.append(.savedBeforeRestart + " Run parktest restore first.")
+            case false where saved.needsRestoring:
+                reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
+            case false:
+                if mac.mayBeOpen(saved) {
+                    reasons.append(.testWindowOpen)
+                } else if let problem = mac.deletionProblem() {
+                    reasons.append(problem)
+                }
+            }
         }
         if mac.applications.contains(where: \.isOmniWM) { reasons.append(.omniWMIsRunning) }
         if mac.gatherWindows == nil {
@@ -345,9 +357,9 @@ public final class ParkingTest {
                     frame: window.frame))
         }
         // Reading it back also proves that it can be understood after a crash.
+        guard let data = try? saved.encoded(), SavedWindows(data) != nil, mac.save(data) == .done else { return false }
         self.saved = saved
-        guard let data = try? saved.encoded(), SavedWindows(data) != nil, mac.save(data) else { return false }
-        return (try? mac.readSaved()) == data
+        return mac.isSaved(data)
     }
 
     /// Keeps only the windows that are not back and may still be open. Says what is left or went wrong.
@@ -358,15 +370,18 @@ public final class ParkingTest {
             return "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run "
                 + "parktest restore to try again."
         }
+        // Its window may still be hidden.
+        if saved != nil, let testApp = mac.testApp, testApp.end == nil { return .testWindowOpen }
         let lost = Set(windows.filter { $0.end?.isGone == false }.map(\.window.number))
         guard savedCommand == .apps, !lost.isEmpty, var saved else {
-            return mac.deleteSaved() ? nil : .savedNotDeleted(mac.savedPath)
+            return mac.deletionProblem()
         }
         saved.windows.removeAll { !lost.contains($0.number) }
-        guard let data = try? saved.encoded(), mac.save(data) else {
-            return "The saved positions could not be updated, so parktest restore would return every window again."
+        switch (try? saved.encoded()).map(mac.save) ?? .failed {
+        case .done: return "The place of each window that is not back is still saved. Run parktest restore to try again."
+        case .failed: return "The saved positions could not be updated, so parktest restore would return every window again."
+        case .replaced: return .savedReplaced(mac.savedPath)
         }
-        return "The place of each window that is not back is still saved. Run parktest restore to try again."
     }
 
     private func openWindows(on displays: [ConnectedDisplay]) throws(Stop) -> [ChosenWindow] {
@@ -380,7 +395,7 @@ public final class ParkingTest {
             guard index < numbers.count, let frame = mac.frame(of: numbers[index]), home.frame.contains(frame)
             else { throw .windowNotOpened(display: home.name) }
             opened.append(
-                ChosenWindow(number: numbers[index], pid: mac.pid, application: "parktest", frame: frame))
+                ChosenWindow(number: numbers[index], pid: mac.pid, application: SavedWindows.ownApplication, frame: frame))
         }
         return opened
     }

@@ -419,6 +419,41 @@ enum Course: CaseIterable {
         #expect(report.lines[0] == "Omnipark Test Fighter is still running. Force-quit it.")
     }
 
+    /// Its window may still be hidden.
+    @Test(arguments: [ParkingCommand.fightsBack(putBack: false), .reopens(putBack: false)])
+    func c6_keepsThePositionsWhileTheApplicationMayBeOpen(_ command: ParkingCommand) throws {
+        (mac.canBeKilled, mac.quitEnd, mac.canDelete) = (false, nil, false)
+        let report = try run(command)
+        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
+        #expect(mac.saved.flatMap(SavedWindows.init)?.windows.count == 1 && !report.text.contains("Delete"))
+        let later = ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run()
+        #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+        mac.endTestApp(.normal)
+        mac.canDelete = true
+        #expect(ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run().status == 0 && mac.saved == nil)
+    }
+
+    /// The first one has quit, and only that one is in the file.
+    @Test func c6_keepsThePositionsWhileTheReopenedApplicationMayBeOpen() throws {
+        (mac.canBeKilled, mac.canDelete) = (false, false)
+        let report = try reopen()
+        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
+        #expect(mac.starts == 2 && mac.windowsByNumber[701] == nil && mac.windowsByNumber[702] != nil)
+        let reopener = TestAppKind.reopener
+        mac.applications.append(app(902, reopener.name, id: reopener.bundleID))
+        func restore() -> ParkingReport { ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run() }
+        for _ in 1...2 {
+            let later = restore()
+            #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+        }
+        let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        #expect(test.isRefusal && test.lines.contains(.testWindowOpen) && mac.saved != nil, "\(test.text)")
+        mac.endTestApp(.normal)
+        mac.applications.removeLast()
+        mac.canDelete = true
+        #expect(restore().status == 0 && mac.saved == nil)
+    }
+
     @Test func c6_saysIfThePositionCannotBeDeleted() throws {
         mac.canForget = false
         let report = try reopen()

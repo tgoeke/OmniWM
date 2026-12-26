@@ -23,14 +23,18 @@ public protocol ParkingMac: AnyObject {
     var terminalPid: Int32? { get }
 
     // The saved positions
-    /// Written completely before it replaces the earlier one. False if that is not certain.
-    func save(_ data: Data) -> Bool
+    /// Written completely before it replaces the one that was read or saved last.
+    func save(_ data: Data) -> SavedChange
+    /// Whether exactly this is saved. Unlike `readSaved`, it does not change which file may be replaced or deleted.
+    func isSaved(_ data: Data) -> Bool
     /// Nil if nothing is saved.
     func readSaved() throws(Unreadable) -> Data?
-    /// True if nothing is saved any more.
-    func deleteSaved() -> Bool
-    /// Gives the new path. Nil if macOS refuses.
-    func setSavedAside() -> String?
+    /// Only the file that was read or saved last.
+    func deleteSaved() -> SavedChange
+    /// Only the file that was read or saved last. Also gives the path where it is now, which no file had before.
+    func setSavedAside() -> (change: SavedChange, path: String)
+    /// Every file that this or an earlier version set aside. Fails if macOS does not list them all.
+    func setAsideFiles() throws(Unreadable) -> [SetAsideFile]
     var savedPath: String { get }
     var date: Date { get }
     /// Differs after each start of the Mac, and only then. Nil if macOS does not say.
@@ -116,6 +120,29 @@ extension ParkingMac {
         case .taken: nil
         case .busy: "Another parktest is running. Wait until it has ended."
         case .failed: "The lock file that keeps two tests apart could not be opened."
+        }
+    }
+
+    /// Nil if nothing is saved any more.
+    func deletionProblem() -> String? {
+        switch deleteSaved() {
+        case .done: nil
+        case .failed: .savedNotDeleted(savedPath)
+        case .replaced: .savedReplaced(savedPath)
+        }
+    }
+
+    /// Whether a window of this test may still be open, and so may be hidden.
+    func mayBeOpen(_ saved: SavedWindows) -> Bool {
+        // `reopens` starts its application twice, and only the first one is in the file.
+        if saved.command == .reopens, applications.contains(where: { $0.bundleID == TestAppKind.reopener.bundleID }) { return true }
+        return saved.windows.contains { window in
+            do throws(NoAnswer) {
+                guard try owner(of: window.number) == window.pid else { return false }
+                return try processStart(of: window.pid) == window.processStart
+            } catch {
+                return true
+            }
         }
     }
 

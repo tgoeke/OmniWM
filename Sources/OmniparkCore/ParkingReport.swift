@@ -51,7 +51,9 @@ public struct ParkingReport: Equatable, Sendable {
         return refused([problem, "Run parktest settings to see every setting."])
     }
 
-    func adding(_ more: [String]) -> ParkingReport { ParkingReport(lines: lines + more, status: status) }
+    func adding(_ more: [String], status: Int32? = nil) -> ParkingReport {
+        ParkingReport(lines: lines + more, status: status ?? self.status)
+    }
 
     /// For `parktest plan`, which only reads.
     @MainActor
@@ -121,9 +123,9 @@ public struct ParkingReport: Equatable, Sendable {
         lines += staying.compactMap { window in
             window.final.map { .leftInView(window.window.application, window: window.window.number, times: window.selfMoves.count, at: $0) }
         }
-        if let note = results.savedNote { lines.append(note) }
         let leftovers = results.appTrial?.leftovers ?? []
         lines += leftovers
+        if let note = results.savedNote { lines.append(note) }
         if !results.isGone {
             lines.append(
                 "The parking display is still there. macOS should remove it when parktest ends, and a physical "
@@ -186,6 +188,17 @@ extension String {
     static let omniWMIsRunning = "OmniWM is running, and it would move the windows. Quit OmniWM first."
 
     static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
+
+    /// Nobody knows what is in it now, so it must not be deleted.
+    static func savedReplaced(_ path: String) -> String {
+        "The file with the saved positions was changed or replaced meanwhile, so it was left as it is: \(path)"
+    }
+
+    static let savedDamaged = "The saved positions are damaged."
+    static let savedBeforeRestart = "The Mac has restarted since the positions were saved, so they fit no open window."
+    static let macStartUnknown = "macOS did not say when it started, so the saved windows cannot be told apart from others."
+    static let testWindowOpen = "A test window of the last test may still be open, so its place is still saved. If it does not "
+        + "close by itself, quit its application. Then run parktest restore again."
 
     /// `omnipark-check` reads this line.
     static func leftInView(_ application: String, window: Int, times: Int, at frame: CGRect) -> String {

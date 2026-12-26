@@ -4,6 +4,7 @@ import OmniparkSettings
 import Testing
 
 @testable import OmniparkCore
+@testable import OmniparkMac
 
 /// The numbers are those of the acceptance criteria in story S1.06. The Mac does not sleep, and
 /// nothing is killed.
@@ -414,18 +415,38 @@ import Testing
         #expect(mac.saves.count == 1 && mac.saved == nil)
     }
 
-    @Test(arguments: 0..<4)
+    @Test(arguments: 0..<3)
     func c4_movesNothingIfSavingFails(_ reason: Int) throws {
         switch reason {
         case 0: mac.savesLeft = 0
         case 1: mac.macStart = nil
-        case 2: mac.hidesProcesses = true
-        default: mac.onSave = { [mac] in mac.saved = Data("other".utf8) }
+        default: mac.hidesProcesses = true
         }
         let report = try run()
         #expect(report.status == 2)
         #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
         #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
+    }
+
+    /// Another program puts a file there before the new one is read back.
+    @Test func c4_movesNothingAndKeepsTheOtherFileIfItIsNotTheOneThatWasSaved() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = SavedFolder(path: root.path)
+        let (file, other) = (URL(filePath: folder.file), Data("other".utf8))
+        func number() throws -> Int? { try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int }
+        var written: Int?
+        mac.folder = folder
+        mac.onSave = {
+            try? other.write(to: file, options: .atomic)
+            written = try? number()
+        }
+        let report = try run()
+        #expect(report.status == 1 && report.text.contains(String.savedReplaced(folder.file)), "\(report.text)")
+        #expect(report.lines[0] == "The positions of the windows could not be saved, so no window was moved.")
+        #expect(mac.creations == 0 && mac.movedWindows.isEmpty)
+        #expect(try Data(contentsOf: file) == other && written != nil && number() == written)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["parktest-positions.json"])
     }
 
     @Test func c5_savesOnlyWhatIsNeeded() throws {
@@ -1049,7 +1070,7 @@ import Testing
         let good = try #require(try crash().saved)
         let text = String(decoding: good, as: UTF8.self)
         let damaged = [
-            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 1").utf8),
+            Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 2.5").utf8),
             Data(text.replacing("800", with: "-800").utf8), Data(text.replacing("800", with: "1e300").utf8),
         ] + ["-1", "0", "4294967296"].map { Data(text.replacing("\"number\" : 1", with: "\"number\" : \($0)").utf8) }
         for data in damaged {
@@ -1066,7 +1087,7 @@ import Testing
 
     @Test func c9_noticesThatTheMacHasRestarted() throws {
         let crashed = try crash()
-        crashed.macStart = "start 2"
+        crashed.macStart = FakeParkingMac.nextStart
         let report = restore(crashed)
         #expect(report.status == 2 && report.lines[0].contains("restarted"))
         #expect(crashed.actions.isEmpty && crashed.saved == nil && crashed.setAside != nil)
@@ -1079,9 +1100,10 @@ import Testing
     }
 
     @Test func c9_saysIfTheFileCannotBeSetAside() throws {
-        mac.cannotRead = true
+        mac.saved = Data("damaged".utf8)
         mac.canSetAside = false
-        #expect(restore(mac).text.contains("Delete it before the next test: /saved/positions.json"))
+        let report = restore(mac)
+        #expect(report.status == 2 && report.text.contains("could not be set aside") && report.text.contains(mac.savedPath))
     }
 
     // MARK: 10
