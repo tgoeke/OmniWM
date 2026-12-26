@@ -38,8 +38,9 @@ extension Desk {
     }
 
     func confirmNoWindowManager() throws(CannotCheck) {
-        if let manager = windowManagers.first {
-            throw CannotCheck(reason: "\(manager.rawValue) is running. Quit it first.")
+        let names = windowManagers.map(\.rawValue).joined(separator: " and ")
+        if !names.isEmpty {
+            throw CannotCheck(reason: "\(names) \(windowManagers.count > 1 ? "are running. Quit them" : "is running. Quit it") first.")
         }
     }
 

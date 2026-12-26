@@ -1241,13 +1241,14 @@ import Testing
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
     }
 
-    @Test(arguments: 0..<7)
+    @Test(arguments: 0..<8)
     func c11_keepsTheFileIfItCannotRun(_ reason: Int) throws {
         let crashed = try crash()
         switch reason {
         case 0: crashed.lockResult = .busy
         case 1: crashed.canNumberWindows = false
         case 2: crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM"))
+        case 7: crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM.dev"))
         case 6: crashed.applications.append(app(8, "OmniSpaceWM", id: "works.summitcode.omnispacewm"))
         case 3: crashed.givesList = false
         case 4: crashed.cannotListDisplays = true
@@ -1257,6 +1258,6 @@ import Testing
         let report = restore(crashed)
         #expect(report.isRefusal && report.text.contains("No window was moved."))
         #expect(crashed.actions.isEmpty && crashed.saved == before && crashed.setAside == nil)
-        #expect(report.text.contains("OmniWM is running") == (reason == 2) && report.text.contains("OmniSpaceWM is running") == (reason == 6))
+        #expect(report.text.contains("OmniWM is running") == [2, 7].contains(reason) && report.text.contains("OmniSpaceWM is running") == (reason == 6))
     }
 }

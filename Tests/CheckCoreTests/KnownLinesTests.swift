@@ -170,6 +170,7 @@ import Testing
             "The log of this run is not complete: /saved.json/20261225T101112.123Z-parktest-4242.log",
         ]) == [])
         #expect(unknown(ParkingReport.refused([.noPlace] + WindowManager.allCases.map(String.isRunning)).lines) == [])
+        #expect(unknown(["OmniSpaceWM is running, and it would move the windows. Quit OmniWM first."]).count == 1)
         #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
         for reason in [
             "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",

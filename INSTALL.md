@@ -125,7 +125,7 @@ gather-windows --all
 | `Notes has 1 window that went out of reach during this run. Run this again.` | Run it again |
 | `The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.` | Wait until the displays are steady, then run it again |
 | `macOS gave no complete window list, so some windows that applications do not report could not be checked.` | Run it again. If the message stays, report it |
-| `OmniSpaceWM is running, and it would move the windows again.` | Quit OmniSpaceWM, an application that arranges windows. Then run the command again. It can also name OmniWM, a similar application |
+| `OmniSpaceWM is running, and it would move the windows again.` | Quit the window manager that the message names, OmniSpaceWM or OmniWM. Then run the command again |
 | `No visible display was found.` | Wake or connect a display, then run it again |
 | `macOS did not answer. Nothing was moved.` | Wait a moment and run it again. If the message stays, restart the Mac |
 | `Mistakes in the settings file` | Only if you made a settings file: correct it or delete it. See [Settings](docs/settings.md) |

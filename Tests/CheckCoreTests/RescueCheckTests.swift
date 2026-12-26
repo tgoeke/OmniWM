@@ -117,7 +117,8 @@ import Testing
     @Test func c8_stopsBeforeOpeningAnything() {
         let reasons: [(String, (FakeDesk) -> Void)] = [
             ("OmniWM is running", { $0.windowManagers = [.omniWM] }),
-            ("OmniSpaceWM is running", { $0.windowManagers = [.omniSpaceWM] }),
+            ("OmniSpaceWM is running. Quit it first.", { $0.windowManagers = [.omniSpaceWM] }),
+            ("OmniSpaceWM and OmniWM are running. Quit them first.", { $0.windowManagers = WindowManager.allCases }),
             ("needs permission to control other applications", { $0.isTrusted = false }),
             ("already running", { $0.testApplicationIsRunning = true }),
             ("no window list", { $0.list = nil }),
