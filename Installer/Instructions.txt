@@ -62,7 +62,7 @@ first two fails, stop before the last one:
     sudo rm /usr/local/bin/gather-windows
     sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
     sudo rmdir /usr/local/share/doc/gather-windows
-    sudo pkgutil --forget omnipark.gather-windows
+    sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
 
 If the third command says "Directory not empty", a file of your own is in that
 folder. It may stay.

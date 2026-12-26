@@ -167,13 +167,13 @@ jobs:
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           sudo rmdir /usr/local/share/doc/gather-windows
-          sudo pkgutil --forget omnipark.gather-windows
+          sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
           COMMANDS
           sudo touch "$documents/notes.txt"
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi
-          sudo pkgutil --forget omnipark.gather-windows
+          sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
           [[ "$(ls -A "$documents")" == notes.txt ]] || fail "Not only the added file is left"
           sudo rm "$documents/notes.txt"
           sudo rmdir /usr/local/share/doc/gather-windows

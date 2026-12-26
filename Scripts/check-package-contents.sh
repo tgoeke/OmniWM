@@ -11,7 +11,7 @@ read -r -a flags <<< "${SWIFT_FLAGS:-}"
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 guard="$PWD/Scripts/without-windows.sh"
-id=omnipark.gather-windows
+id=com.summitcodeworks.omnispacewm.gather-windows
 
 fail() {
     echo "FAILED: $1" >&2

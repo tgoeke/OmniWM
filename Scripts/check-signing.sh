@@ -274,7 +274,7 @@ variant "$tested" "$folder/mode.pkg" "chmod 700 $program"
 differs "$folder/mode.pkg" "$signed" "the payload of the package changed"
 variant "$tested" "$folder/file.pkg" "touch usr/local/bin/other"
 differs "$folder/file.pkg" "$signed" "the payload of the package changed"
-variant "$signed" "$folder/sum.pkg" "codesign -f -s - -i omnipark.gather-windows $program 2> /dev/null"
+variant "$signed" "$folder/sum.pkg" "codesign -f -s - -i com.summitcodeworks.omnispacewm.gather-windows $program 2> /dev/null"
 differs "$tested" "$folder/sum.pkg" "the size or checksum"
 differs "$tested" "$tested" "not limited by the hardened runtime, or has no certificate"
 right=("${source[@]}")

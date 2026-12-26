@@ -4,7 +4,7 @@
 set -euo pipefail
 state="$1"
 file="$2"
-id=omnipark.gather-windows
+id=com.summitcodeworks.omnispacewm.gather-windows
 program=/usr/local/bin/gather-windows
 documents=/usr/local/share/doc/gather-windows
 settings="$HOME/.config/omnipark"

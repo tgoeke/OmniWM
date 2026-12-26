@@ -167,7 +167,7 @@ sudo rmdir /usr/local/share/doc/gather-windows
 ```
 
 ```sh
-sudo pkgutil --forget omnipark.gather-windows
+sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
 ```
 
 The first three print nothing if they worked. `Directory not empty` means that a file of your own is there, which may stay. Then [take the permission back](#take-the-permission-back).
