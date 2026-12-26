@@ -158,7 +158,9 @@ public struct SetAsideFile: Equatable, Sendable {
     public let path: String
     /// Nil if it cannot be read.
     public let data: Data?
-    public init(path: String, data: Data?) { (self.path, self.data) = (path, data) }
+    /// Listed, but moved or deleted before it could be read.
+    public let isGone: Bool
+    public init(path: String, data: Data?, isGone: Bool = false) { (self.path, self.data, self.isGone) = (path, data, isGone) }
 }
 
 enum SavedFile {
@@ -211,6 +213,8 @@ struct EarlierFiles {
     private(set) var usable: [String] = []
     /// From before a restart of the Mac, so nothing can return their windows any more.
     private(set) var outdated: [String] = []
+    /// Moved or deleted during the look. One can have the name of the current file now.
+    private(set) var gone: [String] = []
     /// Why macOS does not list the files.
     private(set) var problem: Unreadable?
 
@@ -219,6 +223,10 @@ struct EarlierFiles {
         do throws(Unreadable) {
             // What is in a file decides, because its name does not say why it was set aside.
             for file in try mac.setAsideFiles() {
+                if file.isGone {
+                    gone.append(file.path)
+                    continue
+                }
                 switch file.data.flatMap(SavedWindows.init)?.isFromBeforeRestart(mac.macStart) {
                 case true: outdated.append(file.path)
                 case false: usable.append(file.path)
@@ -230,7 +238,7 @@ struct EarlierFiles {
         }
     }
 
-    var areAllReturned: Bool { unusable.isEmpty && usable.isEmpty }
+    var areAllReturned: Bool { unusable.isEmpty && usable.isEmpty && gone.isEmpty }
 
     func lines(savedPath: String, gatherWindows: String) -> [String] {
         var lines: [String] = []
@@ -247,6 +255,10 @@ struct EarlierFiles {
                 "Put those windows back by hand. If one is out of reach, run \(gatherWindows)",
                 "Then move each of these files to another folder. Until then, restore never ends with 0.",
             ]
+        }
+        if !gone.isEmpty {
+            lines += ["These saved positions were moved or deleted just now, so they could not be looked at:"] + gone.map { "  \($0)" }
+            lines += ["Run parktest restore again."]
         }
         if !outdated.isEmpty {
             lines += ["The Mac has restarted since these positions were saved, so they fit no open window:"] + outdated.map { "  \($0)" }

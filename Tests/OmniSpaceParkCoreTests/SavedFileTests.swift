@@ -1,5 +1,6 @@
 import Foundation
 import OmniSpaceParkSettings
+import Synchronization
 import Testing
 
 @testable import OmniSpaceParkCore
@@ -273,6 +274,27 @@ import Testing
         #expect(report.text.contains("Until then, restore never ends with 0."))
         #expect(names == ["parktest-positions-unusable.json"])
         #expect(restore(mac).status == 1)
+    }
+
+    /// The owner gives the second file the name of the current one, as the output says, while the first one is read.
+    @Test func c4_aFileThatIsRenamedDuringTheLookIsNotForgotten() throws {
+        let mac = try crash()
+        let (path, prefix) = (folder.file, folder.path + "/parktest-positions-unusable")
+        let usable = prefix + "-20270115T080000.000Z.json"
+        try FileManager.default.moveItem(atPath: path, toPath: usable)
+        var old = try #require(SavedWindows(try Data(contentsOf: URL(filePath: usable))))
+        old.macStart = FakeParkingMac.nextStart
+        try old.encoded().write(to: URL(filePath: prefix + "-20260115T080000.000Z.json"))
+        let looks = Mutex(0)
+        mac.folder = SavedFolder(path: folder.path) { moment in
+            guard moment == .beforeOpening else { return }
+            // The first look is for the current file.
+            if looks.withLock({ $0 += 1; return $0 == 2 }) { rename(usable, path) }
+        }
+        let first = restore(mac)
+        #expect(first.status == 1 && first.lines.contains("  " + usable) && first.lines.contains("Run parktest restore again."), "\(first.text)")
+        #expect(!first.text.contains("nothing to restore") && mac.actions.isEmpty)
+        #expect(restore(mac).status == 0 && mac.frame(of: 1) == place)
     }
 
     /// The current file is for another window than the one that was set aside. Only a restart makes that one useless.

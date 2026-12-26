@@ -69,6 +69,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 - **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. As long as one of them is there whose windows were not returned, the exit status is never `0`, even if every window of the current file is back. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
 - **A file that an earlier version set aside can still be usable.** Then the output says so. If there is no `parktest-positions.json` in the folder, give the file that name, and run `restore` again before the Mac restarts.
 - **If the file is changed, replaced or moved away** while `restore` or a test runs, it is left as it is and not written again, and the exit status is not `0`. The next `restore` says what is wrong with it. **A limit remains:** `parktest` looks at the file right before it replaces, renames or deletes it, and cannot always notice what another program does in the instant between the two. So do not touch the file while `parktest` runs.
+- **If a file that was set aside is moved or renamed** while `restore` looks at it, the output names it, and the exit status is not `0`. Run `restore` again.
 - **If a window is out of reach,** [look first and then bring it back](gather-windows.md).
 
 Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnispacewm/ospark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
@@ -109,3 +110,5 @@ Before a test creates its display, it saves the place of every window that it ch
 - A display changed at that time, and it was one that showed a part of the window.
 
 **What the file holds:** the name, position and size of each physical display with the identifier that macOS gives it. For each window, the application, process number, start time of the process, window number, position and size. Also the command, the time, a code that macOS makes at each start, and a checksum of all this, which shows whether the file was changed. It never holds a title, and only your account can read it.
+
+**A leftover copy:** if `parktest` is killed while it saves, a file named `parktest-positions.json.` with a long code and `.new` can stay in the same folder. No program uses or deletes it. When no `parktest` is running and your windows are back, you can delete it by hand.

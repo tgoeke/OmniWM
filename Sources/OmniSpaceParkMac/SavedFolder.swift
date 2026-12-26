@@ -200,8 +200,10 @@ final class SavedFolder: Sendable {
         for name in names.sorted() where Self.isAsideName(name) {
             let path = path + "/" + name
             do throws(Unreadable) {
-                // Nil if somebody has moved it just now.
-                if let found = try read(path) { files.append(SetAsideFile(path: path, data: found.data)) }
+                reached(.beforeOpening)
+                // It was listed, so without it somebody has moved it just now.
+                let found = try read(path)
+                files.append(SetAsideFile(path: path, data: found?.data, isGone: found == nil))
             } catch {
                 files.append(SetAsideFile(path: path, data: nil))
             }
