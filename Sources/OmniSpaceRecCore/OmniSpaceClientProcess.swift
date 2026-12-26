@@ -63,10 +63,17 @@ public struct ProcessOutcome: Sendable {
 
 public protocol ProcessRunning: Sendable {
     /// Runs to completion and collects standard output.
-    func run(_ path: String, _ arguments: [String], timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome
+    /// The child gets `OMNIWM_SOCKET` only with `passesSocket`.
+    func run(_ path: String, _ arguments: [String], passesSocket: Bool, timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome
     /// Runs until the child exits. `onOutput` returns true once the child has proved it is working; until then
     /// `startTimeoutMs` applies, and afterwards only cancellation ends it early.
-    func stream(_ path: String, _ arguments: [String], startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd
+    func stream(_ path: String, _ arguments: [String], passesSocket: Bool, startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd
+}
+
+extension ProcessRunning {
+    func run(_ path: String, _ arguments: [String], timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome {
+        run(path, arguments, passesSocket: false, timeoutMs: timeoutMs, cancel: cancel)
+    }
 }
 
 /// Starts children with `posix_spawn` and drains their output on the calling thread, so output of any size cannot fill
@@ -75,27 +82,27 @@ public struct ChildProcessRunner: ProcessRunning {
     static let maxOutput = 32 * 1024 * 1024
     public init() {}
 
-    public func run(_ path: String, _ arguments: [String], timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome {
+    public func run(_ path: String, _ arguments: [String], passesSocket: Bool, timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome {
         let deadline = SystemClock.uptimeMs() + Int64(timeoutMs)
         var output = Data()
-        let end = execute(path, arguments, cancel: cancel, deadline: { deadline }) { chunk in
+        let end = execute(path, arguments, passesSocket, cancel: cancel, deadline: { deadline }) { chunk in
             output.append(contentsOf: chunk)
             return output.count <= Self.maxOutput
         }
         return ProcessOutcome(end: end, output: output)
     }
 
-    public func stream(_ path: String, _ arguments: [String], startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd {
+    public func stream(_ path: String, _ arguments: [String], passesSocket: Bool, startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd {
         var deadline: Int64? = SystemClock.uptimeMs() + Int64(startTimeoutMs)
-        return execute(path, arguments, cancel: cancel, deadline: { deadline }) { chunk in
+        return execute(path, arguments, passesSocket, cancel: cancel, deadline: { deadline }) { chunk in
             if onOutput(Data(chunk)) { deadline = nil }
             return true
         }
     }
 
-    private func execute(_ path: String, _ arguments: [String], cancel: Cancellation?, deadline: () -> Int64?,
+    private func execute(_ path: String, _ arguments: [String], _ passesSocket: Bool, cancel: Cancellation?, deadline: () -> Int64?,
                          onChunk: (UnsafeRawBufferPointer) -> Bool) -> ProcessEnd {
-        guard let child = Self.spawn(path, arguments) else { return .failedToStart }
+        guard let child = Self.spawn(path, arguments, passesSocket) else { return .failedToStart }
         defer { close(child.output) }
         var buffer = [UInt8](repeating: 0, count: 65536)
         while true {
@@ -140,13 +147,7 @@ public struct ChildProcessRunner: ProcessRunning {
         return end
     }
 
-    /// The `osctl` inside the app needs `OMNIWM_SOCKET` to find an app that was started with it. It never opens the original
-    /// OmniWM's socket, because it adds its own ending to the path. A program from `OSREC_OSCTL` may not, so it gets no path.
-    static func environment(from own: [String: String]) -> [String: String] {
-        own["OSREC_OSCTL"]?.isEmpty ?? true ? own : own.filter { $0.key != "OMNIWM_SOCKET" }
-    }
-
-    private static func spawn(_ path: String, _ arguments: [String]) -> (pid: pid_t, output: Int32)? {
+    private static func spawn(_ path: String, _ arguments: [String], _ passesSocket: Bool) -> (pid: pid_t, output: Int32)? {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { return nil }
         defer { close(ends[1]) }
@@ -173,7 +174,7 @@ public struct ChildProcessRunner: ProcessRunning {
         var argv: [UnsafeMutablePointer<CChar>?] = ([path] + arguments).map { strdup($0) }
         argv.append(nil)
         defer { argv.forEach { free($0) } }
-        var environment = environment(from: ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") }
+        var environment = ProcessInfo.processInfo.environment.filter { passesSocket || $0.key != "OMNIWM_SOCKET" }.map { strdup("\($0.key)=\($0.value)") }
         environment.append(nil)
         defer { environment.forEach { free($0) } }
         var pid: pid_t = 0

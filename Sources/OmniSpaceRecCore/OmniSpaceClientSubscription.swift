@@ -49,7 +49,7 @@ public final class SubscriptionSupervisor {
         var lines = LineSplitter()
         var connectedAt: Int64?
         var code: String?
-        let end = runner.stream(location.cliPath, OmniSpaceClient.subscription, startTimeoutMs: Self.startTimeoutMs, cancel: cancel) { chunk in
+        let end = runner.stream(location.cliPath, OmniSpaceClient.subscription, passesSocket: location.isBundled, startTimeoutMs: Self.startTimeoutMs, cancel: cancel) { chunk in
             lines.add(chunk) { line in
                 // Only the header is decoded; the payload can contain titles and is dropped here.
                 let header = line.flatMap(Decoding.header)

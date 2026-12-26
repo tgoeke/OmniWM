@@ -3,6 +3,7 @@ import Foundation
 
 public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
     case foreignPlist(String)
+    case foreignJob(service: String)
     case notExecutable(String)
     case cannotWrite(String)
     case cannotRemove(String)
@@ -12,6 +13,10 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .foreignPlist(let path): "\(path) exists but was not written by osrec, so it was left alone"
+        case .foreignJob(let service): """
+            a login item named \(LaunchAgent.label) is loaded, but it does not run osrec, so it was left alone.
+            Look at it with 'launchctl print \(service)'
+            """
         case .notExecutable(let path): "\(path) is not an executable file"
         case .cannotWrite(let path): "cannot write \(path)"
         case .cannotRemove(let path): "cannot remove \(path)"
@@ -119,9 +124,7 @@ public struct LaunchAgent: Sendable {
         case .foreign: throw LaunchAgentError.foreignPlist(plist.path)
         case .notInstalled:
             // The plist may have been deleted by hand while the agent still runs.
-            let wasLoaded = try isLoaded()
-            if wasLoaded { try stop() }
-            return wasLoaded
+            return try stop()
         case .installed:
             try stop()
             guard unlink(plist.path) == 0 else { throw LaunchAgentError.cannotRemove(plist.path) }
@@ -140,15 +143,29 @@ public struct LaunchAgent: Sendable {
         }
     }
 
-    private func isLoaded() throws -> Bool {
-        guard let isLoaded = Self.isLoaded(launchctl(["print", "\(domain)/\(Self.label)"])) else { throw LaunchAgentError.unclear }
-        return isLoaded
+    private var service: String { "\(domain)/\(Self.label)" }
+
+    /// The description of the loaded job, or nil if none is loaded.
+    private func loadedJob() throws -> String? {
+        let outcome = runner.run("/bin/launchctl", ["print", service], timeoutMs: 15_000, cancel: nil)
+        guard let isLoaded = Self.isLoaded(outcome.end) else { throw LaunchAgentError.unclear }
+        return isLoaded ? String(decoding: outcome.output, as: UTF8.self) : nil
     }
 
-    private func stop() throws {
-        guard try isLoaded() else { return }
-        let end = launchctl(["bootout", "\(domain)/\(Self.label)"])
-        if end != .exited(0), try isLoaded() { throw LaunchAgentError.launchctl(action: "bootout", status: end.status) }
+    static func runsOsrec(_ job: String) -> Bool {
+        let lines = job.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let program = lines.first(where: { $0.hasPrefix("program = ") })?.dropFirst("program = ".count),
+              (String(program) as NSString).lastPathComponent == "osrec", let arguments = lines.firstIndex(of: "arguments = {") else { return false }
+        return lines[(arguments + 1)...].prefix(3) == [String(program), "run", "}"]
+    }
+
+    /// Returns false when nothing was loaded.
+    @discardableResult private func stop() throws -> Bool {
+        guard let job = try loadedJob() else { return false }
+        guard Self.runsOsrec(job) else { throw LaunchAgentError.foreignJob(service: service) }
+        let end = launchctl(["bootout", service])
+        if end != .exited(0), try loadedJob() != nil { throw LaunchAgentError.launchctl(action: "bootout", status: end.status) }
+        return true
     }
 
     private func launchctl(_ arguments: [String]) -> ProcessEnd {

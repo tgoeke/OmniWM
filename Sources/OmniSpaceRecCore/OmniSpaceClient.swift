@@ -5,8 +5,11 @@ public struct OmniSpaceLocation: Equatable, Sendable {
     public var cliPath: String
     public var bundleId: String?
     public var pid: Int32?
-    public init(cliPath: String, bundleId: String? = nil, pid: Int32? = nil) {
-        (self.cliPath, self.bundleId, self.pid) = (cliPath, bundleId, pid)
+    /// The CLI is the one inside the app. It needs `OMNIWM_SOCKET` to find an app that was started with it, and never opens the
+    /// original OmniWM's socket, because it adds its own ending to the path. Another program may not, so it gets no path.
+    public var isBundled: Bool
+    public init(cliPath: String, bundleId: String? = nil, pid: Int32? = nil, isBundled: Bool = false) {
+        (self.cliPath, self.bundleId, self.pid, self.isBundled) = (cliPath, bundleId, pid, isBundled)
     }
 }
 
@@ -49,7 +52,7 @@ public struct RunningAppLocator: OmniSpaceLocating {
         if overridesWithOriginal { return nil }
         for app in runningApps(Self.bundleId) {
             guard let path = override ?? app.url?.appendingPathComponent("Contents/MacOS/osctl").path else { continue }
-            return OmniSpaceLocation(cliPath: path, bundleId: Self.bundleId, pid: app.pid)
+            return OmniSpaceLocation(cliPath: path, bundleId: Self.bundleId, pid: app.pid, isBundled: override == nil)
         }
         return override.map { OmniSpaceLocation(cliPath: $0) }
     }
@@ -125,7 +128,7 @@ public struct OmniSpaceClient: Sendable {
     public func version(_ at: OmniSpaceLocation) -> Result<OmniSpaceVersion, OmniSpaceFailure> { ask(at, Self.versionQuery, Decoding.version) }
 
     private func ask<T>(_ at: OmniSpaceLocation, _ arguments: [String], _ decode: (Data) -> T?) -> Result<T, OmniSpaceFailure> {
-        let outcome = runner.run(at.cliPath, arguments, timeoutMs: timeoutMs, cancel: cancel)
+        let outcome = runner.run(at.cliPath, arguments, passesSocket: at.isBundled, timeoutMs: timeoutMs, cancel: cancel)
         if let failure = OmniSpaceFailure.from(outcome.end, code: Decoding.header(outcome.output)?.code) { return .failure(failure) }
         return decode(outcome.output).map(Result.success) ?? .failure(.unreadableOutput)
     }

@@ -194,18 +194,14 @@ import Testing
     }
 
     /// In a process of its own, because it changes the environment.
-    @Test func passesTheSocketToTheAppsOwnCommand() async {
+    @Test func childrenGetTheSocketOnlyWhenTold() async {
         await #expect(processExitsWith: .success) {
             setenv("OMNIWM_SOCKET", "/Synthetic/socket", 1)
-            func inherits() -> Bool {
-                ChildProcessRunner().run("/bin/sh", ["-c", "[ \"$OMNIWM_SOCKET\" = /Synthetic/socket ]"], timeoutMs: 10_000, cancel: nil).end == .exited(0)
-            }
-            for replacement in [nil, ""] {
-                if let replacement { setenv("OSREC_OSCTL", replacement, 1) } else { unsetenv("OSREC_OSCTL") }
-                guard inherits() else { exit(1) }
-            }
-            setenv("OSREC_OSCTL", "/Synthetic/osctl", 1)
-            exit(inherits() ? 1 : 0)
+            let arguments = ["-c", "[ \"$OMNIWM_SOCKET\" = /Synthetic/socket ]"], runner = ChildProcessRunner()
+            let told = runner.run("/bin/sh", arguments, passesSocket: true, timeoutMs: 10_000, cancel: nil).end
+            let streamed = runner.stream("/bin/sh", arguments, passesSocket: true, startTimeoutMs: 10_000, cancel: Cancellation()) { _ in true }
+            let untold = runner.run("/bin/sh", arguments, timeoutMs: 10_000, cancel: nil).end
+            exit(told == .exited(0) && streamed == .exited(0) && untold == .exited(1) ? 0 : 1)
         }
     }
 
@@ -290,11 +286,21 @@ import Testing
         var ordinary = try #require(windows.values.first { $0.pid == 501 && $0.state.layer == 0 })
         ordinary.pid = 777
         windows[7001] = ordinary
+        ordinary.pid = 778
+        windows[7002] = ordinary
         let snapshots = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10),
                                     windowServer: FixedWindowServer(result: WindowServerCapture(windows: windows, missionControl: false)),
                                     conditions: FixedConditions(), recordsUnmanagedWindows: true,
-                                    bundleId: { $0 == 777 ? original : "com.example.\($0)" })
-        #expect(snapshots.take().windows.map(\.bundleId) == ["com.example.501"])
+                                    bundleId: { $0 == 777 ? original : $0 == 778 ? nil : "com.example.\($0)" })
+        #expect(snapshots.take().windows.map(\.bundleId) == ["com.example.501"], "neither its windows nor those without a known owner")
+
+        let row = #"{"pid":%d,"windowId":%d,"isVisible":true,"app":{"bundleId":"%@"}}"#
+        let rows = [String(format: row, 777, 21, original), String(format: row, 501, 22, "com.example.501")].joined(separator: ",")
+        let answer = #"{"ok":true,"result":{"kind":"windows","payload":{"windows":["# + rows + "]}}}"
+        let runner = ScriptedRunner(output: { answer }) { _ in .exited(0) }
+        let answered = Snapshotter(locator: try FakeCLI(), client: OmniSpaceClient(runner: runner, timeoutMs: 10),
+                                   windowServer: FixedWindowServer(result: nil), conditions: FixedConditions(), recordsUnmanagedWindows: true)
+        #expect(answered.take().windows.map(\.windowId) == [22], "also if osctl lists them")
     }
 
     @Test func statusReportsWhatIsWrong() throws {

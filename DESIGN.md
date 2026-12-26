@@ -12,7 +12,7 @@ name appears only in `OldRecorder.swift`. `NamingTests` checks this.
 
 Two recorders must never run at once. `install` and `run` refuse while the old login item has a file or is loaded, while this
 user runs a process with the old name, and when `launchctl` gives any answer but "found" or "service not found". `uninstall`
-needs such a clear answer too, and otherwise keeps the login item. `run` skips the checks if `OSREC_OSCTL` is set, because the tests then record a stand-in. Nothing of the old recorder is
+needs such a clear answer too, and otherwise keeps the login item. Neither command stops a loaded job that does not run `osrec run`. `run` skips the checks if `OSREC_OSCTL` is set, because the tests then record a stand-in. Nothing of the old recorder is
 ever changed: `install` shows the old program's own `uninstall`, or the manual steps if that program is gone. It never suggests
 deleting a file that the old recorder did not write.
 
@@ -38,8 +38,9 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
 - Find the CLI from the running app: bundle ID `works.summitcode.omnispacewm`, then `Contents/MacOS/osctl`. Never look for the
   original OmniWM. `OSREC_OSCTL` overrides the path, and works without a running app (used by tests). It is refused
   if it leads to `omniwmctl`. `OMNIWM_SOCKET` is passed on to the app's own `osctl`, which adds `.omnispacewm` to it and so
-  never reaches the original app. With `OSREC_OSCTL` it is not passed on, because another program may not add that.
-- `mark` falls back to the Core Graphics list, without the windows of the original OmniWM.
+  never reaches the original app. No other child gets it, also not the program in `OSREC_OSCTL`, which may not add that.
+- `mark` falls back to the Core Graphics list, without windows whose owner has no known bundle ID.
+- Windows of the original OmniWM are left out of every snapshot, whichever source lists them.
 - Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
 - While the evaluator reports `pending`, take a follow-up about every second until it is empty.
 - After a suppressed snapshot, look again without waiting for an event, because OmniSpaceWM may send none: when the settle time

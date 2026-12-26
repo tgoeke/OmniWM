@@ -93,7 +93,17 @@ import Testing
     @Test func usesTheCLIInsideTheApp() {
         let both = original.merging(["works.summitcode.omnispacewm": 3]) { $1 }
         #expect(locator(both).locate() == OmniSpaceLocation(
-            cliPath: "/Synthetic/works.summitcode.omnispacewm.app/Contents/MacOS/osctl", bundleId: "works.summitcode.omnispacewm", pid: 3))
+            cliPath: "/Synthetic/works.summitcode.omnispacewm.app/Contents/MacOS/osctl", bundleId: "works.summitcode.omnispacewm", pid: 3, isBundled: true))
+    }
+
+    @Test(arguments: [false, true])
+    func onlyTheCLIInsideTheAppGetsTheSocket(isReplaced: Bool) throws {
+        let locator = locator(["works.summitcode.omnispacewm": 3], environment: isReplaced ? ["OSREC_OSCTL": "/Synthetic/osctl"] : [:])
+        let runner = ScriptedRunner { _ in .exited(2) }, cancel = Cancellation()
+        _ = OmniSpaceClient(runner: runner, timeoutMs: 10).version(try #require(locator.locate()))
+        SubscriptionSupervisor(locator: locator, runner: runner, cancel: cancel, uptime: { 0 }, sleep: { _ in cancel.cancel() }, log: { _ in }, post: { _ in }).run()
+        _ = runner.run("/bin/launchctl", ["print"], timeoutMs: 10, cancel: nil)
+        #expect(runner.socketPassed.withLock { $0 } == [!isReplaced, !isReplaced, false])
     }
 
     @Test func neverUsesTheOriginalApp() {

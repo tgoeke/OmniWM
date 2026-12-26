@@ -9,8 +9,15 @@ import Testing
     final class FakeLaunchd: Sendable {
         let loaded = Mutex<Set<String>>([])
         let refuses = Mutex<String?>(nil)
+        /// What the loaded job runs, as `launchctl print` shows it.
+        let program = Mutex("/Synthetic/osrec")
+        let arguments = Mutex(["/Synthetic/osrec", "run"])
+        func description() -> String {
+            "gui/501/x = {\n\tactive count = 1\n\tpath = /Synthetic/x.plist\n\tstate = running\n\n\tprogram = \(program.withLock { $0 })\n\targuments = {\n"
+                + arguments.withLock { $0 }.map { "\t\t\($0)\n" }.joined() + "\t}\n\n\tinherited environment = {\n\t}\n}\n"
+        }
         var runner: ScriptedRunner {
-            ScriptedRunner { [self] arguments in
+            ScriptedRunner(output: { [self] in description() }) { [self] arguments in
                 if refuses.withLock({ $0 }) == arguments[0] { return .exited(5) }
                 let label = (arguments.last! as NSString).lastPathComponent.replacingOccurrences(of: ".plist", with: "")
                 return loaded.withLock {
@@ -83,6 +90,24 @@ import Testing
         #expect(throws: LaunchAgentError.foreignPlist(plist.path)) { try agent.install(executable: executable) }
         #expect(throws: LaunchAgentError.foreignPlist(plist.path)) { try agent.uninstall() }
         #expect(try Data(contentsOf: plist) == foreign && launchd.loaded.withLock { $0 == [label] })
+    }
+
+    /// It was loaded from a file elsewhere, so there is none in the login item's place.
+    @Test(arguments: [("/Synthetic/other", ["/Synthetic/osrec", "run"]), ("/Synthetic/osrec", ["/Synthetic/osrec", "run", "more"]), ("", [])])
+    func neverStopsALoadedJobOfSomethingElse(program: String, arguments: [String]) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        launchd.loaded.withLock { $0 = [LaunchAgent.label] }
+        launchd.program.withLock { $0 = program }
+        launchd.arguments.withLock { $0 = arguments }
+        let error = LaunchAgentError.foreignJob(service: "gui/501/" + LaunchAgent.label)
+        #expect(throws: error) { try agent.uninstall() }
+        #expect(throws: error) { try agent.install(executable: executable) }
+        #expect(agent.state == .notInstalled && launchd.loaded.withLock { $0 == [LaunchAgent.label] })
+
+        launchd.program.withLock { $0 = "/Synthetic/osrec" }
+        launchd.arguments.withLock { $0 = ["/Synthetic/osrec", "run"] }
+        #expect(try agent.uninstall())
+        #expect(launchd.loaded.withLock { $0.isEmpty })
     }
 
     @Test func undoesAFailedInstall() throws {

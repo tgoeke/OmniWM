@@ -102,13 +102,19 @@ final class MemoryJournal: Sendable, JournalAppending {
 final class ScriptedRunner: Sendable, ProcessRunning {
     let calls = Mutex<[[String]]>([])
     private let answer: @Sendable ([String]) -> ProcessEnd
-    init(_ answer: @escaping @Sendable ([String]) -> ProcessEnd) { self.answer = answer }
-    func run(_ path: String, _ arguments: [String], timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome {
-        calls.withLock { $0.append(arguments) }
-        return ProcessOutcome(end: answer(arguments))
+    private let output: @Sendable () -> String
+    let socketPassed = Mutex<[Bool]>([])
+    init(output: @escaping @Sendable () -> String = { "" }, _ answer: @escaping @Sendable ([String]) -> ProcessEnd) {
+        (self.output, self.answer) = (output, answer)
     }
-    func stream(_ path: String, _ arguments: [String], startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd {
+    func run(_ path: String, _ arguments: [String], passesSocket: Bool, timeoutMs: Int, cancel: Cancellation?) -> ProcessOutcome {
         calls.withLock { $0.append(arguments) }
+        socketPassed.withLock { $0.append(passesSocket) }
+        return ProcessOutcome(end: answer(arguments), output: Data(output().utf8))
+    }
+    func stream(_ path: String, _ arguments: [String], passesSocket: Bool, startTimeoutMs: Int, cancel: Cancellation, onOutput: (Data) -> Bool) -> ProcessEnd {
+        calls.withLock { $0.append(arguments) }
+        socketPassed.withLock { $0.append(passesSocket) }
         return answer(arguments)
     }
 }
