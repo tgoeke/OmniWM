@@ -63,7 +63,7 @@ You can skip this and run OmniSpaceWM immediately. Without the certificate, the 
 make run
 ```
 
-This builds your checked-out code, packages and signs **OmniSpaceWM.app**, installs it at `~/Applications/OmniSpaceWM.app`, and opens it. It builds before quitting the running copy of OmniSpaceWM or OmniWM; if that copy cannot quit, installation stops with an error. An official OmniWM app remains installed. Only one of them runs at a time.
+This builds your checked-out code, packages and signs **OmniSpaceWM.app**, installs it at `~/Applications/OmniSpaceWM.app`, and opens it. It builds before quitting the running copy of OmniSpaceWM; if that copy cannot quit, installation stops with an error. It never quits or replaces an official OmniWM: if one is running, it stops and asks you to quit it. An official OmniWM app remains installed. Only one of them runs at a time.
 
 On first launch, grant **Accessibility** and **Input Monitoring** to **OmniSpaceWM** in the permissions window. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. OmniSpaceWM has its own permissions, separate from the official OmniWM. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniSpaceWM** or **Continue Without Screen Recording**.
 

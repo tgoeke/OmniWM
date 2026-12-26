@@ -43,6 +43,7 @@ quit_other_copies() {
 ObjC.import("AppKit");
 function run(args) {
     const keepPath = ObjC.unwrap($(args[0]).stringByStandardizingPath.stringByResolvingSymlinksInPath);
+    const own = args[args.length - 1];
     let keptPID = 0;
     for (const identifier of args.slice(1)) {
         const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(identifier);
@@ -51,6 +52,8 @@ function run(args) {
             const appPath = ObjC.unwrap(app.bundleURL.path.stringByResolvingSymlinksInPath);
             if (args[0] && appPath === keepPath) {
                 keptPID = app.processIdentifier;
+            } else if (identifier !== own) {
+                throw new Error("OmniWM (" + identifier + ") is running; quit it yourself and try again.");
             } else if (!app.terminate) {
                 throw new Error("Could not quit " + identifier + "; quit it manually and try again.");
             }
@@ -59,6 +62,13 @@ function run(args) {
     return keptPID;
 }
 JAVASCRIPT
+}
+
+require_own_app() {
+  local identifier
+  [ -e "$DEV_APP" ] || [ -L "$DEV_APP" ] || return 0
+  identifier="$(plutil -extract CFBundleIdentifier raw "$DEV_APP/Contents/Info.plist" 2>/dev/null)" || identifier=""
+  [ "$identifier" = "$DEV_BUNDLE_ID" ] || fail "$DEV_APP is not OmniSpaceWM; move it away or choose another name"
 }
 
 wait_for_no_other_omniwm() {
@@ -93,6 +103,7 @@ install_dev() {
   OMNIWM_SIGNING_IDENTITY="$DEV_IDENTITY" \
     "$ROOT_DIR/Scripts/package-app.sh" debug dev
 
+  require_own_app
   quit_other_copies >/dev/null
   wait_for_no_other_omniwm
   mkdir -p "$INSTALL_DIR"

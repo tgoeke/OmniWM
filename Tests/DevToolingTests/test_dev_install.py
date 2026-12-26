@@ -1,11 +1,39 @@
+import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
+OFFICIAL = "com.barut.OmniWM"
+OWN = "works.summitcode.omnispacewm"
+# Runs the script's own code with stand-ins for the running apps, so that no real app is addressed.
+FAKE_APPKIT = """
+function run(args) {
+    const running = RUNNING;
+    const text = value => ({ stringByStandardizingPath: text0(value), stringByResolvingSymlinksInPath: value });
+    const text0 = value => ({ stringByResolvingSymlinksInPath: value });
+    const fake$ = value => text(value);
+    fake$.NSRunningApplication = { runningApplicationsWithBundleIdentifier: identifier => {
+        console.log("asked " + identifier);
+        const apps = running.filter(app => app.identifier === identifier).map(app => ({
+            processIdentifier: 7,
+            bundleURL: { path: text(app.path) },
+            get terminate() { console.log("quit " + identifier); return true; }
+        }));
+        return { count: apps.length, objectAtIndex: index => apps[index] };
+    } };
+    const fakeObjC = { import: () => {}, unwrap: value => value };
+    return new Function("$", "ObjC", SCRIPT + "; return run;")(fake$, fakeObjC)(args);
+}
+"""
+
+
+@unittest.skipUnless(sys.platform == "darwin", "The installer uses macOS tools")
 class DevInstallTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="omniwm-dev-tests-")
@@ -19,6 +47,10 @@ class DevInstallTests(unittest.TestCase):
         self.write_command(
             scripts / "package-app.sh",
             'mkdir -p "$OMNIWM_TEST_ROOT/dist/$OMNIWM_APP_NAME.app"\n'
+            'mkdir -p "$OMNIWM_TEST_ROOT/dist/$OMNIWM_APP_NAME.app/Contents"\n'
+            'plutil -create xml1 "$OMNIWM_TEST_ROOT/dist/$OMNIWM_APP_NAME.app/Contents/Info.plist"\n'
+            f'plutil -insert CFBundleIdentifier -string {OWN} '
+            '"$OMNIWM_TEST_ROOT/dist/$OMNIWM_APP_NAME.app/Contents/Info.plist"\n'
             'printf built > "$OMNIWM_TEST_ROOT/dist/$OMNIWM_APP_NAME.app/new-build"\n',
         )
         tools = self.root / "tools"
@@ -47,9 +79,26 @@ class DevInstallTests(unittest.TestCase):
         path.write_text("#!/bin/bash\nset -eu\n" + body)
         path.chmod(0o755)
 
-    def install(self):
+    def make_app(self, path, identifier):
+        (path / "Contents").mkdir(parents=True)
+        with (path / "Contents/Info.plist").open("wb") as handle:
+            plistlib.dump({"CFBundleIdentifier": identifier}, handle)
+
+    def set_running(self, *apps):
+        fake = self.root / "tools" / "osascript"
+        fake.write_text(
+            f"#!{sys.executable}\n"
+            "import json, subprocess, sys\n"
+            "assert sys.argv[1:4] == ['-l', 'JavaScript', '-'], sys.argv\n"
+            f"code = {FAKE_APPKIT!r}.replace('RUNNING', {json.dumps(apps)!r})\n"
+            "code = code.replace('SCRIPT', json.dumps(sys.stdin.read()))\n"
+            "sys.exit(subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', code, *sys.argv[4:]]).returncode)\n"
+        )
+        fake.chmod(0o755)
+
+    def install(self, *command):
         return subprocess.run(
-            ["/bin/bash", str(self.script), "install"],
+            ["/bin/bash", str(self.script), *(command or ("install",))],
             env=self.environment,
             text=True,
             capture_output=True,
@@ -57,7 +106,7 @@ class DevInstallTests(unittest.TestCase):
         )
 
     def test_shutdown_timeout_preserves_installation_and_settings(self):
-        self.dev_app.mkdir(parents=True)
+        self.make_app(self.dev_app, OWN)
         previous_build = self.dev_app / "previous-build"
         previous_build.write_text("installed")
         self.write_command(self.root / "tools" / "pgrep", "printf '123\\n'\n")
@@ -95,6 +144,54 @@ class DevInstallTests(unittest.TestCase):
         self.assertEqual(own.read_text(), "return { gaps = { size = 4 } }\n")
         self.assertEqual(shared.read_text(), "{}")
         self.assertEqual(official.read_text(), "return { gaps = { size = 8 } }\n")
+
+    def test_install_quits_only_our_own_app(self):
+        self.set_running({"identifier": OWN, "path": "/other/OmniSpaceWM.app"})
+
+        result = self.install()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        addressed = [line for line in result.stderr.splitlines() if line.startswith(("asked ", "quit "))]
+        self.assertEqual(addressed, [
+            f"asked {OFFICIAL}", f"asked {OFFICIAL}.dev", f"asked {OWN}", f"quit {OWN}"
+        ])
+        self.assertTrue((self.root / "opened").exists())
+
+    def test_running_official_app_is_never_quit(self):
+        self.make_app(self.dev_app, OWN)
+        previous_build = self.dev_app / "previous-build"
+        previous_build.touch()
+        for identifier in (OFFICIAL, f"{OFFICIAL}.dev"):
+            for command in (("install",), ("use", "dev")):
+                with self.subTest(identifier=identifier, command=command):
+                    self.set_running(
+                        {"identifier": OWN, "path": "/other/OmniSpaceWM.app"},
+                        {"identifier": identifier, "path": "/other/OmniWM.app"},
+                    )
+                    result = self.install(*command)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"OmniWM ({identifier}) is running; quit it yourself", result.stderr)
+                    self.assertNotIn("quit com", result.stderr)
+                    self.assertNotIn(f"quit {OWN}", result.stderr)
+                    self.assertTrue(previous_build.exists())
+                    self.assertFalse((self.root / "opened").exists())
+
+    def test_install_replaces_only_our_own_app(self):
+        for name, identifier in (("OmniWM Dev", f"{OFFICIAL}.dev"), ("OmniSpaceWM", OFFICIAL), ("Empty", None)):
+            with self.subTest(name=name):
+                self.environment["OMNIWM_DEV_APP_NAME"] = name
+                app = self.dev_app.parent / f"{name}.app"
+                if identifier:
+                    self.make_app(app, identifier)
+                else:
+                    app.mkdir(parents=True)
+                kept = app / "kept"
+                kept.touch()
+                result = self.install()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("is not OmniSpaceWM", result.stderr)
+                self.assertTrue(kept.exists())
+                self.assertFalse((self.root / "opened").exists())
 
     def test_move_failure_stops_before_success_message_and_launch(self):
         self.write_command(self.root / "tools" / "mv", "exit 1\n")
