@@ -1,0 +1,11 @@
+# This repository holds only the project documents listed here.
+# Everything else in the folder is ignored: other repositories, local notes and build output.
+# To publish a new document, add it to this list.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/guide/
+!/tested-configurations.md
+
+.DS_Store
