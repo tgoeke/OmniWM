@@ -28,10 +28,10 @@ class DevInstallTests(unittest.TestCase):
         self.write_command(tools / "sleep", "exit 0\n")
         self.write_command(tools / "open", 'touch "$OMNIWM_TEST_ROOT/opened"\n')
         self.config = self.root / "config"
-        self.release_config = self.config / "omniwm"
-        self.release_config.mkdir(parents=True)
-        self.dev_config = self.config / "omniwm-dev"
-        self.dev_app = self.root / "Applications" / "OmniWM Dev.app"
+        self.official_config = self.config / "omniwm"
+        self.official_config.mkdir(parents=True)
+        self.own_config = self.config / "omnispacewm"
+        self.dev_app = self.root / "Applications" / "OmniSpaceWM.app"
         self.environment = {
             **os.environ,
             "PATH": f"{tools}:{os.environ['PATH']}",
@@ -67,23 +67,24 @@ class DevInstallTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("still running", result.stderr)
         self.assertEqual(previous_build.read_text(), "installed")
-        self.assertFalse(self.dev_config.exists())
+        self.assertFalse(self.own_config.exists())
         self.assertFalse((self.root / "opened").exists())
 
-    def test_settings_are_copied_once_as_an_independent_file(self):
-        original = self.root / "original-settings.luau"
-        original.write_text("return { gaps = { size = 8 } }\n")
-        (self.release_config / "settings.luau").symlink_to(original)
+    def test_install_replaces_the_app_and_leaves_both_settings_folders_unchanged(self):
+        official = self.official_config / "settings.luau"
+        official.write_text("return { gaps = { size = 8 } }\n")
 
         result = self.install()
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.dev_app / "new-build").read_text(), "built")
         self.assertFalse((self.root / "dist" / self.dev_app.name).exists())
-        dev_settings = self.dev_config / "settings.luau"
-        self.assertFalse(dev_settings.is_symlink())
-        self.assertEqual(dev_settings.read_text(), original.read_text())
-        dev_settings.write_text("return { gaps = { size = 4 } }\n")
+        self.assertFalse(self.own_config.exists())
+        self.own_config.mkdir()
+        own = self.own_config / "settings.luau"
+        own.write_text("return { gaps = { size = 4 } }\n")
+        shared = self.own_config / "ospark.json"
+        shared.write_text("{}")
         previous_build = self.dev_app / "previous-build"
         previous_build.write_text("obsolete")
         result = self.install()
@@ -91,8 +92,9 @@ class DevInstallTests(unittest.TestCase):
         self.assertEqual((self.dev_app / "new-build").read_text(), "built")
         self.assertFalse((self.root / "dist" / self.dev_app.name).exists())
         self.assertFalse(previous_build.exists())
-        self.assertEqual(dev_settings.read_text(), "return { gaps = { size = 4 } }\n")
-        self.assertEqual(original.read_text(), "return { gaps = { size = 8 } }\n")
+        self.assertEqual(own.read_text(), "return { gaps = { size = 4 } }\n")
+        self.assertEqual(shared.read_text(), "{}")
+        self.assertEqual(official.read_text(), "return { gaps = { size = 8 } }\n")
 
     def test_move_failure_stops_before_success_message_and_launch(self):
         self.write_command(self.root / "tools" / "mv", "exit 1\n")
@@ -106,11 +108,22 @@ class DevInstallTests(unittest.TestCase):
             (self.root / "dist" / self.dev_app.name / "new-build").read_text(), "built"
         )
 
-    def test_only_old_release_settings_leaves_dev_to_use_defaults(self):
-        (self.release_config / "settings.toml").write_text("[gaps]\nsize = 21\n")
+    def test_old_official_settings_are_not_taken_over(self):
+        (self.official_config / "settings.toml").write_text("[gaps]\nsize = 21\n")
         result = self.install()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(self.dev_config.is_dir())
-        self.assertFalse((self.dev_config / "settings.luau").exists())
+        self.assertFalse(self.own_config.exists())
         self.assertTrue((self.root / "opened").exists())
+
+    def test_waits_for_both_window_managers_to_quit(self):
+        self.write_command(
+            self.root / "tools" / "pgrep",
+            'printf "%s\\n" "$*" >> "$OMNIWM_TEST_ROOT/pgrep-arguments"\nexit 1\n',
+        )
+        result = self.install()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            (self.root / "pgrep-arguments").read_text(), "-x OmniWM|OmniSpaceWM\n"
+        )

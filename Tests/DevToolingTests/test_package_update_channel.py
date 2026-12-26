@@ -31,7 +31,7 @@ class PackageUpdateChannelTests(unittest.TestCase):
                      'done\n')
         self.command(tools / "ditto", 'for output in "$@"; do :; done\ntouch "$output"\n')
         self.command(tools / "codesign", 'if [[ -n "${OMNIWM_CANARY_TAG:-}" ]]; then\n'
-                     '  plutil -extract OMNIWMCanaryTag raw "$OMNIWM_TEST_ROOT/dist/OmniWM.app/Contents/Info.plist" '
+                     '  plutil -extract OMNIWMCanaryTag raw "$OMNIWM_TEST_ROOT/dist/OmniSpaceWM.app/Contents/Info.plist" '
                      '>> "$OMNIWM_TEST_ROOT/signed-tags"\nfi\n')
         build = self.root / "build"
         build.mkdir()
@@ -48,7 +48,8 @@ class PackageUpdateChannelTests(unittest.TestCase):
             (luau / name).touch()
         with (self.root / "Info.plist").open("wb") as handle:
             plistlib.dump({"CFBundleShortVersionString": "0.7.6", "CFBundleVersion": "88"}, handle)
-        self.environment = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "OMNIWM_TEST_ROOT": str(self.root)}
+        self.environment = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "OMNIWM_TEST_ROOT": str(self.root),
+                            "OMNIWM_SIGNING_IDENTITY": "Test Identity", "OMNIWM_NOTARIZE_PROFILE": "Test Profile"}
         for key in ("OMNIWM_CANARY_TAG", "OMNIWM_APP_NAME", "OMNIWM_BUNDLE_ID"):
             self.environment.pop(key, None)
 
@@ -67,7 +68,7 @@ class PackageUpdateChannelTests(unittest.TestCase):
         )
 
     def packaged_info(self):
-        with (self.root / "dist/OmniWM.app/Contents/Info.plist").open("rb") as handle:
+        with (self.root / "dist/OmniSpaceWM.app/Contents/Info.plist").open("rb") as handle:
             return plistlib.load(handle)
 
     def test_canary_identity_is_embedded_before_signing_without_changing_stable_version(self):
@@ -81,6 +82,24 @@ class PackageUpdateChannelTests(unittest.TestCase):
         result = self.package()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("OMNIWMCanaryTag", self.packaged_info())
+
+    def test_app_and_command_have_our_names(self):
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        programs = self.root / "dist/OmniSpaceWM.app/Contents/MacOS"
+        self.assertEqual(sorted(path.name for path in programs.iterdir()), ["OmniSpaceWM", "osctl"])
+
+    def test_notarized_package_needs_an_explicit_signer(self):
+        for key in ("OMNIWM_SIGNING_IDENTITY", "OMNIWM_NOTARIZE_PROFILE"):
+            with self.subTest(missing=key):
+                environment = {name: value for name, value in self.environment.items() if name != key}
+                result = subprocess.run(
+                    ["bash", str(self.root / "Scripts/package-app.sh"), "release", "true"],
+                    cwd=self.root, env=environment, text=True, capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(key, result.stderr)
+                self.assertFalse((self.root / "dist").exists())
 
     def test_invalid_canary_identity_stops_before_building(self):
         result = self.package("v0.7.6")

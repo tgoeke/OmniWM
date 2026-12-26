@@ -293,8 +293,8 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(self.runner.run.call_count, 1)
 
     def smoke_test_app(self):
-        app = self.root / "OmniWM.app"
-        executable = app / "Contents/MacOS/OmniWM"
+        app = self.root / "OmniSpaceWM.app"
+        executable = app / "Contents/MacOS/OmniSpaceWM"
         executable.parent.mkdir(parents=True)
         executable.write_bytes(b"app executable")
         return app
@@ -345,14 +345,14 @@ class ReleaseTests(unittest.TestCase):
     def app_zip_fixture(self):
         with zipfile.ZipFile(self.paths["app"], "w") as zipped:
             zipped.writestr(
-                "OmniWM.app/Contents/Info.plist",
+                "OmniSpaceWM.app/Contents/Info.plist",
                 plistlib.dumps({
                     "CFBundleShortVersionString": self.version,
                     "CFBundleVersion": str(self.manifest["build"]),
                     "OMNIWMGitHash": self.commit[:8],
                 }),
             )
-            zipped.writestr("OmniWM.app/Contents/MacOS/OmniWM", b"executable")
+            zipped.writestr("OmniSpaceWM.app/Contents/MacOS/OmniSpaceWM", b"executable")
         self.manager.check_distribution = Mock()
         run_command = self.run_command
 

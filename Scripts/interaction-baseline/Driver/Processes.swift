@@ -99,11 +99,11 @@ struct BenchPaths {
     }
 
     var configDirectory: URL {
-        run.appending(path: "xdg/config/omniwm", directoryHint: .isDirectory)
+        run.appending(path: "xdg/config/omnispacewm", directoryHint: .isDirectory)
     }
 
     var stateDirectory: URL {
-        run.appending(path: "xdg/state/omniwm", directoryHint: .isDirectory)
+        run.appending(path: "xdg/state/omnispacewm", directoryHint: .isDirectory)
     }
 
     var settings: URL {

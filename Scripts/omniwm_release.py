@@ -985,7 +985,7 @@ class ReleaseManager:
         self.runner.run(["codesign", "--verify", "--deep", "--strict", "--verbose=4", app_path], cwd=self.main, capture=False)
 
     def smoke_test(self, app_path, seconds=2):
-        executable = app_path / "Contents" / "MacOS" / "OmniWM"
+        executable = app_path / "Contents" / "MacOS" / "OmniSpaceWM"
         require(executable.exists(), f"missing app executable: {executable}")
         skip_launch = os.environ.get("OMNIWM_RELEASE_SKIP_APP_LAUNCH", "0")
         require(
@@ -1034,8 +1034,8 @@ class ReleaseManager:
         with tempfile.TemporaryDirectory(prefix="omniwm-release-") as raw:
             destination = Path(raw)
             self.runner.run(["ditto", "-x", "-k", zip_path, destination], cwd=self.main)
-            app = destination / "OmniWM.app"
-            require(app.exists(), f"{zip_path} does not contain OmniWM.app")
+            app = destination / "OmniSpaceWM.app"
+            require(app.exists(), f"{zip_path} does not contain OmniSpaceWM.app")
             with (app / "Contents" / "Info.plist").open("rb") as handle:
                 plist = plistlib.load(handle)
             require(
@@ -1128,7 +1128,7 @@ class ReleaseManager:
             capture=False,
             env=package_environment,
         )
-        app = self.main / "dist" / "OmniWM.app"
+        app = self.main / "dist" / "OmniSpaceWM.app"
         expected_embedded = self.git(self.main, "rev-parse", "--short", release_commit)
         embedded = self.app_embedded_hash(app)
         require(embedded == expected_embedded, f"embedded Git hash {embedded} does not match release commit {expected_embedded}")

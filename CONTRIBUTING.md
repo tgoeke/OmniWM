@@ -53,21 +53,21 @@ Tool versions and download checksums are recorded in [Scripts/dev-tools.env](Scr
 
 ### 4. Optionally Create a Signing Certificate
 
-For repeated development, [create the local signing certificate below](#optional-signing-certificate). A stable signing identity helps macOS retain the Dev app's permissions across rebuilds. It needs no paid Apple Developer membership.
+For repeated development, [create the local signing certificate below](#optional-signing-certificate). A stable signing identity helps macOS retain the app's permissions across rebuilds. It needs no paid Apple Developer membership.
 
-You can skip this and run Dev immediately. Without the certificate, the build uses ad-hoc signing and warns that you may need to grant permissions again after rebuilding.
+You can skip this and run OmniSpaceWM immediately. Without the certificate, the build uses ad-hoc signing and warns that you may need to grant permissions again after rebuilding.
 
-### 5. Build and Run Dev
+### 5. Build and Run OmniSpaceWM
 
 ```bash
 make run
 ```
 
-This builds your checked-out code, packages and signs **OmniWM Dev.app**, installs it at `~/Applications/OmniWM Dev.app`, and opens it. It builds before quitting the running OmniWM copy; if that copy cannot quit, installation stops with an error. Your normal OmniWM app remains installed. Only one copy runs at a time.
+This builds your checked-out code, packages and signs **OmniSpaceWM.app**, installs it at `~/Applications/OmniSpaceWM.app`, and opens it. It builds before quitting the running copy of OmniSpaceWM or OmniWM; if that copy cannot quit, installation stops with an error. An official OmniWM app remains installed. Only one of them runs at a time.
 
-On first launch, grant **Accessibility** and **Input Monitoring** to **OmniWM Dev** in the permissions window. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. Dev has its own permissions, separate from your normal app. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniWM** or **Continue Without Screen Recording**.
+On first launch, grant **Accessibility** and **Input Monitoring** to **OmniSpaceWM** in the permissions window. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. OmniSpaceWM has its own permissions, separate from the official OmniWM. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniSpaceWM** or **Continue Without Screen Recording**.
 
-Edit code in your preferred editor, then run `make run` again to rebuild. You can also launch the installed Dev app from Finder.
+Edit code in your preferred editor, then run `make run` again to rebuild. You can also launch the installed app from Finder.
 
 ### 6. Verify and Open a Pull Request
 
@@ -97,45 +97,45 @@ Please pause pushes during review. Add requested fixes as new commits so reviewe
 | `make doctor` | Diagnose tools, dependencies, signing, and app paths without changing them. |
 | `make hooks` | Enable staged checks for whitespace errors, conflict markers, Swift formatting and lint, and stale IPC encoders. Unpublished pinned downloads produce a warning. |
 | `make build` | Build the app without installing or launching it. |
-| `make run` | Build, sign, install, and switch to Dev; alias for `make dev-install`. |
-| `make use-dev` | Switch to the installed Dev app without rebuilding. |
-| `make use-release` | Switch back to the normal app at `/Applications/OmniWM.app`. |
+| `make run` | Build, sign, install, and switch to OmniSpaceWM; alias for `make dev-install`. |
+| `make use-dev` | Switch to the installed OmniSpaceWM without rebuilding. |
+| `make use-release` | Switch to the official OmniWM at `/Applications/OmniWM.app`. |
 
-If your normal app is elsewhere, set its path when switching:
+If the official OmniWM is elsewhere, set its path when switching:
 
 ```bash
 OMNIWM_RELEASE_APP="$HOME/Applications/OmniWM.app" make use-release
 ```
 
-The development commands do not install the normal release. If you need it, follow the [installation guide](https://omniwm.app/guides/install/).
+The development commands do not install the official OmniWM. If you need it, follow the [installation guide](https://omniwm.app/guides/install/).
 
 ## Separate Settings and State
 
-The installed Dev app has the fixed identity `com.barut.OmniWM.dev`, which selects its own storage directories even when launched from Finder:
+OmniSpaceWM has one fixed identity, `works.summitcode.omnispacewm`, and its own storage directories. It never uses those of the official OmniWM:
 
-| Data | Normal app | Dev app |
+| Data | Official OmniWM | OmniSpaceWM |
 | --- | --- | --- |
-| Settings | `~/.config/omniwm/settings.luau` | `~/.config/omniwm-dev/settings.luau` |
-| Saved state | `~/.local/state/omniwm/` | `~/.local/state/omniwm-dev/` |
-| OmniWM diagnostics | `~/.local/state/omniwm/diagnostics/` | `~/.local/state/omniwm-dev/diagnostics/` |
+| Settings | `~/.config/omniwm/settings.luau` | `~/.config/omnispacewm/settings.luau` |
+| Saved state | `~/.local/state/omniwm/` | `~/.local/state/omnispacewm/` |
+| Diagnostics | `~/.local/state/omniwm/diagnostics/` | `~/.local/state/omnispacewm/diagnostics/` |
 
-On first installation, the helper copies your normal `settings.luau` into an independent Dev file. If it uses local helpers, copy those files into the matching locations in the Dev config yourself. Existing Dev settings are preserved, and later edits are never synchronized. If no normal settings file exists, Dev uses its defaults. Saved state and clipboard history start fresh; they are not copied.
+The helper copies no settings. To start with your OmniWM settings, copy `settings.luau` and any local helpers yourself. A build from this checkout and a downloaded OmniSpaceWM share the same settings and state.
 
-Absolute `XDG_CONFIG_HOME` and `XDG_STATE_HOME` values replace the corresponding base directories, with `omniwm` or `omniwm-dev` appended. Relative values are ignored. These variables must be available to the app process: a variable set only in a Terminal session is not automatically available to a Finder launch.
+Absolute `XDG_CONFIG_HOME` and `XDG_STATE_HOME` values replace the corresponding base directories, with `omnispacewm` appended. Relative values are ignored. These variables must be available to the app process: a variable set only in a Terminal session is not automatically available to a Finder launch.
 
-Keep **Start at Login** disabled in Dev. The helper does not change login registration. Dev can still display normal release-update notifications; installing a stable update does not rebuild your development code. Use `make run` to rebuild Dev.
+The helper does not change login registration. Use `make run` to rebuild.
 
 ### Testing the CLI
 
-Both copies use the same IPC socket, so an existing `omniwmctl` command talks to whichever copy is running. Enable IPC in that copy's settings when testing CLI commands.
+The command of OmniSpaceWM is `osctl`. It has its own IPC socket and never talks to the official OmniWM, whose command is `omniwmctl`. Enable IPC in the settings when testing CLI commands.
 
 To test the CLI built from your changes, invoke it directly:
 
 ```bash
-"$HOME/Applications/OmniWM Dev.app/Contents/MacOS/omniwmctl" --help
+"$HOME/Applications/OmniSpaceWM.app/Contents/MacOS/osctl" --help
 ```
 
-Setup and switching do not change CLI links. Dev's **Install CLI** setting can create a link to its bundled CLI when no conflicting link exists; use the embedded path above to leave your normal CLI setup alone.
+Setup and switching do not change CLI links. The **Install CLI** setting can create a link to its bundled CLI when no other file has that name.
 
 ## Optional Signing Certificate
 
@@ -143,7 +143,7 @@ Create one certificate and reuse it for future builds:
 
 1. Open **Keychain Access** using Spotlight and select the **login** keychain.
 2. Choose **Keychain Access → Certificate Assistant → Create a Certificate**.
-3. Set **Name** to `OmniWM Dev`, **Identity Type** to **Self Signed Root**, and **Certificate Type** to **Code Signing**.
+3. Set **Name** to `OmniSpaceWM`, **Identity Type** to **Self Signed Root**, and **Certificate Type** to **Code Signing**.
 4. Click **Create**, accept the self-signed certificate prompt, and click **Done**. Keep the certificate and its private key in your login keychain.
 5. Double-click the certificate, expand **Trust**, and set **Code Signing** to **Always Trust**. Close the window and confirm the change if prompted.
 6. Run `make doctor`, then rebuild with `make run`.
@@ -212,7 +212,7 @@ When Swift tests are selected, **Verify** builds and uploads one shared test bun
 
 ### Trying a Style
 
-A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniWM Dev in `~/Applications/`, so it uses the regular catalog. In **Community**, install, update or replace the style, then choose **Use Style**. To publish your own style, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
+A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniSpaceWM in `~/Applications/`, so it uses the regular catalog. In **Community**, install, update or replace the style, then choose **Use Style**. To publish your own style, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
 
 ## Troubleshooting
 
@@ -220,7 +220,7 @@ Start with `make doctor` and the first error reported by the failing command.
 
 - **Wrong Swift version:** from the repository directory, run `swiftly install` and check `swift --version` against `.swift-version`. Ensure swiftly's `bin` directory is on `PATH`. Use `make doctor` to check the Swift toolchain and selected Xcode installation separately.
 - **Missing dependencies:** run `make setup`. If an existing GhosttyKit fails its checksum, move your custom framework aside before running setup again; the helper will not replace it for you.
-- **Permissions requested again:** check the signing identity with `make doctor`, rebuild with the same valid certificate, and grant Dev's permissions again when prompted. Stable and Dev permissions are separate.
+- **Permissions requested again:** check the signing identity with `make doctor`, rebuild with the same valid certificate, and grant the permissions again when prompted. Those of the official OmniWM are separate.
 - **Switching stops because OmniWM is still running:** quit that copy from its menu, then retry. The helper does not force-kill it or install over a running copy.
 - **Normal app not found:** install the release or supply `OMNIWM_RELEASE_APP` as shown above.
 

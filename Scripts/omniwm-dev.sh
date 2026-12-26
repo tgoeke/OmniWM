@@ -2,9 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEV_APP_NAME="${OMNIWM_DEV_APP_NAME:-OmniWM Dev}"
-DEV_BUNDLE_ID="com.barut.OmniWM.dev"
-DEV_IDENTITY="${OMNIWM_SIGNING_IDENTITY:-OmniWM Dev}"
+DEV_APP_NAME="${OMNIWM_DEV_APP_NAME:-OmniSpaceWM}"
+DEV_BUNDLE_ID="works.summitcode.omnispacewm"
+DEV_IDENTITY="${OMNIWM_SIGNING_IDENTITY:-OmniSpaceWM}"
 INSTALL_DIR="${OMNIWM_DEV_INSTALL_DIR:-$HOME/Applications}"
 RELEASE_APP="${OMNIWM_RELEASE_APP:-/Applications/OmniWM.app}"
 RELEASE_BUNDLE_ID="com.barut.OmniWM"
@@ -22,7 +22,7 @@ usage() {
 
 validate_destination() {
   case "$DEV_APP_NAME" in
-    ''|.|..|*/*) fail "the development app name must be a single directory name" ;;
+    ''|.|..|*/*) fail "the app name must be a single directory name" ;;
   esac
   case "$INSTALL_DIR" in
     /*) ;;
@@ -34,12 +34,12 @@ import sys
 
 dev, release = map(os.path.realpath, sys.argv[1:])
 if os.path.commonpath([dev, release]) in (dev, release):
-    sys.exit("omniwm-dev: development and release installation paths must not overlap")
+    sys.exit("omniwm-dev: the OmniSpaceWM and OmniWM installation paths must not overlap")
 PYTHON
 }
 
 quit_other_copies() {
-  osascript -l JavaScript - "${1:-}" "$RELEASE_BUNDLE_ID" "$DEV_BUNDLE_ID" <<'JAVASCRIPT'
+  osascript -l JavaScript - "${1:-}" "$RELEASE_BUNDLE_ID" "$RELEASE_BUNDLE_ID.dev" "$DEV_BUNDLE_ID" <<'JAVASCRIPT'
 ObjC.import("AppKit");
 function run(args) {
     const keepPath = ObjC.unwrap($(args[0]).stringByStandardizingPath.stringByResolvingSymlinksInPath);
@@ -64,33 +64,16 @@ JAVASCRIPT
 wait_for_no_other_omniwm() {
   local keep_pid="${1:-0}" pids status attempt
   for ((attempt = 0; attempt < 40; attempt++)); do
-    if pids="$(pgrep -x OmniWM)"; then
+    if pids="$(pgrep -x "OmniWM|OmniSpaceWM")"; then
       [ "$pids" = "$keep_pid" ] && return 0
     else
       status=$?
       [ "$status" -eq 1 ] && return 0
-      fail "could not inspect running OmniWM processes"
+      fail "could not inspect running OmniWM and OmniSpaceWM processes"
     fi
     sleep 0.25
   done
-  fail "an OmniWM process is still running; quit it manually and try again"
-}
-
-seed_settings() {
-  local config_base="${XDG_CONFIG_HOME:-$HOME/.config}"
-  case "$config_base" in
-    /*) ;;
-    *) config_base="$HOME/.config" ;;
-  esac
-  local source="$config_base/omniwm/settings.luau"
-  local destination="$config_base/omniwm-dev"
-  if [ ! -e "$destination" ]; then
-    mkdir -p "$destination"
-    if [ -f "$source" ]; then
-      cp -L "$source" "$destination/settings.luau"
-      echo "omniwm-dev: copied settings to $destination/settings.luau"
-    fi
-  fi
+  fail "an OmniWM or OmniSpaceWM process is still running; quit it manually and try again"
 }
 
 open_copy() {
@@ -112,7 +95,6 @@ install_dev() {
 
   quit_other_copies >/dev/null
   wait_for_no_other_omniwm
-  seed_settings
   mkdir -p "$INSTALL_DIR"
   rm -rf "$DEV_APP"
   mv "$ROOT_DIR/dist/$DEV_APP_NAME.app" "$DEV_APP"
@@ -127,7 +109,7 @@ use_copy() {
     release) app="$RELEASE_APP" ;;
     *) usage ;;
   esac
-  [ -d "$app" ] || fail "$app is missing; run 'make dev-install' to build Dev"
+  [ -d "$app" ] || fail "$app is missing; run 'make dev-install' to build OmniSpaceWM"
   keep_pid="$(quit_other_copies "$app")"
   wait_for_no_other_omniwm "$keep_pid"
   open_copy "$app"
