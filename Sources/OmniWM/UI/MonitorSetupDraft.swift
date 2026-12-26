@@ -145,16 +145,20 @@ struct MonitorSetupDraft {
             monitorRanking = ranking
             changed = true
         }
-        if saved != savedWorkspaceConfigurations {
+        if !Self.isSame(saved, savedWorkspaceConfigurations) {
             savedWorkspaceConfigurations = saved
             let configurations = Self.sorted(saved)
-            if configurations != workspaceConfigurations {
+            if !Self.isSame(configurations, workspaceConfigurations) {
                 workspaceConfigurations = configurations
                 draftCreatedWorkspaceIDs = []
                 changed = true
             }
         }
         return changed
+    }
+
+    private static func isSame(_ first: [WorkspaceConfiguration], _ second: [WorkspaceConfiguration]) -> Bool {
+        first == second && first.map(\.homeDisplayName) == second.map(\.homeDisplayName)
     }
 
     private static func sorted(_ configurations: [WorkspaceConfiguration]) -> [WorkspaceConfiguration] {
@@ -254,5 +258,12 @@ enum MonitorRoutingGridEditor {
                 row: normalizedRows[cell.row] ?? 0
             )
         }
+    }
+}
+
+private extension WorkspaceConfiguration {
+    var homeDisplayName: String? {
+        guard case let .specificDisplay(output) = monitorAssignment else { return nil }
+        return output.name
     }
 }

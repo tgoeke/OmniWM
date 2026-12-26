@@ -209,6 +209,22 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         }
     }
 
+    func testMonitorSetupNoticesASavedDisplayNameWithTheSameUUID() {
+        let id = UUID(), uuid = UUID().uuidString
+        func saved(_ name: String) -> [WorkspaceConfiguration] {
+            [WorkspaceConfiguration(
+                id: id, name: "1", monitorAssignment: .specificDisplay(OutputId(displayUUID: uuid, name: name))
+            )]
+        }
+        var draft = MonitorSetupDraft(
+            monitors: makeMonitors(), routingMode: .macOS, arrangements: [], mouseWarpEnabled: false,
+            workspaceConfigurations: saved("Old")
+        )
+        XCTAssertEqual(saved("Old"), saved("New"))
+        XCTAssertTrue(draft.adoptSaved(ranking: [], workspaceConfigurations: saved("New")))
+        XCTAssertFalse(draft.adoptSaved(ranking: [], workspaceConfigurations: saved("New")))
+    }
+
     private func makeMonitors() -> [Monitor] {
         (0 ..< 3).map { makeMonitor(index: $0, x: CGFloat($0 * 600)) }
     }
