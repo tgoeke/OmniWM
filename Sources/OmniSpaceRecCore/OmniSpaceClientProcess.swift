@@ -167,8 +167,12 @@ public struct ChildProcessRunner: ProcessRunning {
         var argv: [UnsafeMutablePointer<CChar>?] = ([path] + arguments).map { strdup($0) }
         argv.append(nil)
         defer { argv.forEach { free($0) } }
+        // An inherited socket path could lead `osctl` to the original OmniWM.
+        var environment = ProcessInfo.processInfo.environment.filter { $0.key != "OMNIWM_SOCKET" }.map { strdup("\($0.key)=\($0.value)") }
+        environment.append(nil)
+        defer { environment.forEach { free($0) } }
         var pid: pid_t = 0
-        guard posix_spawn(&pid, path, &actions, &attributes, argv, environ) == 0 else {
+        guard posix_spawn(&pid, path, &actions, &attributes, argv, environment) == 0 else {
             close(ends[0])
             return nil
         }

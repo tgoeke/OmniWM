@@ -25,6 +25,8 @@ public struct RunningAppLocator: OmniSpaceLocating {
         var pid: Int32
     }
     private let override: String?
+    /// `OSREC_OSCTL` leads to the command of the original OmniWM, which must never be asked. Nothing is located then.
+    public let overridesWithOriginal: Bool
     private let runningApps: @Sendable (String) -> [RunningApp]
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
@@ -37,10 +39,12 @@ public struct RunningAppLocator: OmniSpaceLocating {
     /// `runningApps` returns the running apps with a bundle ID; tests pass their own.
     init(environment: [String: String], runningApps: @escaping @Sendable (String) -> [RunningApp]) {
         override = environment["OSREC_OSCTL"].flatMap { $0.isEmpty ? nil : $0 }
+        overridesWithOriginal = override.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().lastPathComponent.lowercased() == "omniwmctl" } ?? false
         self.runningApps = runningApps
     }
 
     public func locate() -> OmniSpaceLocation? {
+        if overridesWithOriginal { return nil }
         for app in runningApps(Self.bundleId) {
             guard let path = override ?? app.url?.appendingPathComponent("Contents/MacOS/osctl").path else { continue }
             return OmniSpaceLocation(cliPath: path, bundleId: Self.bundleId, pid: app.pid)

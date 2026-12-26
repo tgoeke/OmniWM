@@ -71,6 +71,10 @@ if arguments == ["--help"] || arguments == ["-h"] {
     exit(0)
 }
 
+if ["run", "mark", "status"].contains(command), RunningAppLocator().overridesWithOriginal {
+    fail("OSREC_OSCTL leads to omniwmctl, the command of the original OmniWM. osrec records only OmniSpaceWM")
+}
+
 do {
     switch command {
     case "--help", "-h", "help":

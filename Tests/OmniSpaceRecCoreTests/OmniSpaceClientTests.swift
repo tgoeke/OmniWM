@@ -108,6 +108,20 @@ import Testing
         #expect(locator(original, environment: environment).locate() == OmniSpaceLocation(cliPath: "/Synthetic/osctl"))
         #expect(locator([:], environment: ["OSREC_OSCTL": ""]).locate() == nil)
     }
+
+    @Test func refusesTheOriginalCommandAsReplacement() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-link-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let original = folder.appendingPathComponent("omniwmctl"), link = folder.appendingPathComponent("osctl")
+        try Data().write(to: original)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        for path in [original.path, link.path] {
+            let refused = locator(["works.summitcode.omnispacewm": 3], environment: ["OSREC_OSCTL": path])
+            #expect(refused.overridesWithOriginal && refused.locate() == nil)
+        }
+        #expect(!locator([:], environment: ["OSREC_OSCTL": folder.path + "/other"]).overridesWithOriginal)
+    }
 }
 
 @Suite struct SessionSourceTests {

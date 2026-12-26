@@ -165,10 +165,41 @@ import Testing
         #expect(status().text.contains("Unreadable lines: 2, 2 of them in another version of the recording format"))
         #expect(status().lastRecordAge == nil && status().lastGapReason == nil)
 
-        _ = try Journal(directory: folder.journal).append([Synthetic.mark(now)])
-        #expect(try read(folder).records.map(\.t) == [now])
-        #expect(try Data(contentsOf: folder.current).starts(with: old))
-        #expect(try !Doctor.report(directory: folder.journal, hours: 1, now: now).markers.isEmpty)
+    }
+
+    @Test(arguments: ["journal.jsonl", "journal.1.jsonl"])
+    func refusesToWriteBesideAnOldRecording(name: String) throws {
+        let folder = try TemporaryFolder(), files = FileManager.default
+        let journal = try Journal(directory: folder.journal, maxBytes: 1)
+        _ = try journal.append([Synthetic.mark(1)])
+        // An unreadable line before it must not hide the old one.
+        let old = Data("cut off\n{\"kind\":\"mark\",\"schema\":1,\"t\":1000}\n".utf8), file = folder.journal.appendingPathComponent(name)
+        try old.write(to: file)
+        let before = try files.contentsOfDirectory(atPath: folder.journal.path).sorted()
+        #expect(throws: JournalError.oldFormat) { try Journal(directory: folder.journal) }
+        #expect(throws: JournalError.oldFormat, "it appeared later, and rotation would replace it") { try journal.append([Synthetic.mark(2)]) }
+        #expect(try Data(contentsOf: file) == old)
+        #expect(try files.contentsOfDirectory(atPath: folder.journal.path).sorted() == before)
+    }
+
+    @Test func textThatLooksLikeTheOldFormatIsHarmless() throws {
+        let folder = try TemporaryFolder()
+        _ = try Journal(directory: folder.journal).append([Synthetic.mark(1, source: #""schema":1,"#)])
+        _ = try Journal(directory: folder.journal).append([Synthetic.mark(2)])
+        #expect(try read(folder).records.count == 2)
+    }
+
+    @Test(arguments: ["omnispacewm", "OmniSpaceWM/", "omnispacewm/osrec/.."])
+    func refusesTheSharedFolderItself(path: String) throws {
+        let folder = try TemporaryFolder(), shared = folder.root.appendingPathComponent("omnispacewm")
+        #expect(throws: JournalError.sharedFolder) { try Journal(directory: folder.root.appendingPathComponent("omnispacewm")) }
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+        try FileManager.default.createDirectory(at: shared.appendingPathComponent("osrec"), withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shared.path)
+        let directory = URL(fileURLWithPath: folder.root.path + "/" + path)
+        #expect(throws: JournalError.sharedFolder) { try Journal(directory: directory) }
+        #expect(throws: JournalError.sharedFolder) { try JournalReader.forEach(in: directory) { _ in } }
+        #expect(try mode(shared) == 0o755)
     }
 
     @Test func recordsUseTheNewNames() throws {

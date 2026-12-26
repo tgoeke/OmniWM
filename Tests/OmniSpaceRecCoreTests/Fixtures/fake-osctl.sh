@@ -6,6 +6,7 @@
 state="${FAKE_STATE:-$(cat "$0.state")}"
 mode="$(cat "$state/mode" 2>/dev/null || echo ok)"
 echo "$*" >> "$state/calls"
+[ -z "$OMNIWM_SOCKET" ] || echo "inherited a socket" >> "$state/calls"
 echo "MARKER-STDERR a title on standard error" >&2
 
 fail() { printf '{"ok":false,"source":"cli","status":"error","code":"%s","message":"MARKER-MESSAGE","exitCode":%s}\n' "$1" "$2"; exit "$2"; }

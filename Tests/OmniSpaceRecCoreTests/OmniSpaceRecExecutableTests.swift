@@ -19,7 +19,7 @@ import Testing
         preconditionFailure("the build must produce osrec next to the test bundle")
     }()
 
-    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil) throws -> (process: Process, output: Pipe) {
+    func start(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:]) throws -> (process: Process, output: Pipe) {
         let process = Process()
         process.executableURL = Self.executable
         process.arguments = arguments
@@ -27,7 +27,7 @@ import Testing
         environment["OSREC_LOG_DIR"] = home == nil ? logs.path : nil
         if let home { environment["CFFIXED_USER_HOME"] = home.path }
         environment["OSREC_OSCTL"] = cli?.path
-        process.environment = environment
+        process.environment = environment.merging(variables) { $1 }
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output
@@ -35,8 +35,8 @@ import Testing
         return (process, output)
     }
 
-    func run(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil) throws -> (status: Int32, text: String) {
-        let (process, output) = try start(arguments, cli: cli, home: home)
+    func run(_ arguments: [String], cli: FakeCLI? = nil, home: URL? = nil, variables: [String: String] = [:]) throws -> (status: Int32, text: String) {
+        let (process, output) = try start(arguments, cli: cli, home: home, variables: variables)
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         return (process.terminationStatus, text)
@@ -102,6 +102,17 @@ import Testing
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
         #expect(SystemClock.uptimeMs() - asked < 1500)
+    }
+
+    @Test func neverReachesTheOriginalAppThroughTheEnvironment() throws {
+        defer { try? FileManager.default.removeItem(at: logs) }
+        let fake = try FakeCLI()
+        #expect(try run(["mark"], cli: fake, variables: ["OMNIWM_SOCKET": "/Synthetic/socket"]).status == 0)
+        #expect(!fake.calls.isEmpty && !fake.calls.contains("inherited a socket"))
+        for command in ["run", "mark", "status"] {
+            let result = try run([command], variables: ["OSREC_OSCTL": "/Synthetic/omniwmctl"])
+            #expect(result.status == 3 && result.text.contains("original OmniWM"))
+        }
     }
 
     @Test func marksWithEverythingStopped() throws {

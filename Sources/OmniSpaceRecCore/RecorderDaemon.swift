@@ -39,8 +39,9 @@ public enum RecorderDaemon {
     static let queryTimeoutMs = 2000
 
     @MainActor public static func run(directory: URL, locator: any OmniSpaceLocating = RunningAppLocator(), log: @escaping @Sendable (String) -> Void) throws -> Never {
-        let lock = try RecorderLock(directory: directory)
+        // First, because it refuses folders in which not even the lock file may be created.
         let journal = try Journal(directory: directory)
+        let lock = try RecorderLock(directory: directory)
         let cancel = Cancellation()
         let inbox = RecorderInbox()
         let conditions = SessionConditions(tracksChanges: true, onChange: { inbox.post(.event) })

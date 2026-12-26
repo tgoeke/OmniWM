@@ -45,7 +45,7 @@ enum JournalReader {
         }
     }
 
-    private static func existing<T>(_ open: () throws -> T) throws -> T? {
+    static func existing<T>(_ open: () throws -> T) throws -> T? {
         do { return try open() } catch JournalError.system(_, ENOENT) { return nil }
     }
 
