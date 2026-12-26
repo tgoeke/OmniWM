@@ -18,7 +18,7 @@ The tools work without OmniWM, and belong to an [unofficial remix](https://githu
 
 ## Bring Lost Windows Back
 
-**Did the window disappear during or after a `parktest` run?** Run `parktest restore` first: it knows the places of the windows that the test hid. Only if a window is still out of reach, run `gather-windows`. See [If a Window Is Missing After a Test](docs/parktest.md#if-a-window-is-missing-after-a-test).
+**Did the window disappear during or after a `parktest` run?** If the test still runs, press Ctrl-C once in its terminal and wait until it ends. If the window is still missing, run `parktest restore`, which knows the places of the windows that the test hid. Only if a window is out of reach after that, run `gather-windows`. See [If a Window Is Missing After a Test](docs/parktest.md#if-a-window-is-missing-after-a-test).
 
 **For any other lost window,** [install the tools](#install) if you have not yet, and look first at what would move:
 
@@ -35,6 +35,8 @@ gather-windows
 Do not touch the windows until it ends, usually within about eight seconds. It checks only the desktops (Spaces) that your displays show now, and skips minimized and fullscreen windows. [Rescue command](docs/gather-windows.md) has every option, limit and exit status.
 
 ## Install
+
+Is an earlier version installed? Then follow [Update](#update).
 
 You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`. The build itself downloads and installs nothing.
 
@@ -65,12 +67,12 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 ## Update
 
-1. Run `parktest restore` until its exit status is `0`. `echo $?` shows it. A new version may be unable to read the positions that the old one saved.
-2. In the `omnipark` folder, run `git pull`. Then build and copy again.
+1. Run `parktest restore` and read its output. Go on only when it ends with `0` (`echo $?` shows that) **and** `~/Library/Application Support/omnipark` has no file whose name begins with `parktest-positions`. Such a file can be the only record of where your windows were. See [Before You Update or Remove](docs/parktest-restore.md#before-you-update-or-remove).
+2. In the `omnipark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
 
 ## Remove
 
-1. Run `parktest restore` until its exit status is `0`, even if no test was killed: a test that ended normally can also have left a window that did not return. While windows are still saved, `parktest` is the only command that can return them.
+1. Do step 1 of [Update](#update), even if no test was killed: a test that ended normally can also have left a window that did not return.
 2. Remove the commands:
 
    ```sh
@@ -78,8 +80,6 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
    ```
 
 3. If you like, delete your settings in `~/.config/omnipark`, the folder `~/Library/Application Support/omnipark`, and the logs in `~/Library/Logs/omnipark`. You can delete the logs at any time.
-
-**For an update and for removal:** if `restore` says that the file was set aside, stop there, even if the next run ends with `0`. That file, or `parktest-positions.json` in the `Application Support` folder, can be the only record of where your windows were. See [If the Saved File Was Set Aside](docs/parktest-restore.md#if-the-saved-file-was-set-aside).
 
 ## Work on It
 

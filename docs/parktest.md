@@ -15,9 +15,10 @@ More pages:
 
 This is also for a test that crashed or was killed. Do not touch the windows meanwhile.
 
-1. Run `parktest restore`. It returns the windows that `apps` hid to their places.
-2. If a window is still out of reach, run `gather-windows`. It brings every window that is out of reach to the main display.
-3. Run `parktest plan` to see the displays.
+1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
+2. If a window is missing then, run `parktest restore` and read its output. It returns the windows that `apps` hid to their places. If it says that a file was set aside, see [If the Saved File Was Set Aside](parktest-restore.md#if-the-saved-file-was-set-aside).
+3. If a window is still out of reach, run `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
+4. Run `parktest plan` to see the displays.
 
 If `parktest` is not installed, run it as `.build/release/parktest` in the main folder of this repository, and `gather-windows` as `.build/release/gather-windows`.
 
@@ -31,7 +32,7 @@ After a crash, macOS should remove the parking display and undo its display chan
 | `1` | A window is not back, a display is not where it was, or the file could not be deleted |
 | `2` | Nothing was moved: the file is useless, or `restore` could not run |
 
-If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Above all, keep a file that was [set aside](parktest-restore.md#if-the-saved-file-was-set-aside).
+If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Never delete a file that was [set aside](parktest-restore.md#if-the-saved-file-was-set-aside) before you have copied it.
 
 ## Before You Start
 
@@ -86,14 +87,19 @@ For the names, use the name that macOS shows in the menu bar, or the bundle ID. 
 
 **`--all`** leaves minimized and fullscreen windows, dialogs, windows of hidden applications and windows on other Spaces where they are. The output counts, by application, the windows in view that it cannot hide, and those that show less than a usable piece on any display. If an application with a window in view does not answer, `parktest` names it and starts nothing.
 
-**`fights-back` and `reopens`** do not work from the folder where you installed `parktest`, because the test applications they need are not installed. In the main folder of this repository, run:
+**`fights-back` and `reopens`** do not work from the folder where you installed `parktest`, because the test applications they need are not installed. In the main folder of this repository, build everything:
 
 ```sh
 make apps
 xcrun swift build -c release
-.build/release/parktest fights-back
-.build/release/parktest reopens
 ```
+
+Then run one of the two:
+
+- `.build/release/parktest fights-back` measures a window that moves itself back.
+- `.build/release/parktest reopens` measures where a reopened window appears.
+
+Read the result before you start the other one. If a display moved, first follow [If macOS Moves a Display](parktest-behavior.md#if-macos-moves-a-display).
 
 [Awkward Applications](parktest-behavior.md#awkward-applications) says what they do and measure.
 

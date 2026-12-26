@@ -1,10 +1,11 @@
 # When `parktest restore` Cannot Return a Window
 
-Start with the steps in [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test). This page is for what they leave open.
+Start with the steps in [If a Window Is Missing After a Test](parktest.md#if-a-window-is-missing-after-a-test). This page is for what they leave open. If `parktest` is not installed, run it as `.build/release/parktest` in the main folder of this repository.
 
 - [If a Window Does Not Return](#if-a-window-does-not-return)
 - [If No Window Moves at All](#if-no-window-moves-at-all)
 - [If the Saved File Was Set Aside](#if-the-saved-file-was-set-aside)
+- [Before You Update or Remove](#before-you-update-or-remove)
 - [What Restore Does](#what-restore-does)
 - [Windows That Keep Moving Themselves](#windows-that-keep-moving-themselves)
 - [The Saved Positions](#the-saved-positions)
@@ -29,52 +30,71 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 
 - **The permission is missing, or OmniWM or another `parktest` is running.** The file is kept. Correct that, and run `parktest restore` again.
 - **The displays are not steady in time,** or macOS gives no window list or does not say when it started. The file is kept. Run `parktest restore` again.
-- **The file was set aside.** See the next section.
+- **The file was set aside,** or could not be set aside. See the next section.
 
 ## If the Saved File Was Set Aside
 
-`restore` sets the file aside as `parktest-positions-unusable.json`, in `~/Library/Application Support/omnipark`, so that the next test can start. After that, `restore` finds nothing and ends with `0`, **although no window was returned.**
+If `restore` cannot use the saved file, it renames it to `parktest-positions-unusable.json`, in the same folder, so that the next test can start. After that, `restore` finds nothing and ends with `0`, **although no window was returned.**
 
-**Do not delete that file yet.** It can be the only record of where your windows were. The next file that is set aside replaces it, so first give it a name that `parktest` does not use:
+**The one rule: copy first, then try.** That file can be the only record of where your windows were, and the next file that is set aside replaces it. So copy it before you start another test, too.
 
-```sh
-mv -n ~/Library/Application\ Support/omnipark/parktest-positions-unusable.json ~/Library/Application\ Support/omnipark/parktest-positions-kept.json
-```
-
-`mv -n` replaces nothing and does not say so. If `parktest-positions-unusable.json` is still there afterwards, use another new name, here and below.
-
-The output gave one of two reasons:
-
-- **"The Mac has restarted since the positions were saved":** no program can match these places to your windows any more. The file still says, as text, where each window was. Delete it when you do not need that.
-- **"The saved positions are damaged or cannot be read":** `restore` cannot tell these causes apart. In the first two, the places can be intact, and the file can be the only copy.
-  - It could not be read, for example because of its permissions.
-  - Another version of `parktest` wrote it. Only that version can use it.
-  - It is damaged.
-
-For the second reason, look at the folder:
-
-```sh
-ls -l ~/Library/Application\ Support/omnipark/
-```
-
-1. If there is a `parktest-positions.json` too, it belongs to a later test. Run `parktest restore` for that one until it ends with `0`, and then go on.
-2. The line of the kept file should begin with `-rw-------` and name your account. If it begins with a `-` but the rest is different, correct the permissions. If it begins with another letter, it is not an ordinary file, and `parktest` cannot use it.
+1. **Copy the whole folder.** This makes a new folder in your home folder each time, and replaces nothing:
 
    ```sh
-   chmod 600 ~/Library/Application\ Support/omnipark/parktest-positions-kept.json
+   cp -R ~/Library/Application\ Support/omnipark ~/omnipark-copy-$(date +%Y%m%d-%H%M%S)
    ```
 
-3. If you updated `parktest` after the test, build and install the version that you had then.
-4. Give the file its first name, and try again:
+   Go on only when it prints no error. "Permission denied" means that you may not read a file, because of its permissions or because it belongs to another account. Make the file yours, and copy again. This asks for an administrator's password and does not change what is in the file:
 
    ```sh
-   mv -n ~/Library/Application\ Support/omnipark/parktest-positions-kept.json ~/Library/Application\ Support/omnipark/parktest-positions.json
+   sudo chown -h "$USER" ~/Library/Application\ Support/omnipark/parktest-positions*
+   chmod -h 600 ~/Library/Application\ Support/omnipark/parktest-positions*
+   ```
+
+2. **Is there a `parktest-positions.json` in `~/Library/Application Support/omnipark`?** It is from a later test, or could not be set aside. Run `parktest restore` for it first. Go on when there is no file of that name any more. If the output tells you to delete the file, you can do that now, because you have the copy.
+3. **Try the file that was set aside,** if its windows are still not in their places. Replace `COPY` with the name of the folder from step 1:
+
+   ```sh
+   cp -n ~/COPY/parktest-positions-unusable.json ~/Library/Application\ Support/omnipark/parktest-positions.json
+   chmod 600 ~/Library/Application\ Support/omnipark/parktest-positions.json
    parktest restore
    ```
 
-If the file is set aside again, and neither the permissions nor the version was the cause, it is probably damaged. `gather-windows` then brings the windows that are out of reach to the main display. Delete the file only when every window is where you want it.
+   To try the other file of the copy, if there is one, use its name, `parktest-positions.json`, in the first line.
 
-**If `restore` says that the file could not be set aside,** it tells you to delete it. Do not do that before you have looked at it in the same way and kept a copy in another folder.
+**If it is set aside again,** the output says why:
+
+- **"The Mac has restarted since the positions were saved":** no program can match the places to your windows any more. The copy still says, as text, where each window was.
+- **"The saved positions are damaged or cannot be read":** if you updated `parktest` after the test, only the earlier version may be able to read the file. Do step 3 again with [that version](#use-an-earlier-version). Otherwise the file is damaged.
+
+`gather-windows` then brings the ordinary windows that are out of reach back into view. Delete the copies only when every window is where you want it.
+
+### Use an Earlier Version
+
+In the `omnipark` folder that you cloned, list its earlier states with their times:
+
+```sh
+git reflog --date=iso
+```
+
+The first line that is older than the test is the version that you had then, if you built it at once. Each line begins with a code. If you have cloned the folder again since then, the list does not go back far enough. Then use `git log --date=iso`, and take the newest commit that is older than the test. Build that version in a folder of its own, with its code in place of `CODE`:
+
+```sh
+git worktree add --detach ../omnipark-earlier CODE
+cd ../omnipark-earlier
+xcrun swift build -c release
+```
+
+Stay in that folder, and run `.build/release/parktest restore` instead of `parktest restore` in step 3. Your installed version is not changed.
+
+## Before You Update or Remove
+
+Go on with the update or the removal when `parktest restore` ends with `0` **and** `~/Library/Application Support/omnipark` has no file whose name begins with `parktest-positions`.
+
+- **It ends with `1` or `2`:** [If a Window Does Not Return](#if-a-window-does-not-return) and [If No Window Moves at All](#if-no-window-moves-at-all) say what to do. If only a display is not where it was, [correct that](parktest-behavior.md#if-macos-moves-a-display) and run `restore` again.
+- **It never ends with `0`:** copy the folder as in [step 1](#if-the-saved-file-was-set-aside). Put the windows where you want them, with `gather-windows` for those that are out of reach. Then you can delete the files and go on.
+- **There is a `parktest-positions-unusable.json`:** a file was set aside, perhaps long ago. Follow [If the Saved File Was Set Aside](#if-the-saved-file-was-set-aside). When you have the copy and your windows are in their places, you can delete the file and go on.
+- **There is a `parktest-positions.json.new`:** `parktest` was killed while it saved. You do not need this file: `parktest` moves windows only after the saved file is complete. You can delete it.
 
 ## What Restore Does
 

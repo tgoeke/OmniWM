@@ -23,8 +23,9 @@ To install the command, see the [README](../README.md#install). To build and try
 ```sh
 xcrun swift build -c release --product gather-windows
 .build/release/gather-windows --dry-run
-.build/release/gather-windows
 ```
+
+Run it without `--dry-run`, as `.build/release/gather-windows`, to move the windows.
 
 | Option | What It Does |
 | --- | --- |
@@ -36,7 +37,7 @@ xcrun swift build -c release --product gather-windows
 | Exit Status | Meaning |
 | --- | --- |
 | `0` | No window was found out of reach, or every one was moved and is wholly in view |
-| `1`, with `--dry-run` | A window, dialog or panel is out of reach, or something could not be checked |
+| `1`, with `--dry-run` | A window, dialog or panel is out of reach, the displays changed, or something could not be checked |
 | `1`, without it | A window, dialog or panel is still out of reach, a window did not move or does not fit, the displays changed, or something could not be checked |
 | `2` | The command could not run: a bad option, no Accessibility permission, no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
 
@@ -87,7 +88,7 @@ The command names a frozen application and rescues the rest. An application that
 If the command names an application with such a window:
 
 1. **If it says that the window may be a sheet,** bring the other windows back first. A sheet is a dialog attached to another window. The application does not report it either, but it follows its window.
-2. **Otherwise,** quit the application and open it again.
+2. **Otherwise, or if it does not come back with them,** quit the application and open it again.
 
 ### How the Command Finds Them
 

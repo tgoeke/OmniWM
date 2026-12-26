@@ -23,7 +23,7 @@ Find your command:
 
 - **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
 - **If the file has a mistake,** the output names each one and what is accepted.
-  - The tests of `parktest`, and `omnipark-check`, open and move nothing, and exit with `2`.
+  - `omnipark-check` and every `parktest` command except `restore`, `settings` and `log`, so also `plan`, stop at once. They open and move nothing, and exit with `2`.
   - `gather-windows`, `parktest restore` and the test applications continue with **all** of the defaults. `gather-windows` names the mistakes after the rescue.
 - **`--hold`** wins over `parking.timeHidden`.
 - **Results name the changes:** `parktest`, `omnipark-check rescue` and `omnipark-check many` end their results with each changed setting that they use, so that recorded results can be compared.
