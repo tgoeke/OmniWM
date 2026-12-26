@@ -93,7 +93,7 @@ No failure publishes anything. The message in the run says what is wrong.
 
 | What Happened | What to Do |
 | --- | --- |
-| No run starts after you pushed the tag | Open the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions) and look whether **Release the tools** is in the list on the left and turned on. GitHub knows a workflow by its file name on every branch, so ours must not have the name of one that is turned off, such as `release.yml` of the original project |
+| No run starts after you pushed the tag | Look at the list on the left of the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions). If **Release the tools** is turned off, turn it on. If it is missing, check that its file does not have the name of a workflow that is turned off, such as `release.yml` of the original project, because GitHub knows a workflow by its file name on every branch |
 | The tag does not fit `VERSION`, or is not on `ospark` | Delete the tag, correct it and push it again. Nothing was signed |
 | The version has a release already | Make a new version. A published file is never replaced |
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |
