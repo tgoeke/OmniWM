@@ -341,7 +341,7 @@ import Testing
         #expect(folder.last() == .none)
     }
 
-    @Test func theFolderIsTheOneInTheREADME() {
+    @Test func theFolderIsTheOneInTheDocuments() {
         #expect(LogFolder.standard.path == URL.homeDirectory.path + "/Library/Logs/omnipark")
     }
 }

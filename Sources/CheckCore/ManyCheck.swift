@@ -652,7 +652,7 @@ enum ManyCriterion: Int, Judged {
         var lines = results.report(stoppedBecause: nil, without: [.crash, .leave]).lines
         lines.append(
             "The test windows stay open for the crash test, for \(settings.time(.testAppsLongestRun).plainText) after they "
-                + "opened at most. Follow the steps in the README in another window of this terminal application. Lines "
+                + "opened at most. Follow the steps in docs/testing.md in another window of this terminal application. Lines "
                 + "here say when to end parktest by force and when to run parktest restore. Press Ctrl-C here when parktest restore has ended.")
         desk.say(lines.joined(separator: "\n"))
         // The last look comes before Ctrl-C closes the first test window.

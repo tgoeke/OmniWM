@@ -3,7 +3,7 @@ import Testing
 
 @testable import OmniparkSettings
 
-/// Reads the source files and the README of this repository.
+/// Reads the source files and the documents of this repository.
 @Suite struct SourceTests {
     private static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -152,23 +152,23 @@ import Testing
         #expect(parking.contains(/withExtendedLifetime\(log\.map \{ logInterruptions\(in: \$0\) \}\) \{\s*finish\(ParkingRestore\(/))
     }
 
-    // MARK: The README
+    // MARK: The documents
 
-    @Test func theREADMEListsEverySetting() throws {
-        let readme = try String(contentsOf: Self.root.appending(path: "README.md"), encoding: .utf8)
+    @Test func theDocumentListsEverySetting() throws {
+        let document = try String(contentsOf: Self.root.appending(path: "docs/settings.md"), encoding: .utf8)
         let expected = Setting.allCases.map {
             "| `\($0.rawValue)` | \($0.standardText) | \($0.rangeText) | \($0.definition.purpose) |"
         }
-        let rows = readme.split(separator: "\n").map(String.init).filter { row in
+        let rows = document.split(separator: "\n").map(String.init).filter { row in
             ["parking", "rescue", "check", "testApps"].contains { row.hasPrefix("| `\($0).") }
         }
         #expect(rows == expected, "The table should be:\n\(expected.joined(separator: "\n"))")
         #expect(Set(Setting.allCases.map(\.group)) == ["parking", "rescue", "check", "testApps"])
     }
 
-    @Test func theExampleInTheREADMEWorks() throws {
-        let readme = try String(contentsOf: Self.root.appending(path: "README.md"), encoding: .utf8)
-        let examples = readme.components(separatedBy: "```json\n").dropFirst().compactMap { $0.components(separatedBy: "```").first }
+    @Test func theExampleInTheDocumentWorks() throws {
+        let document = try String(contentsOf: Self.root.appending(path: "docs/settings.md"), encoding: .utf8)
+        let examples = document.components(separatedBy: "```json\n").dropFirst().compactMap { $0.components(separatedBy: "```").first }
         #expect(!examples.isEmpty)
         for example in examples { #expect(try Settings(json: Data(example.utf8)) != Settings()) }
     }

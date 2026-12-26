@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Finds the known rare cases, which the README describes, among the events of a run of `parktest`. It shares
+/// Finds the known rare cases, which docs/parktest.md describes, among the events of a run of `parktest`. It shares
 /// nothing with the code that moves windows, so a mistake there is not repeated here.
 struct KnownCases: Sendable {
     private struct Request: Sendable {

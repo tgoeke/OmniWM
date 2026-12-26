@@ -703,6 +703,7 @@ import Testing
         #expect(desk.said.count { $0.hasPrefix("All 200") } == 1)
         let said = try #require(desk.said.last { $0.contains("stay open") })
         #expect(said.contains("passed  3.") && said.contains("Ctrl-C") && !said.contains(" 4. ") && !said.contains(" 5. "))
+        #expect(said.contains("Follow the steps in docs/testing.md"))
     }
 
     @Test func c4_failsIfNotEveryWindowWasHiddenOrRestored() throws {
@@ -950,15 +951,15 @@ import Testing
     // MARK: 7
 
     /// A good run on the desk has other lines too.
-    @Test func c7_theREADMESaysWhichLinesMustPass() throws {
+    @Test func c7_theStepsSayWhichLinesMustPass() throws {
         let lines = try check(FakeCrowd()).lines
         #expect(lines.contains("parktest said:") && lines.contains("0 failed, 0 not run"))
         #expect(lines.contains { $0.contains("moved by 1920") && $0.contains("put back") })
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let readme = try String(contentsOf: project.appending(path: "README.md"), encoding: .utf8)
+        let steps = try String(contentsOf: project.appending(path: "docs/testing.md"), encoding: .utf8)
         for text in ["every numbered line begins with `passed`", "`0 failed, 0 not run`", "`parktest said:` that the U32J59x moved by 1920"] {
-            #expect(readme.contains(text), "\(text)")
+            #expect(steps.contains(text), "\(text)")
         }
     }
 }

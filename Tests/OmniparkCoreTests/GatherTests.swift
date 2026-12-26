@@ -78,7 +78,7 @@ import Testing
         #expect(mac.frames == [rect(60, 90, 800, 600), rect(30, 30, 2160, 1860), rect(0, 30, 1692, 1290)])
     }
 
-    /// README.md states this limit. Both windows are in view, so nothing is lost.
+    /// docs/gather-windows.md states this limit. Both windows are in view, so nothing is lost.
     @Test func c4_aRescuedWindowCanCoverAnotherOne() throws {
         let full = FakeMac()
         full.add(notes, rect(5051, 0, 3360, 1860))
