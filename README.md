@@ -40,7 +40,7 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 
 ### Update
 
-To update, repeat all the steps. Copying to a new name and then moving it avoids changing the file that is running.
+Run all the commands under [Install](#install) again. Copying to a new name and then moving it avoids changing the file that is running.
 
 ## Use
 
