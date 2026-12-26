@@ -268,10 +268,32 @@ import Testing
         let mac = try crash()
         try write("damaged", to: "parktest-positions-unusable.json")
         let report = restore(mac)
-        #expect(report.status == 0 && mac.frame(of: 1) == place)
+        #expect(report.status == 1 && mac.frame(of: 1) == place)
         #expect(report.lines.contains("  \(folder.path)/parktest-positions-unusable.json"), "\(report.text)")
+        #expect(report.text.contains("Until then, restore never ends with 0."))
         #expect(names == ["parktest-positions-unusable.json"])
         #expect(restore(mac).status == 1)
+    }
+
+    /// The current file is for another window than the one that was set aside. Only a restart makes that one useless.
+    @Test(arguments: [true, false]) func c4_endsWithZeroOnlyIfNoOtherFileIsOfUse(_ isFromBeforeRestart: Bool) throws {
+        let mac = try crash()
+        let (current, hidden) = (try #require(try folder.read()), mac.frame(of: 1))
+        let old = folder.path + "/parktest-positions-unusable.json"
+        try FileManager.default.moveItem(atPath: folder.file, toPath: old)
+        var saved = try #require(SavedWindows(current))
+        saved.windows[0].number = 2
+        if isFromBeforeRestart {
+            mac.macStart = FakeParkingMac.nextStart
+            saved.macStart = FakeParkingMac.nextStart
+        }
+        try saved.encoded().write(to: URL(filePath: folder.file))
+        mac.add(2, notes, rect(10, 40, 800, 600))
+        let first = restore(mac)
+        #expect(mac.frame(of: 2) == place && mac.frame(of: 1) == hidden && names == ["parktest-positions-unusable.json"])
+        #expect(first.status == (isFromBeforeRestart ? 0 : 1) && first.lines.contains("  " + old), "\(first.text)")
+        // Nothing has changed, so the next run says the same.
+        #expect(restore(mac).status == first.status)
     }
 
     private nonisolated static let ownTests: [ParkingCommand] = [.own(putBack: false), .fightsBack(putBack: false), .reopens(putBack: false)]

@@ -48,9 +48,11 @@ public struct ParkingRestore {
         let file = SavedFile(on: mac)
         let earlier = EarlierFiles(on: mac)
         let report = run(file, after: earlier)
+        // A window of an earlier file can still be out of its place, although this run went well.
+        let isAllDone = earlier.areAllReturned && earlier.problem == nil
         return report.adding(
             earlier.lines(savedPath: mac.savedPath, gatherWindows: gatherWindows),
-            status: report.status == 0 && earlier.problem != nil ? 1 : nil)
+            status: report.status == 0 && !isAllDone ? 1 : nil)
     }
 
     private func run(_ file: SavedFile, after earlier: EarlierFiles) -> ParkingReport {

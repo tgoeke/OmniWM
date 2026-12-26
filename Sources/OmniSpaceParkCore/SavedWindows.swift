@@ -242,7 +242,7 @@ struct EarlierFiles {
             lines += ["These saved positions could not be used, so their windows were not returned:"] + unusable.map { "  \($0)" }
             lines += [
                 "Put those windows back by hand. If one is out of reach, run \(gatherWindows)",
-                "Then move each of these files to another folder. Until then, restore ends with 1 if nothing else is saved.",
+                "Then move each of these files to another folder. Until then, restore never ends with 0.",
             ]
         }
         if !outdated.isEmpty {
