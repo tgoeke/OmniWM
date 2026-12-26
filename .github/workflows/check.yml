@@ -141,6 +141,8 @@ jobs:
           [[ "$MACHINE" == github-hosted ]] || fail "Packages are installed only on GitHub's own machines, not on: $MACHINE"
           [[ -d /usr/local/bin ]] || fail "/usr/local/bin does not exist on this runner, so the test cannot see whether it changes"
           check() { ./Scripts/check-installed-package.sh "$1" "$RUNNER_TEMP/before"; }
+          said="$RUNNER_TEMP/said"
+          asks_nothing() { if grep "Warning - " "$said"; then fail "The installer asks without a reason"; fi; }
           documents=/usr/local/share/doc/gather-windows
           version="$(< VERSION)"
           # The older one comes from the check before.
@@ -155,9 +157,11 @@ jobs:
           mkdir -p ~/.config/omnispacewm
           echo '{ "rescue.moving": 5 }' > ~/.config/omnispacewm/ospark.json
           check before
-          sudo installer -pkg .build/package-check/.build/package/gather-windows-0.0.1.pkg -target /
+          sudo installer -pkg .build/package-check/.build/package/gather-windows-0.0.1.pkg -target / 2>&1 | tee "$said"
+          asks_nothing
           check 0.0.1
-          sudo installer -pkg "$package" -target /
+          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
+          asks_nothing
           check "$version"
           [[ "$(gather-windows --version)" == "gather-windows $version (commit ${COMMIT:0:9})" ]] || fail "$(gather-windows --version)"
 
@@ -179,6 +183,17 @@ jobs:
           [[ "$(ls -A "$documents")" == notes.txt ]] || fail "Not only the added file is left"
           sudo rm "$documents/notes.txt"
           sudo rmdir /usr/local/share/doc/gather-windows
+          check removed
+
+          # A program that no package installed. On the command line nobody can answer, so it is named and then replaced.
+          echo "stand-in" | sudo tee /usr/local/bin/gather-windows
+          sudo installer -pkg "$package" -target / 2>&1 | tee "$said"
+          grep -F "Warning - The file /usr/local/bin/gather-windows did not come from this package" "$said" || fail "The installer did not name the other program"
+          check "$version"
+          sudo rm /usr/local/bin/gather-windows
+          sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
+          sudo rmdir /usr/local/share/doc/gather-windows
+          sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
           check removed
           echo "$CHECKSUM  $package" | shasum -a 256 -c -
 

@@ -24,7 +24,7 @@ pkgutil --expand-full "$package" "$content"
 info="$content/gather-windows.pkg/PackageInfo"
 attribute() { xmllint --xpath "string($1)" "$2"; }
 
-echo "- Only the program, the license and the instructions, all of them of root, and no script"
+echo "- Only the program, the license and the instructions, all of them of root, and no script that runs as root"
 cat > "$folder/expected" <<'FILES'
 drwxr-xr-x 0 0 .
 drwxr-xr-x 0 0 ./usr
@@ -83,15 +83,57 @@ done
 # They would tell who built it.
 ! LC_ALL=C grep -qaF -e "$PWD" -e "$HOME" "$program" || fail "the program contains paths of this Mac"
 
-echo "- Another kind of Mac is refused, by rules without a script"
+echo "- Another kind of Mac is refused, by rules that need no script"
 rules="$content/Distribution"
 # The messages of macOS start with the name of the product. The one for the processor has no reason, so the title has it.
 [[ "$(attribute '//title' "$rules")" == "gather-windows for Apple silicon" ]] || fail "the title does not name the processor"
 [[ "$(attribute '//options/@hostArchitectures' "$rules")" == arm64 ]] || fail "not only for Apple silicon"
 [[ "$(attribute '//volume-check/allowed-os-versions/os-version/@min' "$rules")" == 27.0 &&
     "$(xmllint --xpath 'count(//os-version)' "$rules")" == 1 ]] || fail "not only from macOS 27"
-[[ "$(attribute '//options/@require-scripts' "$rules")" == false &&
-    "$(xmllint --xpath 'count(//script | //@script | //installation-check)' "$rules")" == 0 ]] || fail "the rules have a script"
+
+echo "- The only script in the rules asks before another program is replaced, and starts none"
+[[ "$(xmllint --xpath 'concat(count(//script), count(//@script), count(//installation-check), count(//@allow-external-scripts))' "$rules")" == 1110 &&
+    "$(attribute '//installation-check/@script' "$rules")" == "nothingIsReplaced()" ]] || fail "the rules have another script"
+attribute '//script' "$rules" > "$folder/rule.js"
+[[ "$(< "$folder/rule.js")" == "$(attribute '//script' Installer/distribution.xml)" ]] || fail "the script of the rules changed"
+# With stand-ins for the two objects of Installer. They have nothing but this, so that any other call fails.
+cat >> "$folder/rule.js" <<'STAND_IN'
+ObjC.import('Foundation')
+var root
+var system = { files: { fileExistsAtPath: path => $.NSFileManager.defaultManager.fileExistsAtPath(root + path) } }
+var my = { result: {} }
+function run(arguments) {
+    root = arguments[0]
+    return [nothingIsReplaced(), my.result.type, my.result.title, my.result.message].join('|')
+}
+STAND_IN
+place="$folder/mac/usr/local/bin/gather-windows"
+receipt="$folder/mac/var/db/receipts/$id.plist"
+mkdir -p "$(dirname "$place")" "$(dirname "$receipt")"
+# Usage: rule asks|"asks nothing" WHAT
+rule() {
+    local answer
+    answer="$(osascript -l JavaScript "$folder/rule.js" "$folder/mac")" || fail "the rule fails with $2"
+    if [[ "$1" == asks ]]; then
+        [[ "$answer" == "false|Warn|Another program has this name|The file /usr/local/bin/gather-windows "*"will be replaced"* ]]
+    else
+        [[ "$answer" == "true|||" ]]
+    fi || fail "the rule should say \"$1\" with $2: $answer"
+}
+rule "asks nothing" "nothing there"
+touch "$place"
+rule asks "another program, or ours without a package"
+touch "$receipt"
+rule "asks nothing" "a program and a receipt of ours"
+rm "$receipt" "$place"
+mkdir "$place"
+rule asks "a folder"
+rmdir "$place"
+ln -s /bin/ls "$place"
+rule asks "a link"
+rm "$place"
+touch "$receipt"
+rule "asks nothing" "only an old receipt"
 
 echo "- The checks of the built program also pass for the one in the package"
 mkdir "$folder/programs"

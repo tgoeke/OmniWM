@@ -39,7 +39,12 @@ reach, and do not touch them until it ends, usually within about eight seconds:
 
 UPDATE IT
 
-Install the newer package. It replaces this version and keeps your settings.
+Install the newer package. It replaces this version and keeps your settings. If
+you put another program at /usr/local/bin/gather-windows since, move it away
+first, because the installer does not ask then. It asks only if you never
+installed this package, or removed it as described below. The installer command
+in Terminal prints that warning and goes on.
+
 This prints the version:
 
     gather-windows --version

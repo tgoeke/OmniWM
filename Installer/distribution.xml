@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>gather-windows for Apple silicon</title>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <options customize="never" require-scripts="true" hostArchitectures="arm64"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <volume-check>
         <allowed-os-versions>
             <os-version min="27.0"/>
         </allowed-os-versions>
     </volume-check>
+    <installation-check script="nothingIsReplaced()"/>
+    <script><![CDATA[
+// Only looks whether two files exist, and starts no program. Installer shows the message with an OK button, and then
+// the person goes on or quits. On the command line, it is only printed.
+function nothingIsReplaced() {
+    if (!system.files.fileExistsAtPath('/usr/local/bin/gather-windows') ||
+        system.files.fileExistsAtPath('/var/db/receipts/works.summitcode.omnispacewm.gather-windows.plist')) {
+        return true;
+    }
+    my.result.type = 'Warn';
+    my.result.title = 'Another program has this name';
+    my.result.message = 'The file /usr/local/bin/gather-windows did not come from this package, and will be replaced if you go on. ' +
+        'Nothing has changed yet. To keep the file, click OK and quit Installer.';
+    return false;
+}
+    ]]></script>
     <choices-outline>
         <line choice="gather-windows"/>
     </choices-outline>

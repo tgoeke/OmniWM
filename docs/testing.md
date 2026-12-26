@@ -60,7 +60,7 @@ This is the only way that `make check` accepts, with the reason in one line of t
 make package
 ```
 
-This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It runs no scripts of its own when it is installed, and refuses Intel processors and macOS before version 27.
+This builds an installer package with `gather-windows`, the license and the [instructions](../Installer/Instructions.txt), which also say how to remove it. It ends up in `.build/package`, and nothing is installed. The package is not signed, so macOS warns about a downloaded copy. Only a [release](releasing.md) is signed. It runs no script with administrator rights when it is installed, and refuses Intel processors and macOS before version 27.
 
 - **To remove a package that you built yourself,** replace the first command of the instructions, which accepts only a signed release. Compare the installed program with the one in the exact package that you installed, here version 0.1.0. Go on only if this prints nothing:
 
@@ -70,6 +70,7 @@ This builds an installer package with `gather-windows`, the license and the [ins
   cmp "$folder/package/gather-windows.pkg/Payload/usr/local/bin/gather-windows" /usr/local/bin/gather-windows
   ```
 
+- **It asks before it replaces another program.** A small rule in [`distribution.xml`](../Installer/distribution.xml) looks whether `/usr/local/bin/gather-windows` exists without a receipt of our package in `/var/db/receipts`. It reads nothing else and starts nothing. It cannot see that something else replaced our program while the receipt is still there. A copy that you put there by hand counts as another program. `make check` tries the rule with stand-ins for Installer. Only Installer itself can show the message.
 - **To make a new version,** change the number in `VERSION`. It is written nowhere else.
 - **Only packages that were built on GitHub are published,** because a local one names the account that built it.
 - **The package goes to** `/usr/local/bin` and `/usr/local/share/doc/gather-windows`. It does not touch a copy in `~/.local/bin`.
