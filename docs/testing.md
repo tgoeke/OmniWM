@@ -27,7 +27,7 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red, and a run that reaches the time limit ends as "cancelled". Only green counts as passed. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
+After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red. A run that reaches the time limit is stopped and does not count as passed. In our trial, GitHub showed it as "cancelled". [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there or macOS is not version 27, the run fails.
 
 GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
 

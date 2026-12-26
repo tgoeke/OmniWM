@@ -104,26 +104,30 @@ import Testing
 @MainActor @Suite final class ManyWindowsTests {
     private let shell = URL(filePath: "/bin/sh")
     /// The scripts and the tests wait for files in it, and not for a time, which a slow Mac could need for itself.
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+    /// With a space, because a path can have one.
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark test \(UUID())")
     private var ready: String { folder.path + "/ready" }
     private var done: String { folder.path + "/done" }
+    private var asked: String { folder.path + "/asked" }
     /// The script says that it ignores or handles Ctrl-C from now on.
     private var sayReady: String { ": > '\(ready)'" }
-    /// These end by themselves after half a minute or more, so that a mistake in the program holds up no test for ever.
-    private var waitUntilDone: String {
-        "i=0; while [ ! -e '\(done)' ]; do i=$((i+1)); [ $i -gt 1500 ] && echo 'gave up' && break; sleep 0.02; done"
-    }
-    private let waitForCtrlC = "i=0; while [ $i -lt 1500 ]; do i=$((i+1)); sleep 0.02; done; echo 'no Ctrl-C'; exit 9"
+    /// The longest time for one wait of a test, and for all steps of a script together.
+    private let longestWait = Duration.seconds(60)
+    /// The scripts end by themselves, so that a mistake in the program holds up no test for ever. But that is later
+    /// than any test gives up, or the end of a script could hide what was missing.
+    private var untilTooLate: String { "end=$(($(date +%s)+240)); while [ $(date +%s) -lt $end ]" }
+    private var waitUntilDone: String { "\(untilTooLate) && [ ! -e '\(done)' ]; do sleep 0.02; done" }
+    private var waitForCtrlC: String { "\(untilTooLate); do sleep 0.02; done; echo 'no Ctrl-C'; exit 9" }
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     private var isReady: Bool { FileManager.default.fileExists(atPath: ready) }
+    private var wasAsked: Bool { FileManager.default.fileExists(atPath: asked) }
     private func finish() { FileManager.default.createFile(atPath: done, contents: nil) }
 
-    /// The limit only ends a test that would wait for ever.
     private func wait(until isDone: () -> Bool) -> Bool {
-        let end = ContinuousClock.now + .seconds(30)
+        let end = ContinuousClock.now + longestWait
         while !isDone() {
             guard ContinuousClock.now < end else { return false }
             usleep(20_000)
@@ -133,9 +137,9 @@ import Testing
 
     private struct Step {
         let name: String
-        /// The number of answers after this step, and not one more.
+        /// Whether the script has got Ctrl-C, and the number of answers, after this step. No more than that may happen.
+        let isAsked: Bool
         let answers: Int
-        var isDone: () -> Bool = { true }
         let act: () -> Void
     }
 
@@ -143,27 +147,31 @@ import Testing
     private var time = ContinuousClock.now
     private var answers = 0
 
-    /// Runs a script that ignores Ctrl-C, takes the steps while the check waits for it, and lets it end.
-    private func parktest(_ script: String, _ children: Children, _ settings: Settings, steps: [Step]) -> ParktestRun {
+    /// Runs a script that does not end on Ctrl-C, takes the steps while the check waits for it, and lets it end.
+    private func parktest(
+        _ script: String, limit: Duration, _ children: Children, _ settings: Settings, steps: [Step]
+    ) -> ParktestRun {
         var left = steps[...]
         var current: Step?
-        var looks = 0
-        /// In a row, with everything as it should be. An answer too many would come then.
+        /// In a row, with everything as it should be. Anything too early or too much would come then.
         var quietLooks = 0
+        let end = ContinuousClock.now + longestWait
+        var isLate = false
         return ParktestRun(
-            shell, ["-c", "trap '' INT; \(sayReady); \(waitUntilDone); \(script)"], limit: .seconds(600), settings: settings,
-            children: children, now: { self.time }, stillRuns: { self.answers += 1 }
+            shell, ["-c", "trap ': > \"\(asked)\"' INT; \(sayReady); \(waitUntilDone); \(script)"], limit: limit,
+            settings: settings, children: children, now: { self.time }, stillRuns: { self.answers += 1 }
         ) {
             usleep(20_000)
-            let isRight = current.map { answers == $0.answers && $0.isDone() } ?? isReady
+            guard !isLate else { return }
+            let isRight = isReady && wasAsked == (current?.isAsked ?? false) && answers == (current?.answers ?? 0)
             quietLooks = isRight ? quietLooks + 1 : 0
-            looks += 1
-            if looks == 1000 {
-                Issue.record("\(current?.name ?? "The start"): \(answers) answers, expected \(current?.answers ?? 0)")
-                left = []
+            if ContinuousClock.now >= end {
+                Issue.record("\(current?.name ?? "The start"): asked to stop: \(wasAsked), answers: \(answers)")
+                isLate = true
+                return finish()
             }
-            guard quietLooks == 10 || looks == 1000 else { return }
-            (looks, quietLooks) = (0, 0)
+            guard quietLooks == 5 else { return }
+            quietLooks = 0
             guard let next = left.popFirst() else { return finish() }
             current = next
             next.act()
@@ -197,25 +205,34 @@ import Testing
         let settings = try settings()
         let script = "trap 'echo returned; exit 2' INT; \(sayReady); \(waitForCtrlC)"
         let start = time
-        let result = parktest(script, limit: .seconds(600), Children(settings), settings) {
-            if isReady { time = start + .seconds(600) }
+        var looks = 0
+        let result = parktest(script, limit: .seconds(90), Children(settings), settings) {
+            guard isReady else { return }
+            looks += 1
+            // It would end here if it was asked too early.
+            time = start + .seconds(looks <= 10 ? 89 : 90)
         }
-        #expect(result.wasAskedToStop && !result.stoppedLate && answers == 0)
+        #expect(looks > 10 && result.wasAskedToStop && !result.stoppedLate && answers == 0)
         #expect(result.run.output == "returned\n" && result.run.status == 2)
     }
 
     /// It ends long after the time is over, and the check waits for it, whatever happens.
     @Test func c5_parktestIsNeverEndedByForceOrLeftAlone() throws {
-        let settings = try settings(stops: 300)
+        // Not the defaults, so that the check must use what it was given.
+        let settings = try settings(stops: 40)
         let children = Children(settings)
         let window = try children.start(URL(filePath: "/bin/sleep"), ["600"])
         defer { children.stopAll() }
         let sources = stopOnSignals(children, signals: [SIGWINCH]) {}
-        let result = parktest("kill -0 \(window.pid) && echo open; exit 1", children, settings, steps: [
-            Step(name: "The time is over", answers: 0) { self.time += .seconds(600) },
-            Step(name: "It does not stop in time", answers: 1) { self.time += .seconds(300) },
-            Step(name: "Ctrl-C", answers: 2) { kill(getpid(), SIGWINCH) },
-            Step(name: "It still does not stop", answers: 3) { self.time += .seconds(300) },
+        let script = "kill -0 \(window.pid) && echo open; exit 1"
+        let result = parktest(script, limit: .seconds(90), children, settings, steps: [
+            Step(name: "Just before the time is over", isAsked: false, answers: 0) { self.time += .seconds(89) },
+            Step(name: "The time is over", isAsked: true, answers: 0) { self.time += .seconds(1) },
+            Step(name: "Just before it is late", isAsked: true, answers: 0) { self.time += .seconds(39) },
+            Step(name: "It is late", isAsked: true, answers: 1) { self.time += .seconds(1) },
+            Step(name: "Ctrl-C", isAsked: true, answers: 2) { kill(getpid(), SIGWINCH) },
+            Step(name: "Just before it is late again", isAsked: true, answers: 2) { self.time += .seconds(39) },
+            Step(name: "It is late again", isAsked: true, answers: 3) { self.time += .seconds(1) },
         ])
         #expect(result.wasAskedToStop && result.stoppedLate && result.run.ended)
         #expect(result.run.output == "open\n" && result.run.status == 1)
@@ -228,10 +245,10 @@ import Testing
         let children = Children(settings)
         let sources = stopOnSignals(children, signals: [SIGURG]) {}
         let press = { _ = kill(getpid(), SIGURG) }
-        let result = parktest("exit 2", children, settings, steps: [
-            Step(name: "The first Ctrl-C", answers: 0, isDone: { children.areStopped }, act: press),
-            Step(name: "The second Ctrl-C", answers: 1, act: press),
-            Step(name: "The third Ctrl-C", answers: 2, act: press),
+        let result = parktest("exit 2", limit: .seconds(90), children, settings, steps: [
+            Step(name: "The first Ctrl-C", isAsked: true, answers: 0, act: press),
+            Step(name: "The second Ctrl-C", isAsked: true, answers: 1, act: press),
+            Step(name: "The third Ctrl-C", isAsked: true, answers: 2, act: press),
         ])
         #expect(result.run.output == "" && result.run.status == 2)
         #expect(!result.stoppedLate && !result.wasAskedToStop)
@@ -266,8 +283,8 @@ import Testing
         // A script in its own file, because `trap` needs quotes, too.
         let handler = folder.path + "/handler"
         try waitUntilDone.write(toFile: handler, atomically: true, encoding: .utf8)
-        let script = "trap '. \(handler); exit 2' INT; \(sayReady); \(waitForCtrlC)"
-        let parktest = try children.start(shell, ["-c", script], endsItself: true)
+        let script = "trap '. \"$1\"; exit 2' INT; \(sayReady); \(waitForCtrlC)"
+        let parktest = try children.start(shell, ["-c", script, "sh", handler], endsItself: true)
         #expect(wait { isReady })
         /// Each stop, when it begins and when it has ended.
         let stops = Mutex<[String]>([])
@@ -359,14 +376,26 @@ import Testing
         children.stopAll()
     }
 
-    @Test func c5_readsTheDisplaysThatParktestReads() {
-        var (active, connected): (UInt32, UInt32) = (0, 0)
-        #expect(CGGetActiveDisplayList(0, nil, &active) == .success)
-        #expect(CGGetOnlineDisplayList(0, nil, &connected) == .success)
+    /// One of the two lists of macOS, read without the code that is tested.
+    private func displays(_ list: (UInt32, UnsafeMutablePointer<CGDirectDisplayID>?, UnsafeMutablePointer<UInt32>) -> CGError) throws
+        -> [(frame: String, isParking: Bool)] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32)
+        var count: UInt32 = 0
+        try #require(list(UInt32(ids.count), &ids, &count) == .success)
+        return ids.prefix(Int(count)).map {
+            (CGDisplayBounds($0).debugDescription,
+                Screen.isParking(vendor: CGDisplayVendorNumber($0), product: CGDisplayModelNumber($0)))
+        }
+    }
+
+    @Test func c5_readsTheDisplaysThatParktestReads() throws {
+        let (active, connected) = (try displays(CGGetActiveDisplayList), try displays(CGGetOnlineDisplayList))
         // Without an active display, nothing would be compared.
-        #expect(active > 0)
-        let (frames, states) = (readDisplays(), readDisplayStates())
-        #expect(frames.count == Int(active) && states.count == Int(connected))
-        #expect(Set(states.map(\.frame.debugDescription)).isSuperset(of: frames.map(\.debugDescription)))
+        #expect(!active.isEmpty)
+        #expect(readDisplays().map(\.debugDescription) == active.map(\.frame))
+        let states = readDisplayStates().map(\.frame.debugDescription)
+        // Only the physical ones, because a parking display can be connected.
+        #expect(states == connected.filter { !$0.isParking }.map(\.frame))
+        #expect(Set(states).isSuperset(of: active.filter { !$0.isParking }.map(\.frame)))
     }
 }
