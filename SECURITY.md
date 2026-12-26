@@ -1,5 +1,7 @@
 # Security Policy
 
+**This is the policy of OmniWM, the original project.** OmniSpaceWM is an experimental remix of it, without support. Do not report problems of OmniSpaceWM to OmniWM.
+
 ## Supported versions
 
 Security fixes ship in the latest release on the [Releases page](https://github.com/OmniNull/OmniWM/releases). Older versions are not patched.

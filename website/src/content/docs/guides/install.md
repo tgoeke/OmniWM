@@ -5,6 +5,8 @@ sidebar:
   order: 2
 ---
 
+> This page installs OmniWM, the original project. To get OmniSpaceWM, its unofficial remix, [build it from source](https://github.com/tgoeke/OmniSpaceWM/blob/main/README.md#build-the-app).
+
 ## Requirements
 
 - macOS 26+ (Tahoe) on Apple Silicon

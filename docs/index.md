@@ -5,6 +5,8 @@ redirect_to: https://omniwm.app/
 
 # OmniWM Documentation
 
+> This is the documentation of OmniWM, the original project. For OmniSpaceWM, its unofficial remix, see the [OmniSpaceWM user guide](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/README.md).
+
 OmniWM is a tiling window manager for macOS with scrolling columns, BSP tiling, a Ghostty-powered quake terminal, a unified command palette, and IPC/CLI automation.
 
 The documentation now lives at [omniwm.app](https://omniwm.app) — user guides, feature docs, the configuration reference, the CLI & IPC reference, and the architecture guide, all searchable and community-editable from the `website/` directory of this repository.

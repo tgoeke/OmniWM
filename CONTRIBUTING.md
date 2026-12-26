@@ -113,7 +113,7 @@ The development commands do not install the official OmniWM. If you need it, fol
 
 ## Separate Settings and State
 
-OmniSpaceWM has one fixed identity, `works.summitcode.omnispacewm`, and its own storage directories. It never uses those of the official OmniWM:
+OmniSpaceWM has one fixed identity, `works.summitcode.omnispacewm`, and its own storage directories. It does not use those of the official OmniWM, with one exception: both apps use `~/Library/Application Support/com.barut.OmniWM/external-claims` for External Claims.
 
 | Data | Official OmniWM | OmniSpaceWM |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ OmniSpaceWM has one fixed identity, `works.summitcode.omnispacewm`, and its own 
 | Saved state | `~/.local/state/omniwm/` | `~/.local/state/omnispacewm/` |
 | Diagnostics | `~/.local/state/omniwm/diagnostics/` | `~/.local/state/omnispacewm/diagnostics/` |
 
-The helper copies no settings. To start with your OmniWM settings, copy `settings.luau` and any local helpers yourself. A build from this checkout and a downloaded OmniSpaceWM share the same settings and state.
+The helper copies no settings. To start with your OmniWM settings, copy `settings.luau` and any local helpers yourself. A build from this checkout and another build of OmniSpaceWM share the same settings and state.
 
 Absolute `XDG_CONFIG_HOME` and `XDG_STATE_HOME` values replace the corresponding base directories, with `omnispacewm` appended. Relative values are ignored. These variables must be available to the app process: a variable set only in a Terminal session is not automatically available to a Finder launch.
 
