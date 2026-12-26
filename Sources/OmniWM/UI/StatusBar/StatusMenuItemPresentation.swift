@@ -15,7 +15,7 @@ extension StatusMenuItem {
         case .advanced: "Advanced"
         case .diagnostics: "Diagnostics"
         case .helpLinks: "Help & Links"
-        case .sponsors: "Omni Sponsors"
+        case .sponsors: "OmniWM Sponsors"
         }
     }
 

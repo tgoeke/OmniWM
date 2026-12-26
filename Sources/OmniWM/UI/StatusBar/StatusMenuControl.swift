@@ -130,19 +130,19 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
         case .preventSleepEnabled:
             "Prevents idle display sleep while your user session is active. Manual sleep and closing the laptop lid still work."
         case .focusFollowsMouse:
-            "Focuses a managed window when the pointer enters it—no click needed. Choose whether OmniWM explicitly raises it in Settings, or hold Focus Lock to cross windows without changing focus."
+            "Focuses a managed window when the pointer enters it—no click needed. Choose whether OmniSpaceWM explicitly raises it in Settings, or hold Focus Lock to cross windows without changing focus."
         case .focusCrossesMonitorAtEdge:
-            "At the last window in any direction, Focus continues left, right, up, or down onto the adjacent display in OmniWM’s Routing Arrangement."
+            "At the last window in any direction, Focus continues left, right, up, or down onto the adjacent display in OmniSpaceWM’s Routing Arrangement."
         case .moveMouseToFocusedWindow:
-            "Moves the pointer into a window after OmniWM navigation changes focus. It stays put if already inside or the pointer caused the focus."
+            "Moves the pointer into a window after OmniSpaceWM navigation changes focus. It stays put if already inside or the pointer caused the focus."
         case .focusFollowsWindowToMonitor:
             "After moving a window or column to another workspace, switches there and keeps it focused. When off, you stay in the source workspace."
         case .moveCrossesMonitorAtEdge:
             "At a workspace edge, Move Window sends the focused window left, right, up, or down to the adjacent routed display and follows it."
         case .mouseWarpEnabled:
-            "Moves the pointer across matching display edges using OmniWM’s Routing Arrangement. Available only with multiple displays."
+            "Moves the pointer across matching display edges using OmniSpaceWM’s Routing Arrangement. Available only with multiple displays."
         case .hiddenBarEnabled:
-            "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniWM’s icon to reveal the hidden-icons bar."
+            "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniSpaceWM’s icon to reveal the hidden-icons bar."
         case .inactiveDimmingEnabled:
             "Dims every managed window except the focused one. Choose the direction, strength and excluded displays in Settings."
         }

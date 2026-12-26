@@ -257,12 +257,12 @@ struct StatusMenuFooterView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.isMenuItemVisible(.sponsors) {
-                MenuActionRow(icon: "sparkles", label: "Omni Sponsors") {
+                MenuActionRow(icon: "sparkles", label: "OmniWM Sponsors") {
                     model.openSponsors()
                 }
                 MenuDivider()
             }
-            MenuActionRow(icon: "power", label: "Quit OmniWM", isDestructive: true) {
+            MenuActionRow(icon: "power", label: "Quit OmniSpaceWM", isDestructive: true) {
                 model.quit()
             }
         }
@@ -395,13 +395,19 @@ struct StatusMenuHelpLinksView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MenuActionRow(icon: "sparkles", label: "Welcome to OmniWM") {
+            MenuActionRow(icon: "sparkles", label: "Welcome to OmniSpaceWM") {
                 model.openWelcome()
             }
-            MenuActionRow(icon: "link", label: "GitHub", isExternal: true) {
+            MenuActionRow(icon: "info.circle", label: "About OmniSpaceWM") {
+                model.openAbout()
+            }
+            MenuActionRow(icon: "link", label: "OmniSpaceWM on GitHub", isExternal: true) {
+                open("https://github.com/tgoeke/OmniSpaceWM")
+            }
+            MenuActionRow(icon: "link", label: "OmniWM on GitHub", isExternal: true) {
                 open("https://github.com/OmniNull/OmniWM")
             }
-            MenuActionRow(icon: "heart", label: "Sponsor on GitHub", isExternal: true) {
+            MenuActionRow(icon: "heart", label: "Sponsor OmniWM on GitHub", isExternal: true) {
                 open("https://github.com/sponsors/BarutSRB")
             }
         }

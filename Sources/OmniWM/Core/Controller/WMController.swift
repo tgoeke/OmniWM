@@ -201,6 +201,10 @@ final class WMController {
     }
 
     @ObservationIgnored
+    private(set) lazy var aboutWindowController =
+        OmniSpaceAboutWindowController(ownedWindowRegistry: ownedWindowRegistry)
+
+    @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
         motionPolicy: motionPolicy,
         ownedWindowRegistry: ownedWindowRegistry

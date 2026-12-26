@@ -6,7 +6,7 @@ import AppKit
 @MainActor
 enum OmniWMBrandMark {
     private static let statusTemplateSource = resourceImage(named: "OmniWMStatusTemplate", isTemplate: true)
-    private static let launchLockup = resourceImage(named: "OmniWMLaunchLockup", isTemplate: false)
+    private static let launchLockup = namedLockup(from: resourceImage(named: "OmniWMLaunchLockup", isTemplate: false))
     private static var statusTemplates: [CGFloat: NSImage] = [:]
 
     static func statusItemImage(pointSize: CGFloat) -> NSImage {
@@ -91,6 +91,37 @@ enum OmniWMBrandMark {
 
     static var launchLockupAspect: CGFloat {
         launchLockup.size.width / launchLockup.size.height
+    }
+
+    private static func namedLockup(from original: NSImage) -> NSImage {
+        let height = original.size.height
+        let name = NSAttributedString(string: OmniSpaceAbout.name, attributes: [
+            .font: NSFont.systemFont(ofSize: height * 0.5, weight: .semibold), .foregroundColor: NSColor.white
+        ])
+        let nameSize = name.size()
+        let markWidth = height * 1.08
+        var box = CGRect(x: 0, y: 0, width: ceil(markWidth + nameSize.width + height * 0.1), height: height)
+        let data = NSMutableData()
+        guard let consumer = CGDataConsumer(data: data),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil)
+        else {
+            fatalError("Unable to draw the launch lockup")
+        }
+        context.beginPDFPage(nil)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        context.saveGState()
+        context.clip(to: CGRect(x: 0, y: 0, width: height, height: height))
+        original.draw(in: CGRect(origin: .zero, size: original.size))
+        context.restoreGState()
+        name.draw(at: CGPoint(x: markWidth, y: (height - nameSize.height) / 2))
+        NSGraphicsContext.restoreGraphicsState()
+        context.endPDFPage()
+        context.closePDF()
+        guard let image = NSImage(data: data as Data), image.isValid else {
+            fatalError("Unable to draw the launch lockup")
+        }
+        return image
     }
 
     private static func resourceImage(named name: String, isTemplate: Bool) -> NSImage {

@@ -155,7 +155,7 @@ struct SponsorsView: View {
                     .font(.system(size: 22))
                     .foregroundStyle(sparkleGradient)
                     .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
-                Text("Omni Sponsors")
+                Text("OmniWM Sponsors")
                     .font(.system(size: 26, weight: .bold))
                 Image(systemName: "sparkles")
                     .font(.system(size: 22))
@@ -163,16 +163,16 @@ struct SponsorsView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
             }
 
-            Text("Thank you to our amazing supporters!")
+            Text("These people and companies support OmniWM, the project that OmniSpaceWM is based on.")
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
 
             Button(action: { openURL("https://github.com/sponsors/BarutSRB") }, label: {
-                Label("Become a Sponsor", systemImage: "heart.fill")
+                Label("Become an OmniWM Sponsor", systemImage: "heart.fill")
                     .font(.system(size: 13, weight: .semibold))
             })
             .buttonStyle(OmniGlassButtonStyle(isProminent: true))
-            .accessibilityLabel("Become a sponsor on GitHub")
+            .accessibilityLabel("Become an OmniWM sponsor on GitHub")
         }
         .padding(.horizontal, 28)
     }

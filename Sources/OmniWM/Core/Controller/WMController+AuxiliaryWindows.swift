@@ -276,6 +276,10 @@ extension WMController {
         clipboardHistoryService.updateConfiguration(clipboardHistoryConfiguration())
     }
 
+    func openAboutWindow() {
+        aboutWindowController.show()
+    }
+
     func openSponsorsWindow() {
         sponsorsWindowController.show()
     }

@@ -17,7 +17,7 @@ struct MenuHeader: View {
                 .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("OmniWM")
+                    Text("OmniSpaceWM")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color(nsColor: .labelColor))
                     Circle()

@@ -263,6 +263,10 @@ final class StatusMenuModel {
         controller?.commandHandler.openWelcome?()
     }
 
+    func openAbout() {
+        controller?.openAboutWindow()
+    }
+
     func openSponsors() {
         controller?.openSponsorsWindow()
     }
@@ -327,10 +331,10 @@ extension StatusMenuModel {
 
         let directoryURL = linkURL.deletingLastPathComponent()
         var message =
-            "OmniWM will create a symlink at \(linkURL.path) pointing to its bundled omniwmctl binary."
+            "OmniSpaceWM will create a symlink at \(linkURL.path) pointing to its bundled osctl binary."
         if !directoryOnPath {
             message +=
-                "\n\n\(directoryURL.path) is not currently in your PATH, so Terminal may not find `omniwmctl` until you add that directory."
+                "\n\n\(directoryURL.path) is not currently in your PATH, so Terminal may not find `osctl` until you add that directory."
         }
 
         guard confirmationAlertPresenter(
@@ -355,7 +359,7 @@ extension StatusMenuModel {
         guard let cliManager else { return }
         guard confirmationAlertPresenter(
             "Remove CLI from PATH?",
-            "OmniWM will remove the symlink it created for `omniwmctl`.",
+            "OmniSpaceWM will remove the symlink it created for `osctl`.",
             "Remove",
             "Cancel"
         ) else {
@@ -376,16 +380,16 @@ extension StatusMenuModel {
         case let .installed(linkURL, directoryOnPath),
              let .alreadyInstalled(linkURL, directoryOnPath):
             let state = directoryOnPath
-                ? "You can now run `omniwmctl` from Terminal."
+                ? "You can now run `osctl` from Terminal."
                 :
-                "Add \(linkURL.deletingLastPathComponent().path) to PATH before using `omniwmctl` in Terminal."
+                "Add \(linkURL.deletingLastPathComponent().path) to PATH before using `osctl` in Terminal."
             return "\(linkURL.path)\n\n\(state)"
         case let .homebrewManaged(linkURL):
-            return "Homebrew already manages `omniwmctl` at \(linkURL.path)."
+            return "Homebrew already manages `osctl` at \(linkURL.path)."
         case let .notInstalled(linkURL):
-            return "No OmniWM-managed CLI symlink was found at \(linkURL.path)."
+            return "No OmniSpaceWM-managed CLI symlink was found at \(linkURL.path)."
         case let .removed(linkURL):
-            return "Removed OmniWM's CLI symlink at \(linkURL.path)."
+            return "Removed OmniSpaceWM's CLI symlink at \(linkURL.path)."
         }
     }
 }
