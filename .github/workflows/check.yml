@@ -94,7 +94,7 @@ jobs:
 
       # With certificates made for this test, which only this machine trusts, and only here.
       - name: Try the signing
-        run: ./Scripts/check-signing.sh
+        run: ./Scripts/check-signing.sh full
 
       # From this commit. Its checksum is taken, and a release keeps the file, before the package is opened or installed.
       # The signing starts only if everything after this passes too.

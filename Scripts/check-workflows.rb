@@ -86,6 +86,9 @@ wrong("a check can be left out") unless conditions == [[needed[0][0], "inputs.re
   runs.(testing, "list-skipped-tests.sh") == last
 wrong("a failed command does not count") if [sign, draft, testing].any? { |job| job["steps"].any? { |step| step["run"].to_s =~ /\|\| *(true|:)(\s|$)/ } }
 
+# Without `full`, the script leaves out the package. It cannot tell by itself that this is a mistake.
+wrong("the signing is not tried in full") unless testing["steps"][needed[2][0]] == { "name" => "Try the signing", "run" => "./Scripts/check-signing.sh full" }
+
 order = [
   ["the tested checksum is not checked before the signing", "shasum -a 256 -c"],
   ["the tag is not checked again before the signing", "check-release.sh"],
@@ -120,8 +123,8 @@ wrong("the checksum of the draft is not that of the signed package") unless
 # Every limit of sign-package.sh together, so that it ends and deletes the keys before GitHub stops it.
 time = ->(name) { seconds(sign["env"][name]) }
 tries = sign["env"]["STAPLE_TRIES"].to_i
-# Ten commands, and a second try for the two that sign.
-signing = 12 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE")
+# Twelve commands, and a second try for the two that sign.
+signing = 14 * time.("SIGNING_LIMIT") + 2 * time.("SIGNING_PAUSE")
 apple = time.("NOTARY_SUBMIT") + time.("NOTARY_WAIT") + 3 * time.("NOTARY_ANSWER") + tries * time.("NOTARY_ANSWER") + (tries - 1) * time.("STAPLE_PAUSE")
 limits = with.map { |step| step["timeout-minutes"].to_i }
 wrong("the signing step ends before its commands do") unless limits[0] * 60 > signing

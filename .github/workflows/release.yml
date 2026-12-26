@@ -29,7 +29,7 @@ jobs:
     needs: check
     environment: release-signing
     # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
-    timeout-minutes: 95
+    timeout-minutes: 97
     runs-on: xcode-27
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
@@ -76,7 +76,7 @@ jobs:
 
       # `exec`, so that a cancelled run tells the script itself, which then deletes the keys.
       - name: Sign
-        timeout-minutes: 10
+        timeout-minutes: 12
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}

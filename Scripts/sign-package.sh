@@ -19,6 +19,7 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
 scripts="$(cd "$(dirname "$0")" && pwd)"
+source "$scripts/github-mac.sh"
 folder="${SIGNING_FOLDER:?}"
 [[ "$folder" == /* ]] || folder="$PWD/$folder"
 # This folder gets deleted, so it can be no other one by mistake.
@@ -111,6 +112,7 @@ open_keychain() {
     local file="$folder/certificates.p12" password identities kind
     local certificates="${DEVELOPER_ID_P12_BASE64:-}" p12_password="${DEVELOPER_ID_P12_PASSWORD:-}"
     unset DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD
+    [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]] || is_github_mac || fail "RUNNER_ENVIRONMENT names a machine of GitHub, and this is none."
     # Without a password, macOS would open a dialog.
     [[ -n "$certificates" && -n "$p12_password" ]] || fail "The certificates or their password are missing."
     [[ "$p12_password" != *$'\n'* ]] || fail "The password of the certificates has more than one line."
@@ -138,13 +140,9 @@ open_keychain() {
     fi
     # codesign looks for that one only in the keychains of this list. Deleting the keychain takes it off the list.
     # Only on GitHub's own machines, so that a test never changes the list of a real Mac.
-    if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
-        local list=() line
-        while IFS= read -r line; do
-            line="${line#*\"}"
-            list+=("${line%\"*}")
-        done < <(security list-keychains -d user)
-        security list-keychains -d user -s "$keychain" ${list[@]+"${list[@]}"}
+    if is_github_mac; then
+        read_keychains "$folder/output" || fail "The list of keychains could not be read, so it was not changed."
+        limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
     fi
 
     identities="$(security find-identity "$keychain" | grep -oE '[0-9A-F]{40} "Developer ID (Application|Installer): .*"' | sort -u)" ||

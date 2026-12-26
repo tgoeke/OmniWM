@@ -261,6 +261,32 @@ mkdir "$folder/mine"
 stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sign-package.sh clean
 [[ -e "$folder/mine" ]] || fail "it deleted another folder"
 
+echo "- What macOS trusts and its list of keychains change only on GitHub's machine, and only if the list could be read"
+source Scripts/github-mac.sh
+# Usage: github_mac ACTIONS ENVIRONMENT USER
+github_mac() { (user="$3"; id() { echo "$user"; }; GITHUB_ACTIONS="$1" RUNNER_ENVIRONMENT="$2"; is_github_mac); }
+github_mac true github-hosted runner || fail "it does not know GitHub's machine"
+for other in "false github-hosted runner" "true self-hosted runner" "true github-hosted person"; do
+    ! github_mac $other || fail "it takes this for GitHub's machine: $other"
+done
+# Both stop before they do anything, also if this check is broken: the package and the keys are missing.
+stops "full is only for" env RUNNER_ENVIRONMENT= Scripts/check-signing.sh full "$folder/none"
+stops "this is none" env GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg"
+no_key "another machine"
+# Usage: reads STATUS TEXT   With a stand-in for `security`.
+reads() {
+    (limited() { "$@"; }
+    security() { printf '%s' "$text"; return "$status"; }
+    status="$1" text="$2"
+    read_keychains "$folder/list" || exit 1
+    printf '%s\n' ${keychains[@]+"${keychains[@]}"})
+}
+[[ "$(reads 0 $'    "/a/login.keychain-db"\n    "/b/with space.keychain-db"\n')" == $'/a/login.keychain-db\n/b/with space.keychain-db' ]] ||
+    fail "it read another list"
+! reads 1 $'    "/a/login.keychain-db"\n' || fail "a failed read counts"
+! reads 0 "" || fail "an empty list counts"
+! reads 0 $'    "/a/login.keychain-db"\nerror\n' || fail "a list with something else counts"
+
 echo "- In the workflows, only the signing can reach the keys, only the draft can write, and no check is left out"
 workflows() { /usr/bin/ruby -ryaml Scripts/check-workflows.rb "$1"; }
 workflows .github/workflows
@@ -274,7 +300,7 @@ broken() {
 }
 broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
 broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
-broken release 's/timeout-minutes: 95/timeout-minutes: 94/' "the job ends before its steps do"
+broken release 's/timeout-minutes: 97/timeout-minutes: 96/' "the job ends before its steps do"
 broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
 broken release 's/^  contents: read/  contents: write/' "the token can do more"
 broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
@@ -305,6 +331,8 @@ broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'bra
 broken check 's/if: always\(\)/if: success()/' "a check can be left out"
 broken check 's/run: .*check-signing.sh/run: true/' "a check is missing"
 broken check 's/(check-signing.sh)/\1 || true/' "a failed command does not count"
+broken check 's/check-signing.sh full/check-signing.sh/' "the signing is not tried in full"
+broken check '/name: Try the signing/s/$/\n        env: { TRUST_WAIT: 1s }/' "the signing is not tried in full"
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"

@@ -39,7 +39,7 @@ A run can also fail after about 15 minutes with "The job was not acquired by Run
 | The build, with warnings as errors | Yes | Yes |
 | The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
 | Installing, updating and removing the package | Yes | Never |
-| `make check-signing`, which tries the signing with certificates made for the test | Yes | Yes, except signing the package itself |
+| `make check-signing`, which tries the signing with certificates made for the test | Yes, as `check-signing.sh full` | Yes, except signing the package itself |
 | `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
 
 The last step, "List what did not run", names every skipped test with its reason, or says that the tests did not start. One test is always skipped on GitHub, only to show that the list works.
