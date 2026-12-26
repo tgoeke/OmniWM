@@ -59,6 +59,9 @@ import Testing
 
     private func savedText() throws -> String { String(decoding: try #require(try folder.read()), as: UTF8.self) }
 
+    /// As an earlier version wrote it, so that the other rules are tested.
+    private func oldText() throws -> String { try withoutCheck(try #require(try folder.read())) }
+
     private static let tests: [ParkingCommand] = [
         .own(putBack: false), .apps(nil, putBack: false), .fightsBack(putBack: false), .reopens(putBack: false),
     ]
@@ -301,7 +304,7 @@ import Testing
     /// The window is still hidden, and only the command in the file has changed.
     @Test(arguments: ["own", "fights-back", "reopens"]) func c4_aChangedCommandIsDamage(_ command: String) throws {
         let mac = try crash()
-        let text = try savedText().replacing("\"apps\"", with: "\"\(command)\"")
+        let text = try oldText().replacing("\"apps\"", with: "\"\(command)\"")
         try write(text)
         let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
         #expect(test.isRefusal && test.lines[0].contains("damaged") && names == ["parktest-positions.json"])
@@ -330,7 +333,7 @@ import Testing
     /// Otherwise it would look like a restart, which needs no more attention.
     @Test(arguments: ["", "x", "6F6B3A52"]) func c4_aDamagedStartOfTheMacIsNoRestart(_ start: String) throws {
         let mac = try crash()
-        try write(try savedText().replacing(FakeParkingMac.start, with: start))
+        try write(try oldText().replacing(FakeParkingMac.start, with: start))
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("damaged"), "\(first.text)")
         for _ in 1...2 { #expect(restore(mac).status == 1) }
@@ -340,13 +343,40 @@ import Testing
     @Test(arguments: ["pid", "processStart"], ["-1", "0", "9000000000000000000"])
     func c4_anImpossibleProcessIsDamage(_ key: String, _ value: String) throws {
         let mac = try crash()
-        let text = try savedText()
+        let text = try oldText()
         let old = "\"\(key)\" : \(key == "pid" ? "1" : "1001")"
         try #require(text.contains(old))
         try write(text.replacing(old, with: "\"\(key)\" : \(value)"))
         let first = restore(mac)
         #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.text)")
         for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
+    }
+
+    /// Each result is possible, so only the checksum shows it. Without it, the window would seem to be closed or would go
+    /// to a wrong place, and its place would be forgotten.
+    @Test(arguments: [
+        ("\"processStart\" : 1001", "\"processStart\" : 1002"), ("\"pid\" : 1,", "\"pid\" : 7,"), ("\"number\" : 1,", "\"number\" : 7,"),
+        ("800", "801"), ("\"key 4\"", "\"key 5\""), ("\"Notes\"", "\"Private budget\""), ("\"check\" : \"", "\"check\" : \"A"),
+    ])
+    func c4_aPlausibleChangeIsDamage(_ old: String, _ new: String) throws {
+        let mac = try crash()
+        let (text, hidden) = (try savedText(), mac.frame(of: 1))
+        try #require(text.contains(old))
+        let changed = text.replacing(old, with: new)
+        try write(changed)
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && names.count == 1, "\(first.text)")
+        #expect(try String(contentsOfFile: folder.path + "/" + (try #require(names.first)), encoding: .utf8) == changed)
+        let second = restore(mac)
+        #expect(second.status == 1 && mac.actions.isEmpty && mac.frame(of: 1) == hidden)
+        // What somebody wrote into it is not repeated.
+        #expect(!(first.lines + second.lines + mac.messages).joined().contains("Private"))
+    }
+
+    @Test func c4_aFileWithoutAChecksumStillReturnsTheWindow() throws {
+        let mac = try crash()
+        try write(try oldText())
+        #expect(restore(mac).status == 0 && mac.frame(of: 1) == place && names == [])
     }
 
     /// The second window would seem to be closed, although both are hidden.
@@ -433,6 +463,19 @@ import Testing
         #expect(before != [] && identity(path) == before && names == ["parktest-positions.json"])
     }
 
+    /// The owner moves the file away while `restore` waits. It is not written again, and its end is not taken for success.
+    @Test(arguments: [true, false]) func c5_aFileThatIsMovedAwayIsNotWrittenAgain(isLeft: Bool) throws {
+        let mac = try crash()
+        if isLeft { mac.ignoresMoves = [1] }
+        let (path, moved) = (folder.file, root.path + "/moved.json")
+        mac.after(.seconds(1)) { rename(path, moved) }
+        let report = restore(mac)
+        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)) && !report.text.contains("Still saved"), "\(report.text)")
+        #expect(names == [] && FileManager.default.fileExists(atPath: moved))
+        // It was moved on purpose, so the next one starts anew.
+        #expect(restore(mac).status == 0)
+    }
+
     /// Another program sets it aside between the two looks of `restore`.
     @Test(arguments: [true, false]) func c4_seesAFileThatIsSetAsideMeanwhile(_ isDamaged: Bool) throws {
         let mac = try crash()
@@ -463,19 +506,6 @@ import Testing
         for _ in 1...2 {
             let report = restore(mac)
             #expect(report.status == 2 && !report.text.contains("nothing to restore") && report.text.contains("link"), "\(report.text)")
-    /// The owner moves the file away while `restore` waits. It is not written again, and its end is not taken for success.
-    @Test(arguments: [true, false]) func c5_aFileThatIsMovedAwayIsNotWrittenAgain(isLeft: Bool) throws {
-        let mac = try crash()
-        if isLeft { mac.ignoresMoves = [1] }
-        let (path, moved) = (folder.file, root.path + "/moved.json")
-        mac.after(.seconds(1)) { rename(path, moved) }
-        let report = restore(mac)
-        #expect(report.status == 1 && report.lines.contains(.savedReplaced(path)) && !report.text.contains("Still saved"), "\(report.text)")
-        #expect(names == [] && FileManager.default.fileExists(atPath: moved))
-        // It was moved on purpose, so the next one starts anew.
-        #expect(restore(mac).status == 0)
-    }
-
             #expect(try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run().isRefusal)
         }
         #expect(identity(other + "/parktest-positions.json") == before && mac.actions.isEmpty)
@@ -510,4 +540,11 @@ import Testing
         }
         #expect(names == ["parktest-positions.json"] && mac.actions.isEmpty)
     }
+}
+
+/// A saved file without its checksum.
+func withoutCheck(_ data: Data) throws -> String {
+    let text = String(decoding: data, as: UTF8.self)
+    let line = try #require(text.firstMatch(of: /\ *"check" : "[^"]*",\n/))
+    return text.replacingCharacters(in: line.range, with: "")
 }

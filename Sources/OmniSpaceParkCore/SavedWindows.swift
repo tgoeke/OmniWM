@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 import TestAppCore
 
@@ -38,6 +39,9 @@ struct SavedWindows: Codable, Equatable, Sendable {
     var macStart: String
     var displays: [Display]
     var windows: [Window]
+    /// The checksum of everything else, only in the file. One wrong digit can make an open window seem closed, and its
+    /// place would be forgotten. Earlier versions wrote none.
+    private var check: String?
 
     /// The windows of every other command close with it.
     var needsRestoring: Bool { command == .apps }
@@ -73,6 +77,19 @@ struct SavedWindows: Codable, Equatable, Sendable {
     }
 
     func encoded() throws -> Data {
+        var checked = self
+        checked.check = try checksum()
+        return try checked.json()
+    }
+
+    /// Of what was understood, so spaces do not matter.
+    private func checksum() throws -> String {
+        var unchecked = self
+        unchecked.check = nil
+        return Data(SHA256.hash(data: try unchecked.json())).base64EncodedString()
+    }
+
+    private func json() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -103,9 +120,11 @@ struct SavedWindows: Codable, Equatable, Sendable {
             // One process has one start.
             Set(saved.windows.map(\.pid)).count == Set(saved.windows.map { [Int($0.pid), $0.processStart] }).count,
             // Any other text would look like a restart of the Mac.
-            UUID(uuidString: saved.macStart) != nil, saved.isConsistent
+            UUID(uuidString: saved.macStart) != nil, saved.isConsistent,
+            saved.check == nil || saved.check == (try? saved.checksum())
         else { return nil }
         self = saved
+        check = nil
     }
 
     init(command: Command, time: Date, macStart: String, displays: [ConnectedDisplay], windows: [Window]) {

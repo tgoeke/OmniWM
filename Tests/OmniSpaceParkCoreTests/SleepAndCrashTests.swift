@@ -452,7 +452,7 @@ import Testing
     @Test func c5_savesOnlyWhatIsNeeded() throws {
         _ = try run()
         let file = try #require(JSONSerialization.jsonObject(with: mac.saves[0]) as? [String: Any])
-        #expect(Set(file.keys) == ["version", "command", "time", "macStart", "displays", "windows"])
+        #expect(Set(file.keys) == ["version", "command", "time", "macStart", "displays", "windows", "check"])
         let windows = try #require(file["windows"] as? [[String: Any]])
         #expect(Set(windows[0].keys) == ["application", "pid", "processStart", "number", "frame"])
         let displays = try #require(file["displays"] as? [[String: Any]])
@@ -1068,7 +1068,8 @@ import Testing
 
     @Test func c9_setsADamagedFileAside() throws {
         let good = try #require(try crash().saved)
-        let text = String(decoding: good, as: UTF8.self)
+        // Without a checksum, as from an earlier version, so that the other rules find the damage.
+        let text = try withoutCheck(good)
         let damaged = [
             Data(), Data("{}".utf8), good.prefix(good.count / 2), Data(text.replacing("\"version\" : 2", with: "\"version\" : 2.5").utf8),
             Data(text.replacing("800", with: "-800").utf8), Data(text.replacing("800", with: "1e300").utf8),
@@ -1230,7 +1231,6 @@ import Testing
         #expect(try saved(crashed).windows.count == 2)
     }
 
-    // MARK: 11 and other refusals
     // MARK: A window manager is opened during restore
 
     @Test func movesNothingIfAWindowManagerIsOpenedDuringTheWait() throws {
@@ -1257,6 +1257,7 @@ import Testing
         #expect(crashed.requestCount == 1 && crashed.movedWindows == [1] && crashed.saved == before)
     }
 
+    // MARK: 11 and other refusals
 
     @Test func c11_explainsAMissingPermission() throws {
         let crashed = try crash()
