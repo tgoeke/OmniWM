@@ -6,7 +6,7 @@ public struct Status: Equatable, Sendable {
 
     public var recorderPid: Int32?
     public var agent: LaunchAgent.State
-    public var omniwm: Result<OmniVersion, OmniFailure>
+    public var omniwm: Result<OmniSpaceVersion, OmniSpaceFailure>
     public var journalPath: String
     /// Ages in milliseconds.
     public var lastRecordAge: Int64?
@@ -17,7 +17,7 @@ public struct Status: Equatable, Sendable {
     public var skippedLines: Int
     public var journalError: Bool
 
-    public static func collect(directory: URL, agent: LaunchAgent, locator: any OmniLocating, client: OmniClient, now: Int64) -> Status {
+    public static func collect(directory: URL, agent: LaunchAgent, locator: any OmniSpaceLocating, client: OmniSpaceClient, now: Int64) -> Status {
         let omniwm = locator.locate().map(client.version) ?? .failure(.notRunning)
         var status = Status(recorderPid: RecorderLock.holder(directory: directory), agent: agent.state, omniwm: omniwm,
                             journalPath: directory.appendingPathComponent(Journal.currentName).path, lastMissing: [], skippedLines: 0, journalError: false)

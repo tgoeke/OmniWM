@@ -15,8 +15,8 @@ public final class Recorder {
     /// What is known about the running OmniWM, for the `start` record.
     public struct Facts: Equatable, Sendable {
         public var bundleId: String?
-        public var version: OmniVersion?
-        public init(bundleId: String? = nil, version: OmniVersion? = nil) { (self.bundleId, self.version) = (bundleId, version) }
+        public var version: OmniSpaceVersion?
+        public init(bundleId: String? = nil, version: OmniSpaceVersion? = nil) { (self.bundleId, self.version) = (bundleId, version) }
     }
 
     private let clock: RecorderClock
@@ -37,7 +37,7 @@ public final class Recorder {
     /// Earliest uptime at which to look again although nothing may have changed.
     private var followUpAt: Int64?
     private var isUrgent = true
-    private var outage: (from: Int64, reason: OmniFailure)?
+    private var outage: (from: Int64, reason: OmniSpaceFailure)?
     private var journalFailing = false
 
     public init(clock: RecorderClock, snapshots: any SnapshotTaking, journal: any JournalAppending, facts: @escaping () -> Facts,

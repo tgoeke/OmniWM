@@ -24,7 +24,7 @@ public enum RecorderInput: Equatable, Sendable {
     /// Something in OmniWM or the session changed. Only a hint: it carries no content.
     case event
     case connected
-    case disconnected(OmniFailure)
+    case disconnected(OmniSpaceFailure)
 }
 
 public protocol JournalAppending: Sendable {

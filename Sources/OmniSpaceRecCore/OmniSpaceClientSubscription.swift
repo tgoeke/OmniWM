@@ -7,7 +7,7 @@ struct Backoff {
 
     /// A connection that lasted is evidence of health, so only then does the delay start over. A connection that drops
     /// at once keeps backing off.
-    mutating func delay(after failure: OmniFailure, connectedForMs: Int64?) -> Int {
+    mutating func delay(after failure: OmniSpaceFailure, connectedForMs: Int64?) -> Int {
         if failure == .invalidArguments { return Self.maximumMs }
         if let connectedForMs, connectedForMs >= Int64(Self.maximumMs) { nextMs = 1000 }
         defer { nextMs = min(nextMs * 2, Self.maximumMs) }
@@ -19,7 +19,7 @@ struct Backoff {
 public final class SubscriptionSupervisor {
     static let startTimeoutMs = 10_000
 
-    private let locator: any OmniLocating
+    private let locator: any OmniSpaceLocating
     private let runner: any ProcessRunning
     private let cancel: Cancellation
     private let uptime: () -> Int64
@@ -28,7 +28,7 @@ public final class SubscriptionSupervisor {
     private let post: (RecorderInput) -> Void
     private var backoff = Backoff()
 
-    public init(locator: any OmniLocating, runner: any ProcessRunning, cancel: Cancellation, uptime: @escaping () -> Int64,
+    public init(locator: any OmniSpaceLocating, runner: any ProcessRunning, cancel: Cancellation, uptime: @escaping () -> Int64,
                 sleep: @escaping (Int) -> Void, log: @escaping (String) -> Void, post: @escaping (RecorderInput) -> Void) {
         (self.locator, self.runner, self.cancel, self.uptime) = (locator, runner, cancel, uptime)
         (self.sleep, self.log, self.post) = (sleep, log, post)
@@ -44,12 +44,12 @@ public final class SubscriptionSupervisor {
         }
     }
 
-    private func connectOnce() -> (OmniFailure, Int64?) {
+    private func connectOnce() -> (OmniSpaceFailure, Int64?) {
         guard let location = locator.locate() else { return (.notRunning, nil) }
         var lines = LineSplitter()
         var connectedAt: Int64?
         var code: String?
-        let end = runner.stream(location.cliPath, OmniClient.subscription, startTimeoutMs: Self.startTimeoutMs, cancel: cancel) { chunk in
+        let end = runner.stream(location.cliPath, OmniSpaceClient.subscription, startTimeoutMs: Self.startTimeoutMs, cancel: cancel) { chunk in
             lines.add(chunk) { line in
                 // Only the header is decoded; the payload can contain titles and is dropped here.
                 let header = line.flatMap(Decoding.header)
@@ -63,6 +63,6 @@ public final class SubscriptionSupervisor {
             }
             return connectedAt != nil
         }
-        return (OmniFailure.from(end, code: code) ?? .streamEnded, connectedAt.map { uptime() - $0 })
+        return (OmniSpaceFailure.from(end, code: code) ?? .streamEnded, connectedAt.map { uptime() - $0 })
     }
 }

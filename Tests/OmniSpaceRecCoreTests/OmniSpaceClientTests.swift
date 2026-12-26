@@ -4,8 +4,8 @@ import Testing
 @testable import OmniSpaceRecCore
 
 /// All inputs are synthetic.
-@Suite struct OmniClientTests {
-    let location: OmniLocation
+@Suite struct OmniSpaceClientTests {
+    let location: OmniSpaceLocation
     let fake: FakeCLI
     init() throws {
         fake = try FakeCLI()
@@ -13,7 +13,7 @@ import Testing
     }
 
     @Test func readsAllThreeQueriesAndVersion() throws {
-        let client = OmniClient(timeoutMs: 10_000)
+        let client = OmniSpaceClient(timeoutMs: 10_000)
         let windows = try client.windows(location).get()
         #expect(windows.map(\.windowId) == [11, 12, 13])
         #expect(windows[0].bundleId == "com.example.editor" && !windows[0].isHosted && windows[0].display == "display:1" && windows[0].workspace == "1")
@@ -21,24 +21,24 @@ import Testing
         #expect(windows[2].bundleId == nil && windows[2].hiddenReason == "unknown" && windows[2].frame == nil)
         #expect(try client.displays(location).get().first?.activeWorkspace == "1")
         #expect(try client.workspaces(location).get().first?.layout == "niri")
-        #expect(try client.version(location).get() == OmniVersion(version: "0.9.6+abc1234", protocolVersion: 25))
+        #expect(try client.version(location).get() == OmniSpaceVersion(version: "0.9.6+abc1234", protocolVersion: 25))
         #expect(!fake.calls.joined().contains("title") && !fake.calls.joined().contains("externally-claimed"))
     }
 
-    @Test(arguments: [("rejected", OmniFailure.rejected), ("mismatch", .protocolMismatch), ("unauthorized", .unauthorized), ("down", .transport),
+    @Test(arguments: [("rejected", OmniSpaceFailure.rejected), ("mismatch", .protocolMismatch), ("unauthorized", .unauthorized), ("down", .transport),
                       ("invalid", .invalidArguments), ("internal", .internalError), ("crash", .crashed), ("truncated", .unreadableOutput)])
-    func reportsFailuresAsFixedCodes(mode: String, expected: OmniFailure) throws {
+    func reportsFailuresAsFixedCodes(mode: String, expected: OmniSpaceFailure) throws {
         try fake.set(mode: mode)
-        #expect(OmniClient(timeoutMs: 10_000).windows(location) == .failure(expected))
+        #expect(OmniSpaceClient(timeoutMs: 10_000).windows(location) == .failure(expected))
     }
 
     @Test func missingExecutable() {
-        #expect(OmniClient(timeoutMs: 1000).windows(OmniLocation(cliPath: "/nonexistent/omniwmctl")) == .failure(.cannotStart))
+        #expect(OmniSpaceClient(timeoutMs: 1000).windows(OmniSpaceLocation(cliPath: "/nonexistent/omniwmctl")) == .failure(.cannotStart))
     }
 
     @Test func hugeOutputDoesNotDeadlock() throws {
         try fake.set(mode: "huge")
-        #expect(try OmniClient(timeoutMs: 30_000).windows(location).get().count == 5000)
+        #expect(try OmniSpaceClient(timeoutMs: 30_000).windows(location).get().count == 5000)
     }
 
     @Test func endlessOutputIsCutOff() {
@@ -48,7 +48,7 @@ import Testing
     @Test func hungCLIIsKilledAtTheTimeout() throws {
         try fake.set(mode: "hung")
         let start = SystemClock.uptimeMs()
-        #expect(OmniClient(timeoutMs: 200).windows(location) == .failure(.timedOut))
+        #expect(OmniSpaceClient(timeoutMs: 200).windows(location) == .failure(.timedOut))
         #expect(SystemClock.uptimeMs() - start < 5000)
     }
 
@@ -56,7 +56,7 @@ import Testing
         try fake.set(mode: "hung")
         let cancel = Cancellation()
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { cancel.cancel() }
-        #expect(OmniClient(timeoutMs: 60_000, cancel: cancel).windows(location) == .failure(.cancelled))
+        #expect(OmniSpaceClient(timeoutMs: 60_000, cancel: cancel).windows(location) == .failure(.cancelled))
     }
 
     @Test func toleratesMissingFieldsAndUnknownValues() {
@@ -138,10 +138,10 @@ import Testing
     }
 
     @Test func joinsSourcesByWindowNumber() throws {
-        let snapshot = Snapshotter(locator: try FakeCLI(), client: OmniClient(timeoutMs: 10_000), windowServer: FixedWindowServer.synthetic, conditions: FixedConditions()).take()
+        let snapshot = Snapshotter(locator: try FakeCLI(), client: OmniSpaceClient(timeoutMs: 10_000), windowServer: FixedWindowServer.synthetic, conditions: FixedConditions()).take()
         #expect(snapshot.unavailable == [])
         #expect(snapshot.windows.map { $0.cg != nil } == [true, false, false])
-        let stopped = Snapshotter(locator: NothingRunning(), client: OmniClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions()).take()
+        let stopped = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions()).take()
         #expect(stopped.unavailable == ["windows", "displays", "workspaces", "coreGraphics"])
     }
 

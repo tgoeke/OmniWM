@@ -16,8 +16,8 @@ public enum Marker {
     /// Leaves room for process start and the journal write within the one-second limit.
     public static let queryTimeoutMs = 600
 
-    public static func liveSnapshots(locator: any OmniLocating = RunningAppLocator()) -> Snapshotter {
-        Snapshotter(locator: locator, client: OmniClient(timeoutMs: queryTimeoutMs), windowServer: CoreGraphicsSource(),
+    public static func liveSnapshots(locator: any OmniSpaceLocating = RunningAppLocator()) -> Snapshotter {
+        Snapshotter(locator: locator, client: OmniSpaceClient(timeoutMs: queryTimeoutMs), windowServer: CoreGraphicsSource(),
                     conditions: SessionConditions(tracksChanges: false), recordsUnmanagedWindows: true)
     }
 

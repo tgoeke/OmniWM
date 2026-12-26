@@ -38,7 +38,7 @@ final class RecorderLock {
 public enum RecorderDaemon {
     static let queryTimeoutMs = 2000
 
-    @MainActor public static func run(directory: URL, locator: any OmniLocating = RunningAppLocator(), log: @escaping @Sendable (String) -> Void) throws -> Never {
+    @MainActor public static func run(directory: URL, locator: any OmniSpaceLocating = RunningAppLocator(), log: @escaping @Sendable (String) -> Void) throws -> Never {
         let lock = try RecorderLock(directory: directory)
         let journal = try Journal(directory: directory)
         let cancel = Cancellation()
@@ -58,7 +58,7 @@ public enum RecorderDaemon {
             signals.append(source)
         }
 
-        let client = OmniClient(timeoutMs: queryTimeoutMs, cancel: cancel)
+        let client = OmniSpaceClient(timeoutMs: queryTimeoutMs, cancel: cancel)
         Thread.detachNewThread {
             SubscriptionSupervisor(locator: locator, runner: ChildProcessRunner(), cancel: cancel, uptime: SystemClock.uptimeMs,
                                    sleep: cancel.wait(milliseconds:), log: log, post: inbox.post).run()

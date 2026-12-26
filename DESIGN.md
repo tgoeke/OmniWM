@@ -10,7 +10,7 @@ Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must
 
 | Area | Files in `Sources/OmniSpaceRecCore` |
 | --- | --- |
-| Recorder | `Decoding*`, `OmniClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/osrec/*` |
+| Recorder | `Decoding*`, `OmniSpaceClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/osrec/*` |
 | Doctor | `Geometry*`, `AnomalyEvaluator*`, `Journal*`, `DiffCodec*`, `Doctor*` |
 
 ## Privacy

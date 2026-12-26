@@ -136,7 +136,7 @@ import Testing
 @Suite struct MarkerAndStatusTests {
     @Test func marksWithNoEvidenceAtAll() throws {
         let journal = MemoryJournal()
-        let nothing = Snapshotter(locator: NothingRunning(), client: OmniClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions())
+        let nothing = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), windowServer: FixedWindowServer(result: nil), conditions: FixedConditions())
         let result = try Marker.mark(source: "hot\nkey" + String(repeating: "x", count: 100), snapshots: nothing, journal: journal)
         #expect(!result.snapshotAvailable && result.missing.count == 4)
         #expect(journal.kinds == [.mark] && journal.records[0].source?.count == 64 && journal.records[0].source?.hasPrefix("hotkey") == true)
@@ -144,7 +144,7 @@ import Testing
 
     @Test func marksWithCoreGraphicsOnly() throws {
         let journal = MemoryJournal()
-        let partial = Snapshotter(locator: NothingRunning(), client: OmniClient(timeoutMs: 10), windowServer: FixedWindowServer.synthetic,
+        let partial = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10), windowServer: FixedWindowServer.synthetic,
                                   conditions: FixedConditions(), recordsUnmanagedWindows: true, bundleId: { "com.example.\($0)" })
         let result = try Marker.mark(source: nil, snapshots: partial, journal: journal)
         #expect(result.snapshotAvailable && journal.kinds == [.mark, .snapshot])
@@ -155,8 +155,8 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-status-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let agent = LaunchAgent(folder: folder.appendingPathComponent("agents"), runner: ScriptedRunner { _ in .exited(1) })
-        func status(_ locator: any OmniLocating, now: Int64) -> Status {
-            Status.collect(directory: folder, agent: agent, locator: locator, client: OmniClient(timeoutMs: 10_000), now: now)
+        func status(_ locator: any OmniSpaceLocating, now: Int64) -> Status {
+            Status.collect(directory: folder, agent: agent, locator: locator, client: OmniSpaceClient(timeoutMs: 10_000), now: now)
         }
         let stopped = status(NothingRunning(), now: 0)
         #expect(!stopped.isHealthy && stopped.text.contains("not running") && stopped.text.contains("omniwm_not_running"))

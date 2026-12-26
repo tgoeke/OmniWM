@@ -8,8 +8,8 @@ public protocol SnapshotTaking: Sendable {
 
 /// Queries OmniWM and Core Graphics at the same time and joins the results by window number.
 public struct Snapshotter: SnapshotTaking {
-    let locator: any OmniLocating
-    let client: OmniClient
+    let locator: any OmniSpaceLocating
+    let client: OmniSpaceClient
     let windowServer: any WindowServerReading
     let conditions: any ConditionsReading
     let now: @Sendable () -> Int64
@@ -17,7 +17,7 @@ public struct Snapshotter: SnapshotTaking {
     let recordsUnmanagedWindows: Bool
     let bundleId: @Sendable (Int32) -> String?
 
-    public init(locator: any OmniLocating, client: OmniClient, windowServer: any WindowServerReading, conditions: any ConditionsReading,
+    public init(locator: any OmniSpaceLocating, client: OmniSpaceClient, windowServer: any WindowServerReading, conditions: any ConditionsReading,
                 now: @escaping @Sendable () -> Int64 = SystemClock.wallMs, recordsUnmanagedWindows: Bool = false,
                 bundleId: @escaping @Sendable (Int32) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }) {
         (self.locator, self.client, self.windowServer, self.conditions) = (locator, client, windowServer, conditions)

@@ -114,7 +114,7 @@ do {
     case "status":
         expectNoArguments()
         let status = Status.collect(directory: directory, agent: LaunchAgent(folder: LaunchAgent.defaultFolder()), locator: RunningAppLocator(),
-                                    client: OmniClient(timeoutMs: 2000), now: SystemClock.wallMs())
+                                    client: OmniSpaceClient(timeoutMs: 2000), now: SystemClock.wallMs())
         print(status.text)
         exit(status.isHealthy ? 0 : 1)
     case "install":

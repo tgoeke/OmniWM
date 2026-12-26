@@ -50,12 +50,12 @@ enum Decoding {
         return result.isEmpty && !items.isEmpty ? nil : result
     }
 
-    static func version(_ data: Data) -> OmniVersion? {
+    static func version(_ data: Data) -> OmniSpaceVersion? {
         guard let body = payload(VersionPayload.self, data), body.appVersion != nil || body.protocolVersion != nil else { return nil }
         // Every current baseline reports the same app version, so the commit is what identifies a build.
         let commit = identifier(body.gitHash)
         let version = identifier(body.appVersion).map { base in commit.map { "\(base)+\($0)" } ?? base }
-        return OmniVersion(version: version, protocolVersion: body.protocolVersion)
+        return OmniSpaceVersion(version: version, protocolVersion: body.protocolVersion)
     }
 
     struct Header: Decodable, Equatable {

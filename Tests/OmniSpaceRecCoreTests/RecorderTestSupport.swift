@@ -3,7 +3,7 @@ import Synchronization
 @testable import OmniSpaceRecCore
 
 /// The synthetic CLI from Fixtures, installed in its own temporary folder.
-final class FakeCLI: Sendable, OmniLocating {
+final class FakeCLI: Sendable, OmniSpaceLocating {
     static let pid: Int32 = 900
     let folder: URL
     let path: String
@@ -33,10 +33,10 @@ final class FakeCLI: Sendable, OmniLocating {
     var calls: [String] {
         ((try? String(contentsOf: folder.appendingPathComponent("calls"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
-    func locate() -> OmniLocation? { OmniLocation(cliPath: path, bundleId: "com.barut.OmniWM", pid: hasPid ? Self.pid : nil) }
+    func locate() -> OmniSpaceLocation? { OmniSpaceLocation(cliPath: path, bundleId: "com.barut.OmniWM", pid: hasPid ? Self.pid : nil) }
 }
 
-struct NothingRunning: OmniLocating { func locate() -> OmniLocation? { nil } }
+struct NothingRunning: OmniSpaceLocating { func locate() -> OmniSpaceLocation? { nil } }
 
 struct FixedWindowServer: WindowServerReading {
     var result: WindowServerCapture?

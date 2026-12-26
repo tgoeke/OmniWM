@@ -169,7 +169,7 @@ import Testing
 
 @Suite struct SubscriptionSupervisorTests {
     /// Runs until the given number of delays has been requested. The delays themselves are only recorded.
-    func run(_ locator: any OmniLocating, _ runner: any ProcessRunning, attempts: Int) -> (delays: [Int], inputs: [RecorderInput], logs: Int) {
+    func run(_ locator: any OmniSpaceLocating, _ runner: any ProcessRunning, attempts: Int) -> (delays: [Int], inputs: [RecorderInput], logs: Int) {
         let cancel = Cancellation()
         var delays: [Int] = [], inputs: [RecorderInput] = [], logs = 0
         SubscriptionSupervisor(locator: locator, runner: runner, cancel: cancel, uptime: { 0 }, sleep: {
@@ -185,9 +185,9 @@ import Testing
         #expect(result.inputs == Array(repeating: .disconnected(.notRunning), count: 7))
     }
 
-    @Test(arguments: [("rejected", OmniFailure.rejected, 1000), ("mismatch", .protocolMismatch, 1000), ("unauthorized", .unauthorized, 1000),
+    @Test(arguments: [("rejected", OmniSpaceFailure.rejected, 1000), ("mismatch", .protocolMismatch, 1000), ("unauthorized", .unauthorized, 1000),
                       ("down", .transport, 1000), ("invalid", .invalidArguments, 30_000)])
-    func handlesEveryExitCode(mode: String, failure: OmniFailure, delay: Int) throws {
+    func handlesEveryExitCode(mode: String, failure: OmniSpaceFailure, delay: Int) throws {
         let result = run(try FakeCLI(mode: mode), ChildProcessRunner(), attempts: 1)
         #expect(result.delays == [delay] && result.inputs == [.disconnected(failure)])
         #expect(result.logs == (failure == .invalidArguments ? 1 : 0))
@@ -199,7 +199,7 @@ import Testing
         let result = run(fake, ChildProcessRunner(), attempts: 2)
         #expect(result.inputs == [.connected, .disconnected(.transport), .connected, .disconnected(.transport)])
         #expect(result.delays == [1000, 2000], "a connection that drops at once must keep backing off")
-        #expect(fake.calls == Array(repeating: OmniClient.subscription.joined(separator: " "), count: 2))
+        #expect(fake.calls == Array(repeating: OmniSpaceClient.subscription.joined(separator: " "), count: 2))
     }
 
     @Test func backoffStartsOverAfterALastingConnection() {
