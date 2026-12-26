@@ -105,13 +105,18 @@ public final class Journal: Sendable {
 
     /// Fails if either file holds a record in format version 1. A missing folder is fine and is not created.
     private static func refuseOldFormat(in directory: URL) throws {
-        // As every version encodes it. Inside a string value, the quotation marks would be escaped.
-        let version1 = Data(#""schema":1,"#.utf8)
+        // As the recorder encodes it. Inside a string value, the quotation marks would be escaped.
+        let version1 = Data(#""schema":1,"#.utf8), current = Data("\"schema\":\(Record.currentSchema),".utf8), decoder = JSONDecoder()
         guard let dir = try JournalReader.existing({ try openDirectory(directory, create: false) }) else { return }
         for name in [previousName, currentName] {
             guard let file = try JournalReader.existing({ try openFile(name, in: dir, flags: O_RDONLY) }) else { continue }
             let content = try FileHandle(fileDescriptor: file.raw, closeOnDealloc: false).readToEnd() ?? Data()
-            if content.range(of: version1) != nil { throw JournalError.oldFormat }
+            for line in content.split(separator: 0x0A) {
+                // Decoding is slow, so it is only for lines that this version did not write. The first check also finds a cut-off line.
+                if line.range(of: version1) != nil || line.range(of: current) == nil && JournalReader.schema(of: line, decoder) == 1 {
+                    throw JournalError.oldFormat
+                }
+            }
         }
     }
 

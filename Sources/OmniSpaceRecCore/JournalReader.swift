@@ -84,8 +84,12 @@ enum JournalReader {
 
     /// Other versions can lack fields that this one needs, so only the version itself is read.
     private static func isOtherFormat(_ line: Data, _ decoder: JSONDecoder) -> Bool {
+        schema(of: line, decoder).map { $0 != Record.currentSchema } ?? false
+    }
+
+    static func schema(of line: Data, _ decoder: JSONDecoder) -> Int? {
         struct Version: Decodable { var schema: Int }
-        return (try? decoder.decode(Version.self, from: line)).map { $0.schema != Record.currentSchema } ?? false
+        return try? decoder.decode(Version.self, from: line).schema
     }
 
     private static func isUsable(_ r: Record) -> Bool {

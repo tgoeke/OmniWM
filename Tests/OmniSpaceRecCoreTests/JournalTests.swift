@@ -193,6 +193,18 @@ import Testing
         #expect(try Data(contentsOf: folder.current) == old)
     }
 
+    /// The fields can be in another order or spaced if another program has written the file again.
+    @Test(arguments: [#"{"kind":"mark","t":1000,"schema":1}"#, #"{ "schema" : 1, "t" : 1000 }"#])
+    func findsAnOldRecordInAnyNotation(line: String) throws {
+        let folder = try TemporaryFolder(), journal = try Journal(directory: folder.journal, maxBytes: 1)
+        _ = try journal.append([Synthetic.mark(1)])
+        let old = Data((line + "\n").utf8)
+        try old.write(to: folder.previous)
+        #expect(throws: JournalError.oldFormat) { try Journal(directory: folder.journal) }
+        #expect(throws: JournalError.oldFormat) { try journal.append([Synthetic.mark(2)]) }
+        #expect(try Data(contentsOf: folder.previous) == old)
+    }
+
     @Test func textThatLooksLikeTheOldFormatIsHarmless() throws {
         let folder = try TemporaryFolder()
         _ = try Journal(directory: folder.journal).append([Synthetic.mark(1, source: #""schema":1,"#)])
