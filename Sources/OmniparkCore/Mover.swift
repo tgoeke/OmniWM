@@ -30,6 +30,9 @@ final class Mover: Sendable {
     private let deadline: Instant
     private let settle: Duration
     private let landings = Mutex<[Int: Landing]>([:])
+    private let forbiddenOnes = Mutex<Set<Application>>([])
+    /// Those that the terminal may not control any more.
+    var forbidden: Set<Application> { forbiddenOnes.withLock { $0 } }
 
     init(
         mac: any Mac, changes: DisplayChanges, displays: [Display], target: Display, all: Bool, deadline: Instant,
@@ -48,7 +51,10 @@ final class Mover: Sendable {
     func run(_ moves: [Move]) -> [Int: Landing] {
         let groups = Dictionary(grouping: moves, by: \.application)
         _ = runTogether(Array(groups.keys), until: deadline) { application in
-            try? self.move(groups[application] ?? [], of: application)
+            do { try self.move(groups[application] ?? [], of: application) } catch {
+                guard (error as? NoAnswer)?.isForbidden == true else { return }
+                self.forbiddenOnes.withLock { _ = $0.insert(application) }
+            }
         }
         return landings.withLock { $0 }
     }

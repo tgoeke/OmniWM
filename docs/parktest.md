@@ -72,6 +72,8 @@ parktest own
 | `settings` | Lists every [setting](settings.md). It changes nothing | No |
 | `log` | Prints the [log](parktest-logs.md) of the last run of `parktest` or `gather-windows`. It changes nothing | No |
 
+If the terminal may control only some applications, `parktest` says that the others did not answer.
+
 | Option | For | What It Does |
 | --- | --- | --- |
 | `--hold MINUTES` | `own`, `apps` | Keeps the windows hidden for 1 to 60 minutes, a whole number, or until Ctrl-C. The time goes on while the Mac sleeps |

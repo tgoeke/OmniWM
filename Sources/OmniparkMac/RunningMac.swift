@@ -123,10 +123,17 @@ public final class RunningMac: Mac {
     private func look(
         at reference: AXUIElement, inHiddenApplication: Bool
     ) throws(NoAnswer) -> (kind: AppWindow.Kind, frame: CGRect)? {
-        guard let values = try read(
+        let values = try read(
             [kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen", kAXPositionAttribute, kAXSizeAttribute],
             of: reference)
-        else { return nil }
+        return try Self.window(values, inHiddenApplication: inHiddenApplication)
+    }
+
+    /// From the answer to `look`.
+    static func window(
+        _ values: [AnyObject]?, inHiddenApplication: Bool
+    ) throws(NoAnswer) -> (kind: AppWindow.Kind, frame: CGRect)? {
+        guard let values else { return nil }
         let subrole = values[0] as? String
         guard let frame = frame(position: values[3], size: values[4]) else {
             if subrole == kAXStandardWindowSubrole { throw NoAnswer() }
@@ -171,7 +178,7 @@ public final class RunningMac: Mac {
         limitWaiting(for: element)
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(element, kAXHiddenAttribute as CFString, &value)
-        if result == .cannotComplete { throw NoAnswer() }
+        try Self.confirmAnswer(result)
         return value as? Bool == true
     }
 
@@ -183,7 +190,7 @@ public final class RunningMac: Mac {
 
     public func frame(of window: Int) throws(NoAnswer) -> CGRect? {
         guard let values = try read([kAXPositionAttribute, kAXSizeAttribute], of: element(window)) else { return nil }
-        guard let frame = frame(position: values[0], size: values[1]) else { throw NoAnswer() }
+        guard let frame = Self.frame(position: values[0], size: values[1]) else { throw NoAnswer() }
         return frame
     }
 
@@ -199,8 +206,12 @@ public final class RunningMac: Mac {
 
     private func set(_ attribute: String, _ value: AXValue?, of window: Int) throws(NoAnswer) {
         guard let value else { return }
-        let result = AXUIElementSetAttributeValue(element(window), attribute as CFString, value)
-        if result == .cannotComplete { throw NoAnswer() }
+        try Self.confirmAnswer(AXUIElementSetAttributeValue(element(window), attribute as CFString, value))
+    }
+
+    /// Any other error is an answer too, and what the window did shows in its frame.
+    static func confirmAnswer(_ result: AXError) throws(NoAnswer) {
+        if result == .cannotComplete || result == .apiDisabled { throw NoAnswer(result) }
     }
 
     public func number(of window: Int) -> Int? { try? windowNumber(of: element(window)) }
@@ -216,26 +227,33 @@ public final class RunningMac: Mac {
     /// Reads several attributes with one request. Nil if the window has closed.
     private func read(_ attributes: [String], of element: AXUIElement) throws(NoAnswer) -> [AnyObject]? {
         var values: CFArray?
-        switch AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values) {
+        let result = AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values)
+        return try Self.values(values as? [AnyObject], result, count: attributes.count)
+    }
+
+    /// The request can succeed with an error in place of each value.
+    static func values(_ values: [AnyObject]?, _ result: AXError, count: Int) throws(NoAnswer) -> [AnyObject]? {
+        switch result {
         case .success: break
         case .invalidUIElement: return nil
         case let error: throw NoAnswer(error)
         }
-        guard let values = values as? [AnyObject], values.count == attributes.count else { throw NoAnswer() }
+        guard let values, values.count == count else { throw NoAnswer() }
         let errors = values.compactMap(error)
+        if errors.contains(.apiDisabled) { throw NoAnswer(.apiDisabled) }
         if errors.contains(.invalidUIElement) { return nil }
         if errors.contains(.cannotComplete) { throw NoAnswer() }
         return values
     }
 
     /// An attribute that could not be read has an error in place of its value.
-    private func error(_ value: AnyObject) -> AXError? {
+    private static func error(_ value: AnyObject) -> AXError? {
         var error = AXError.success
         guard let value = accessibilityValue(value), AXValueGetValue(value, .axError, &error) else { return nil }
         return error
     }
 
-    private func frame(position: AnyObject, size: AnyObject) -> CGRect? {
+    private static func frame(position: AnyObject, size: AnyObject) -> CGRect? {
         var frame = CGRect.zero
         guard let position = accessibilityValue(position), let size = accessibilityValue(size),
             AXValueGetValue(position, .cgPoint, &frame.origin), AXValueGetValue(size, .cgSize, &frame.size)
@@ -243,7 +261,7 @@ public final class RunningMac: Mac {
         return frame
     }
 
-    private func accessibilityValue(_ value: AnyObject) -> AXValue? {
+    private static func accessibilityValue(_ value: AnyObject) -> AXValue? {
         CFGetTypeID(value) == AXValueGetTypeID() ? (value as! AXValue) : nil
     }
 

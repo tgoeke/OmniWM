@@ -10,14 +10,18 @@ ALLOW IT
 gather-windows can move windows only if your terminal may control other
 applications. Other programs that you run in the terminal can use that too.
 
-Open System Settings > Privacy & Security > System & App Protection Override,
-click + and choose Terminal from Applications > Utilities. If you know which
-application's window is missing, click Choose Apps and choose it. Otherwise
-click Override System Protections, which gives full control of your Mac, and
-remove Terminal from the list afterwards.
+On macOS 27.0 to 27.2, open System Settings > Privacy & Security > Device
+Control and Data Access and turn on Terminal. If it is not in the list, add it
+with +. This gives full control of your Mac.
 
-Before macOS 27.3, the list is called Device Control and Data Access. Turn on
-Terminal there.
+On macOS 27.3 or later, open System Settings > Privacy & Security > System & App
+Protection Override and click +. If a menu opens, click Choose App. Choose
+Terminal in Applications > Utilities. Then click Choose Apps, choose each
+application whose window could be missing, and select Always beside it. To add
+another one later, click the i beside Terminal, add it, and click Done.
+
+Only if that does not help, remove Terminal with - and add it again, but click
+Override System Protections and confirm. This gives full control of your Mac.
 
 USE IT
 
@@ -38,10 +42,8 @@ This prints the version:
 
     gather-windows --version
 
-If it is still the old one, an older copy is in another folder. This shows every
-copy, and the first one is used:
-
-    which -a gather-windows
+If it is still the old one, or the command is not found, type
+/usr/local/bin/gather-windows instead of gather-windows.
 
 The full instructions, with every message, are here:
 
@@ -50,16 +52,18 @@ The full instructions, with every message, are here:
 REMOVE IT
 
 Paste one command at a time into Terminal, and press Return after each. Terminal
-may ask for your password, but shows nothing while you type it:
+may ask for your password, but shows nothing while you type it. If one of the
+first two fails, stop before the last one:
 
     sudo rm /usr/local/bin/gather-windows
     sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
     sudo rmdir /usr/local/share/doc/gather-windows
     sudo pkgutil --forget omnipark.gather-windows
 
-If you put a file of your own into that folder, the third command says that the
-folder is not empty, and leaves it there.
+If the third command says "Directory not empty", a file of your own is in that
+folder. It may stay.
 
-Then remove Terminal from the list in System Settings. If you like, also delete
-the logs with -gather-windows- in their names in ~/Library/Logs/omnipark. The
-parktest command uses that folder too, and your settings in ~/.config/omnipark.
+Then take back the permission in System Settings, but only what you added for
+this. If you like, also delete the logs with -gather-windows- in their names in
+~/Library/Logs/omnipark. The parktest command uses that folder too, and your
+settings in ~/.config/omnipark.

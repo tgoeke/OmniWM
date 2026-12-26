@@ -2,7 +2,7 @@
 
 `gather-windows` brings back Mac windows that you can no longer see or reach, for example after you unplugged a display. It moves them to your main display.
 
-You type its name in **Terminal**, an application that is already on your Mac.
+You type its name in **Terminal**, which is already on your Mac.
 
 > [!WARNING]
 > **This is an experimental personal project, without support or warranty.** It has been tested on one Mac only, and any macOS update can break it.
@@ -24,7 +24,7 @@ Open the [Releases page](https://github.com/tgoeke/OmniWM/releases). OmniWM is a
 
 Press Command-Space, type `Terminal` and press Return. Then make two checks.
 
-**If macOS says "Possible malware, Paste blocked",** it warns you because you rarely use Terminal. Click **Paste Anyway** only if you copied the command from here and trust whoever sent you this page. If it says "Malware Detected", stop.
+**If macOS says "Possible malware, Paste blocked",** it warns you because you rarely use Terminal. Click **Paste Anyway** only if you copied the command from here and trust the sender of this page. If it says "Malware Detected", stop.
 
 **Did Apple check it?** Paste this command, but do not press Return yet:
 
@@ -42,7 +42,7 @@ shasum -a 256
 
 Go on only if all 64 characters of the long code match the checksum on the Releases page.
 
-**After any other answer, do not open the file.** Tell the person who sent you the link.
+**After any other answer, do not open the file.** Tell whoever sent you the link.
 
 ## 3. Install It
 
@@ -52,15 +52,17 @@ Double-click the same file and follow the steps. macOS asks for your password. N
 
 `gather-windows` works only if Terminal may control other applications. **The permission goes to Terminal, so other programs that you run there can use it too.**
 
+**On macOS 27.0 to 27.2,** open **System Settings > Privacy & Security > Device Control and Data Access** and turn on Terminal. If it is not in the list, add it with **+**. This gives the full permission, described below.
+
+**On macOS 27.3 or later:**
+
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
-2. Click **+** and choose Terminal. It is in Applications > Utilities.
-3. macOS asks how much Terminal may control:
-   - **You know which application's window is missing, or can guess:** click **Choose Apps** and choose one or more. If there is a menu beside them, select **Always**, because `gather-windows` does not wait long for your answer.
-   - **You have no idea:** click **Override System Protections** and confirm. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data.
+2. Click **+**. If a menu opens, click **Choose App…**. Choose Terminal in Applications > Utilities.
+3. Click **Choose Apps** and choose each application whose window could be missing. Select **Always** beside it, because `gather-windows` does not wait long for your answer.
 
-[Take the permission back](#take-the-permission-back) after step 6, above all the full one.
+**To add another application later,** click **ⓘ** beside Terminal, add it, and click **Done**.
 
-**Before macOS 27.3,** the list is called **Device Control and Data Access**. Turn on Terminal there. This gives the full one.
+**The full permission is the last resort.** Remove Terminal with **−** and add it again, but click **Override System Protections**. Read and confirm each warning, click **Allow System & App Protection Override** and enter your password. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data. [Take it back](#take-the-permission-back) right after step 6.
 
 ## 5. Look First
 
@@ -70,7 +72,7 @@ This lists how many windows of each application would move, and moves nothing:
 gather-windows --dry-run
 ```
 
-If it still asks for the permission, quit Terminal, open it again and repeat the command. After **Choose Apps**, it also names the applications that Terminal may not control. That is expected.
+If it still asks for the permission, quit Terminal, open it again and repeat the command. It also names the applications that Terminal may not control. If the missing window could belong to one, add it as in step 4.
 
 ## 6. Bring the Windows Back
 
@@ -90,29 +92,33 @@ Do not touch the windows until the result appears, usually within eight seconds.
 
 ## Move All Windows
 
-This moves **all** ordinary windows to the main display, also those that you can see. **One can then completely cover another.**
+This would move **all** ordinary windows to the main display, also those that you can see. Look first:
+
+```sh
+gather-windows --all --dry-run
+```
+
+Then move them. **One can completely cover another, and there is no undo:**
 
 ```sh
 gather-windows --all
 ```
 
-To look first, add `--dry-run` at the end.
-
 ## What the Messages Mean
 
-`Moved` and `No window is out of reach.` mean that all is well. The last two lines always say what it did not check. Only these messages need you. Numbers and names are examples.
+`Moved` names the applications whose windows came back. Other lines name what could not be moved or checked. Numbers and names here are examples.
 
 | Message | What to Do |
 | --- | --- |
 | `Would move 2 windows to the main display:` | Nothing has moved yet. To move them, repeat the same command without `--dry-run` |
 | `Terminal needs permission to control other applications.` | Follow [step 4](#4-give-the-permission) |
-| `Terminal may not control Notes, so its windows could not be checked.` | If the missing window belongs to Notes, choose Notes in [step 4](#4-give-the-permission) too. Otherwise nothing |
-| `zsh: command not found: gather-windows` | Copy the command from this page. If that does not help, repeat step 3 |
+| `Terminal may not control Notes, so its windows could not be checked.` | If the missing window could belong to Notes, click **ⓘ** beside Terminal in the list of [step 4](#4-give-the-permission) and add Notes. Otherwise nothing |
+| `zsh: command not found: gather-windows` | Type `/usr/local/bin/gather-windows` instead of `gather-windows`. Repeat step 3 only if that is not found either |
 | `gather-windows: unknown option --dryrun` | Copy the command from this page |
 | `Moved 1 window to the main display, but not wholly into view, or with the wrong size:` | Drag the window or change its size yourself |
 | `Could not move 1 window:` | Run it again. If that does not help, save your work, quit the application and open it again |
 | `Could not finish with 1 window in time. It may have moved, or may still move:` | Wait a moment, then run it again |
-| `Notes did not answer, so its windows could not be checked.` | Wait until the application reacts, or quit it and open it again. Then run the command again |
+| `Notes did not answer, so its windows could not be checked.` | If you used **Choose Apps**, first check that **Always** is selected for it. Wait until the application reacts, or quit it and open it again. Then run the command again |
 | `Notes does not report 1 window out of reach, so this command cannot move it. Quit Notes and open it again.` | Save your work first, then do what it says |
 | `Notes has 1 more window out of reach. It may be a sheet, which follows its window. If it does not come back with the others, quit Notes and open it again.` | A sheet is a dialog attached to a window. Bring the other windows back first |
 | `Notes has 1 dialog or panel out of reach. This command does not move dialogs or panels.` | Switch to the application and press Escape, which closes many dialogs. Or quit it and open it again |
@@ -126,11 +132,11 @@ To look first, add `--dry-run` at the end.
 
 ## Take the Permission Back
 
-Open the list of [step 4](#4-give-the-permission), select **Terminal** and click **−**. Before macOS 27.3, turn it off there. If you had allowed Terminal before for something else, leave it.
+Take back only what you added for this. In the list of [step 4](#4-give-the-permission), select **Terminal** and click **−**, or turn it off before macOS 27.3. If Terminal was there before, click **ⓘ** beside it and remove only the applications that you added.
 
 ## Update It
 
-It does not look for updates. This shows your version:
+This shows your version:
 
 ```sh
 gather-windows --version
@@ -138,11 +144,11 @@ gather-windows --version
 
 If the [Releases page](https://github.com/tgoeke/OmniWM/releases) has a newer one, repeat steps 1 to 3 with it.
 
-If you still see the old version, an older copy is in another folder. Then type `/usr/local/bin/gather-windows` instead of `gather-windows`.
+If you still see the old version, type `/usr/local/bin/gather-windows` instead.
 
 ## Remove It
 
-Paste these commands one at a time, and press Return after each. Terminal may ask for your password, but shows nothing while you type it. They delete only what the installer added.
+Paste these commands one at a time, and press Return after each. Terminal may ask for your password, but shows nothing while you type it. **If one of the first two fails, stop** and ask whoever sent you the link.
 
 ```sh
 sudo rm /usr/local/bin/gather-windows
@@ -160,15 +166,15 @@ sudo rmdir /usr/local/share/doc/gather-windows
 sudo pkgutil --forget omnipark.gather-windows
 ```
 
-The first three print nothing if they worked. Then [take the permission back](#take-the-permission-back).
+The first three print nothing if they worked. `Directory not empty` means that a file of your own is there, which may stay. Then [take the permission back](#take-the-permission-back).
 
-To delete the logs too, choose **Go > Go to Folder** in Finder and paste `~/Library/Logs/omnipark`. Move only the files with `-gather-windows-` in their names to the Trash. Another tool uses this folder.
+To delete the logs too, choose **Go > Go to Folder** in Finder and paste `~/Library/Logs/omnipark`. Move only the files with `-gather-windows-` in their names to the Trash.
 
 ## What It Changes on Your Mac
 
 - **Windows:** it moves them, and makes one smaller if it is too large for the display.
 - **Logs:** a run without `--dry-run` writes a small text file in `~/Library/Logs/omnipark`. It has application names, the places of windows, and when you clicked or pressed a key during the run. It never has window titles or what you typed.
-- **Network:** the command itself sends nothing. The download comes from GitHub, and macOS may ask Apple about the file.
+- **Network:** the command sends nothing. The download comes from GitHub, and macOS may ask Apple about the file.
 
 ## Report a Problem
 

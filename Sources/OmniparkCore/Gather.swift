@@ -52,6 +52,8 @@ public struct Gather: Sendable {
                 mac: mac, changes: changes, displays: mac.displays, target: target, all: options.all,
                 deadline: start + limits.moving, settle: limits.settle)
             let landings = mover.run(moves)
+            findings.forbidden.formUnion(mover.forbidden)
+            findings.unchecked += mover.forbidden
             for move in moves { findings.add(landings[move.window.id], of: move, on: target) }
             seen.update(landings)
         }
@@ -230,7 +232,9 @@ extension Findings {
         case .at(let frame, _) where target.reaches(frame) && !frame.isClose(to: move.window.frame):
             misfit.append(move.application)
         case .at: stuck.append(move.application)
-        case nil: unconfirmed.append(move.application)
+        case nil:
+            // Not a matter of time.
+            if !forbidden.contains(move.application) { unconfirmed.append(move.application) }
         }
     }
 }

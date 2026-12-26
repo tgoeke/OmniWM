@@ -192,17 +192,17 @@ import Testing
     /// For example if macOS did not answer it in time.
     @Test func c8_noRescueFollowsADryRunThatCouldNotRun() {
         for rescue in 1...3 {
-            for (output, reason) in [
-                ("macOS did not answer. Nothing was moved.", "macOS did not answer gather-windows"),
-                ("No visible display was found.\nNothing was moved.", "gather-windows could not run"),
-                ("Warp may not control Mail, so its windows could not be checked.", "may control only some applications"),
+            for (output, status, reason) in [
+                ("macOS did not answer. Nothing was moved.", 2, "macOS did not answer gather-windows"),
+                ("No visible display was found.\nNothing was moved.", 2, "gather-windows could not run"),
+                ("Warp may not control Mail, so its windows could not be checked.", 1, "may control only some applications"),
             ] {
                 let desk = FakeDesk()
                 var looks = 0
                 desk.changeRun = { run, arguments in
                     guard arguments == ["--dry-run"] else { return }
                     looks += 1
-                    if looks == rescue + 1 { run = Run(output: output, status: 2, seconds: 9.5) }
+                    if looks == rescue + 1 { run = Run(output: output, status: Int32(status), seconds: 9.5) }
                 }
                 let report = check(desk)
                 #expect(desk.runs.count { $0.isEmpty } == rescue - 1)
