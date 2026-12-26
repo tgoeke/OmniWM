@@ -1,4 +1,4 @@
-name: Release
+name: Release the tools
 
 # Makes a signed draft release of gather-windows. Nothing here publishes it. See docs/releasing.md.
 on:

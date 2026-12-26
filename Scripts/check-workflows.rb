@@ -1,6 +1,6 @@
 # Checks who can reach the keys and write to the repository, and that nothing is signed or published untested.
 # Started by check-release-scripts.sh.
-# Usage: ruby -ryaml check-workflows.rb FOLDER   The folder has check.yml and release.yml.
+# Usage: ruby -ryaml check-workflows.rb FOLDER   The folder has check.yml and tools-release.yml.
 def wrong(text)
   abort("FAILED: #{text}")
 end
@@ -12,9 +12,14 @@ def seconds(text)
 end
 
 folder = ARGV.fetch(0)
-release, check = %w[release.yml check.yml].map { |name| YAML.load_file(File.join(folder, name)) }
+release, check = %w[tools-release.yml check.yml].map { |name| YAML.load_file(File.join(folder, name)) }
+# GitHub knows a workflow by its file name, on every branch. Those of the original project are turned off in this repository,
+# so a file with such a name would never run.
+original = %w[canary.yml ci.yml draft-pr.yml greetings.yml release.yml website.yml]
+taken = Dir.children(folder) & original
+wrong("#{taken.join(", ")}: the original project uses this file name, and its workflow is turned off") unless taken.empty?
 Dir.children(folder).each do |name|
-  next if %w[release.yml check.yml].include?(name)
+  next if %w[tools-release.yml check.yml].include?(name)
   text = File.read(File.join(folder, name))
   wrong("another workflow, #{name}, names a secret, the environment or may write") if text =~ /secrets|environment|write/
 end

@@ -1,6 +1,6 @@
 # Make a Release
 
-How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). GitHub does the work in [`release.yml`](../.github/workflows/release.yml), the owner approves the signing, and only the owner publishes.
+How a version of `gather-windows` becomes a signed package on the [Releases page](https://github.com/tgoeke/OmniSpaceWM/releases). GitHub does the work in [`tools-release.yml`](../.github/workflows/tools-release.yml), the owner approves the signing, and only the owner publishes.
 
 - [Steps](#steps)
 - [What Happens on GitHub](#what-happens-on-github)
@@ -73,7 +73,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
 The commit is read before any of its code runs, and the checksum of the package is taken before it is opened or installed. The package is kept for the signing only if everything passed, and only with that checksum. The tag, the branch and the published releases are checked again after the approval, and the tag and the branch once more when the draft is finished.
 
-Every wait is a setting at the top of the job **sign** in `release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
+Every wait is a setting at the top of the job **sign** in `tools-release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
 
 ## What Signing Changes
 
@@ -93,6 +93,7 @@ No failure publishes anything. The message in the run says what is wrong.
 
 | What Happened | What to Do |
 | --- | --- |
+| No run starts after you pushed the tag | Open the [Actions page](https://github.com/tgoeke/OmniSpaceWM/actions) and look whether **Release the tools** is in the list on the left and turned on. GitHub knows a workflow by its file name on every branch, so ours must not have the name of one that is turned off, such as `release.yml` of the original project |
 | The tag does not fit `VERSION`, or is not on `ospark` | Delete the tag, correct it and push it again. Nothing was signed |
 | The version has a release already | Make a new version. A published file is never replaced |
 | No Mac was free, or the network failed | **Re-run failed jobs:** the signing within seven days, and you approve it again. The last job within a day |

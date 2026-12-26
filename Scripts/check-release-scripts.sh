@@ -327,34 +327,34 @@ broken() {
     ! cmp -s "$folder/workflows/$1.yml" ".github/workflows/$1.yml" || fail "nothing was broken: $3"
     stops "$3" workflows "$folder/workflows"
 }
-broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
-broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
-broken release 's/timeout-minutes: 101/timeout-minutes: 100/' "the job ends before its steps do"
-broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
-broken release 's/^  contents: read/  contents: write/' "the token can do more"
-broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
-broken release 's/exec (.*) notarize/echo ${{ secrets.NOTARY_KEY_ID }}; \1 notarize/' "a secret is in a command"
-broken release 's/if: always\(\)/if: success()/' "not always deleted"
-broken release 's/if: always\(\) .*/if: always()/' "not always deleted"
-broken release 's/id: machine/id: other/' "not always deleted"
-broken release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
-broken release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
-broken release 's/tools-v\*/*/' "something else than a tag"
-broken release '/shasum -a 256 -c/d' "the tested checksum is not checked before the signing"
-broken release '/check-release.sh/s/run: .*/run: true/' "the tag is not checked again"
-broken release '/compare-packages.sh/d' "is not compared with the tested one"
-broken release '/check-signed-package.sh/d' "macOS is not asked"
-broken release 's/ref: .*/ref: ospark/' "something else than the tested commit"
-broken release 's|path: signed/.*|path: .|' "another file is uploaded"
-broken release 's/retention-days: 1/retention-days: 90/' "kept longer"
-broken release 's/SIGNING_PAUSE: 10s/SIGNING_PAUSE: 1m/' "the signing step ends before its commands do"
-broken release 's/TRUSTD_PAUSE: 2s/TRUSTD_PAUSE: 1m/' "the signing step ends before its commands do"
-broken release 's/STAPLE_TRIES: 5/&\n      PRODUCTSIGN: other/' "only for tests"
-broken release '/timeout-minutes: 3$/d' "has no time limit"
-broken release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
-swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/release.yml)"
-broken release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
-broken release 's/^    needs: \[check, sign\]/&\n    if: always()/' "go on after a failure"
+broken tools-release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
+broken tools-release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
+broken tools-release 's/timeout-minutes: 101/timeout-minutes: 100/' "the job ends before its steps do"
+broken tools-release 's/environment: release-signing/environment: release/' "does not wait for the approval"
+broken tools-release 's/^  contents: read/  contents: write/' "the token can do more"
+broken tools-release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+broken tools-release 's/exec (.*) notarize/echo ${{ secrets.NOTARY_KEY_ID }}; \1 notarize/' "a secret is in a command"
+broken tools-release 's/if: always\(\)/if: success()/' "not always deleted"
+broken tools-release 's/if: always\(\) .*/if: always()/' "not always deleted"
+broken tools-release 's/id: machine/id: other/' "not always deleted"
+broken tools-release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
+broken tools-release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
+broken tools-release 's/tools-v\*/*/' "something else than a tag"
+broken tools-release '/shasum -a 256 -c/d' "the tested checksum is not checked before the signing"
+broken tools-release '/check-release.sh/s/run: .*/run: true/' "the tag is not checked again"
+broken tools-release '/compare-packages.sh/d' "is not compared with the tested one"
+broken tools-release '/check-signed-package.sh/d' "macOS is not asked"
+broken tools-release 's/ref: .*/ref: ospark/' "something else than the tested commit"
+broken tools-release 's|path: signed/.*|path: .|' "another file is uploaded"
+broken tools-release 's/retention-days: 1/retention-days: 90/' "kept longer"
+broken tools-release 's/SIGNING_PAUSE: 10s/SIGNING_PAUSE: 1m/' "the signing step ends before its commands do"
+broken tools-release 's/TRUSTD_PAUSE: 2s/TRUSTD_PAUSE: 1m/' "the signing step ends before its commands do"
+broken tools-release 's/STAPLE_TRIES: 5/&\n      PRODUCTSIGN: other/' "only for tests"
+broken tools-release '/timeout-minutes: 3$/d' "has no time limit"
+broken tools-release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
+swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/tools-release.yml)"
+broken tools-release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
+broken tools-release 's/^    needs: \[check, sign\]/&\n    if: always()/' "go on after a failure"
 broken check 's/(upload-artifact@)[0-9a-f]+/\1v7/' "not fixed to a commit"
 broken check 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
 broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commit }}/' "the outputs come from other steps"
@@ -364,8 +364,8 @@ broken check 's/if: always\(\)/if: success()/' "a check can be left out"
 broken check '/check-signing.sh/d' "a check is missing"
 broken check 's/(check-signing.sh full .*)/\1 || true/' "a failed command does not count"
 broken check 's/check-signing.sh full "\$MACHINE"/check-signing.sh/' "the signing is not tried in full"
-broken release 's/ "\$MACHINE"$//' "the signing does not know the machine"
-for file in check release; do
+broken tools-release 's/ "\$MACHINE"$//' "the signing does not know the machine"
+for file in check tools-release; do
     broken $file '/name: Is this a machine/,/run:/s/== github-hosted/!= other/' "does not start with the question about the machine"
 done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
@@ -387,6 +387,12 @@ steps[install], steps[keep] = steps[keep], steps[install]
 File.write(ARGV[0], YAML.dump(file))
 SWAP
 stops "not kept right after its installation passed" workflows "$folder/workflows"
+for name in canary ci draft-pr greetings release website; do
+    rm -rf "${folder:?}/workflows"
+    cp -R .github/workflows "$folder/workflows"
+    echo "name: Other" > "$folder/workflows/$name.yml"
+    stops "$name.yml: the original project uses this file name" workflows "$folder/workflows"
+done
 for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_P8 }}" }' "permissions: write-all"; do
     rm -rf "${folder:?}/workflows"
     cp -R .github/workflows "$folder/workflows"
@@ -396,7 +402,7 @@ done
 
 # Usage: run_of FILE JOB KEY VALUE   The commands of a step.
 run_of() { /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step[ARGV[2]] == ARGV[3] }["run"]' ".github/workflows/$1.yml" "${@:2}"; }
-for file in "check check" "release sign"; do
+for file in "check check" "tools-release sign"; do
     run_of $file name "Is this a machine that GitHub throws away?" > "$folder/machine.sh"
     MACHINE=github-hosted bash -e "$folder/machine.sh" || fail "it refuses GitHub's machine"
     for machine in "" self-hosted; do stops "is not one of GitHub's: $machine" env MACHINE="$machine" bash -e "$folder/machine.sh"; done
@@ -406,7 +412,7 @@ echo "- The last look for keys fails if a keychain is still listed, or if the li
 mkdir "$folder/last"
 printf '#!/bin/bash\necho "${LISTED:-}"\nexit "${BROKEN:-0}"\n' > "$folder/last/security"
 chmod +x "$folder/last/security"
-run_of release sign name "Leave no key behind" > "$folder/last.sh"
+run_of tools-release sign name "Leave no key behind" > "$folder/last.sh"
 last() { (export PATH="$folder/last:$PATH"; bash -eo pipefail "$folder/last.sh"); }
 last > /dev/null || fail "it fails without a keychain"
 LISTED=/x/signing-keys/signing.keychain-db stops "still listed" last
