@@ -14,7 +14,10 @@ one.
 
 ## Install
 
-OmniSpaceWM uses `~/.config/omnispacewm`. Launch the app once first, so that the folder exists, and [make a
+The settings folder is `~/.config/omnispacewm`, unless you set `XDG_CONFIG_HOME`. Then it is the folder that **Settings >
+Advanced > Reveal Settings File** opens: use that one wherever this page says `~/.config/omnispacewm`.
+
+Launch the app once first, so that the folder exists, and [make a
 backup](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#make-a-backup) of it. The last step of the
 backup opens the app again.
 
@@ -180,8 +183,8 @@ The `rank` form matches the branches `main` and `dev`. It has not been tried in 
 
 ## Roll back
 
-- **Script only:** rename `~/.config/omnispacewm/init.luau` to a name that is not used yet, such as `init.luau.off`, or put
-  the previous one back. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
+- **Script only:** in the [settings folder](#install), normally `~/.config/omnispacewm`, rename `init.luau` to a name that is
+  not used yet, such as `init.luau.off`. If you kept a previous one, give it the name `init.luau`. OmniSpaceWM drops its shortcuts at once. Windows stay where they are.
 - **Everything:** see [Restore Everything](https://github.com/tgoeke/OmniSpaceWM/blob/docs/guide/backup.md#restore-everything).
 
 ## Not verified on the host
