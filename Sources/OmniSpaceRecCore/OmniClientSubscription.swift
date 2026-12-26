@@ -38,7 +38,7 @@ public final class SubscriptionSupervisor {
         while !cancel.isCancelled {
             let (failure, connectedFor) = autoreleasepool { connectOnce() }
             if cancel.isCancelled { return }
-            if failure == .invalidArguments { log("omniwmctl rejected the subscription arguments; this is a bug in omnirec") }
+            if failure == .invalidArguments { log("omniwmctl rejected the subscription arguments; this is a bug in osrec") }
             post(.disconnected(failure))
             sleep(backoff.delay(after: failure, connectedForMs: connectedFor))
         }

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 @Suite struct DoctorTests {
     private let leak = Synthetic.window(1, hidden: "workspace-inactive")

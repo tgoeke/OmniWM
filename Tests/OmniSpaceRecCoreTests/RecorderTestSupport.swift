@@ -1,6 +1,6 @@
 import Foundation
 import Synchronization
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 /// The synthetic CLI from Fixtures, installed in its own temporary folder.
 final class FakeCLI: Sendable, OmniLocating {
@@ -11,7 +11,7 @@ final class FakeCLI: Sendable, OmniLocating {
 
     init(mode: String = "ok", hasPid: Bool = true) throws {
         self.hasPid = hasPid
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("omnirec-fake-\(UUID().uuidString)")
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-fake-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let script = folder.appendingPathComponent("omniwmctl")
         path = script.path

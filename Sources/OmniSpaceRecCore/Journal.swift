@@ -46,13 +46,13 @@ public final class Journal: Sendable {
         _ = try Self.openDirectory(directory, create: true)
     }
 
-    /// `OMNIREC_LOG_DIR`, or `~/Library/Logs/omnirec`.
+    /// `OSREC_LOG_DIR`, or `~/Library/Logs/omnispacewm/osrec`.
     public static func defaultDirectory() -> URL {
-        if let path = ProcessInfo.processInfo.environment["OMNIREC_LOG_DIR"], !path.isEmpty {
+        if let path = ProcessInfo.processInfo.environment["OSREC_LOG_DIR"], !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/omnirec", isDirectory: true)
+            .appendingPathComponent("Library/Logs/omnispacewm/osrec", isDirectory: true)
     }
 
     public func append(_ records: [Record]) throws -> AppendResult {

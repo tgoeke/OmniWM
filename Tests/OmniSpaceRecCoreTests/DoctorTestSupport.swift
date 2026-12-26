@@ -1,5 +1,5 @@
 import Foundation
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 /// All data built here is synthetic. Coordinates of the home layout are estimates from the spec.
 enum Synthetic {
@@ -69,7 +69,7 @@ final class TemporaryFolder: Sendable {
     var current: URL { journal.appendingPathComponent("journal.jsonl") }
     var previous: URL { journal.appendingPathComponent("journal.1.jsonl") }
     init() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("omnirec-test-\(UUID().uuidString)")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
     deinit { try? FileManager.default.removeItem(at: root) }

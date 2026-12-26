@@ -10,7 +10,7 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .foreignPlist(let path): "\(path) exists but was not written by omnirec, so it was left alone"
+        case .foreignPlist(let path): "\(path) exists but was not written by osrec, so it was left alone"
         case .notExecutable(let path): "\(path) is not an executable file"
         case .cannotWrite(let path): "cannot write \(path)"
         case .cannotRemove(let path): "cannot remove \(path)"
@@ -19,9 +19,9 @@ public enum LaunchAgentError: Error, Equatable, CustomStringConvertible {
     }
 }
 
-/// The per-user LaunchAgent that runs `omnirec run`. It runs the executable where it already is and copies nothing.
+/// The per-user LaunchAgent that runs `osrec run`. It runs the executable where it already is and copies nothing.
 public struct LaunchAgent: Sendable {
-    public static let label = "com.summitcodeworks.omnirec"
+    public static let label = "works.summitcode.omnispacewm.osrec"
     public enum State: String, Sendable { case notInstalled = "not installed", installed, foreign = "a different file is in its place" }
 
     let folder: URL
@@ -46,7 +46,7 @@ public struct LaunchAgent: Sendable {
         guard info.st_mode & S_IFMT == S_IFREG, let data = try? Data(contentsOf: plist),
               let content = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               content["Label"] as? String == Self.label, let arguments = content["ProgramArguments"] as? [String],
-              arguments.count == 2, arguments[1] == "run", (arguments[0] as NSString).lastPathComponent == "omnirec"
+              arguments.count == 2, arguments[1] == "run", (arguments[0] as NSString).lastPathComponent == "osrec"
         else { return .foreign }
         return .installed
     }
@@ -55,7 +55,7 @@ public struct LaunchAgent: Sendable {
     public func install(executable: String) throws {
         guard state != .foreign else { throw LaunchAgentError.foreignPlist(plist.path) }
         var isFolder: ObjCBool = false
-        guard executable.hasPrefix("/"), (executable as NSString).lastPathComponent == "omnirec",
+        guard executable.hasPrefix("/"), (executable as NSString).lastPathComponent == "osrec",
               FileManager.default.fileExists(atPath: executable, isDirectory: &isFolder), !isFolder.boolValue,
               FileManager.default.isExecutableFile(atPath: executable) else { throw LaunchAgentError.notExecutable(executable) }
         let previous = try? Data(contentsOf: plist)

@@ -70,7 +70,7 @@ public protocol ProcessRunning: Sendable {
 }
 
 /// Starts children with `posix_spawn` and drains their output on the calling thread, so output of any size cannot fill
-/// the pipe and block the child. Standard error is discarded unread: it can contain text omnirec must not keep.
+/// the pipe and block the child. Standard error is discarded unread: it can contain text osrec must not keep.
 public struct ChildProcessRunner: ProcessRunning {
     static let maxOutput = 32 * 1024 * 1024
     public init() {}

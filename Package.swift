@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "omnirec",
+    name: "osrec",
     platforms: [.macOS("27.0")],
-    products: [.executable(name: "omnirec", targets: ["omnirec"])],
+    products: [.executable(name: "osrec", targets: ["osrec"])],
     targets: [
-        .target(name: "OmnirecCore"),
-        .executableTarget(name: "omnirec", dependencies: ["OmnirecCore"]),
-        .testTarget(name: "OmnirecCoreTests", dependencies: ["OmnirecCore"], resources: [.copy("Fixtures")]),
+        .target(name: "OmniSpaceRecCore"),
+        .executableTarget(name: "osrec", dependencies: ["OmniSpaceRecCore"]),
+        .testTarget(name: "OmniSpaceRecCoreTests", dependencies: ["OmniSpaceRecCore"], resources: [.copy("Fixtures")]),
     ]
 )

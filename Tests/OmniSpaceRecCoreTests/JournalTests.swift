@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 @Suite struct JournalTests {
     private func mode(_ url: URL) throws -> Int {

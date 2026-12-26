@@ -1,22 +1,22 @@
 import Darwin
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
-/// Runs the built `omnirec` with the synthetic CLI and a temporary journal folder.
-@Suite struct OmnirecExecutableTests {
-    let logs = FileManager.default.temporaryDirectory.appendingPathComponent("omnirec-e2e-\(UUID().uuidString)")
+/// Runs the built `osrec` with the synthetic CLI and a temporary journal folder.
+@Suite struct OmniSpaceRecExecutableTests {
+    let logs = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-e2e-\(UUID().uuidString)")
 
     /// The products folder is some levels above the resource bundle, depending on the build system.
     static let executable: URL = {
         var folder = Bundle.module.bundleURL
         while folder.path != "/" {
             folder.deleteLastPathComponent()
-            let candidate = folder.appendingPathComponent("omnirec")
+            let candidate = folder.appendingPathComponent("osrec")
             var isFolder: ObjCBool = false
             if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isFolder), !isFolder.boolValue { return candidate }
         }
-        preconditionFailure("the build must produce omnirec next to the test bundle")
+        preconditionFailure("the build must produce osrec next to the test bundle")
     }()
 
     func start(_ arguments: [String], cli: FakeCLI? = nil) throws -> (process: Process, output: Pipe) {
@@ -24,8 +24,8 @@ import Testing
         process.executableURL = Self.executable
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
-        environment["OMNIREC_LOG_DIR"] = logs.path
-        environment["OMNIREC_OMNIWMCTL"] = cli?.path
+        environment["OSREC_LOG_DIR"] = logs.path
+        environment["OSREC_OSCTL"] = cli?.path
         process.environment = environment
         let output = Pipe()
         process.standardOutput = output
@@ -152,7 +152,7 @@ import Testing
     }
 
     @Test func statusReportsWhatIsWrong() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("omnirec-status-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-status-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let agent = LaunchAgent(folder: folder.appendingPathComponent("agents"), runner: ScriptedRunner { _ in .exited(1) })
         func status(_ locator: any OmniLocating, now: Int64) -> Status {

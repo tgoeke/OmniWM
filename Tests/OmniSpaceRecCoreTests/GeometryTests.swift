@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 @Suite struct GeometryTests {
     @Test(arguments: [

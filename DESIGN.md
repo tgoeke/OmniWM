@@ -1,16 +1,16 @@
-# omnirec design
+# osrec design
 
 Records OmniWM window layout so that layout problems can be diagnosed later. Implements WP1 and WP2 of
 `../omniwm-enhancements-spec.md`, as amended by "Corrections to the spec" in `../CLAUDE.md`.
 Swift 6, no third-party dependencies, no network, stock Xcode toolchain. It must not depend on, or copy from, OmniWM (GPL).
 
-`Sources/OmnirecCore/Models.swift` is the shared contract.
+`Sources/OmniSpaceRecCore/Models.swift` is the shared contract.
 
 ## Ownership
 
-| Area | Files in `Sources/OmnirecCore` |
+| Area | Files in `Sources/OmniSpaceRecCore` |
 | --- | --- |
-| Recorder | `Decoding*`, `OmniClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/omnirec/*` |
+| Recorder | `Decoding*`, `OmniClient*`, `CoreGraphicsSource*`, `SessionConditions*`, `Snapshotter*`, `Recorder*`, `Marker*`, `Status*`, `LaunchAgent*`, and `Sources/osrec/*` |
 | Doctor | `Geometry*`, `AnomalyEvaluator*`, `Journal*`, `DiffCodec*`, `Doctor*` |
 
 ## Privacy
@@ -24,9 +24,9 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
 - Run `omniwmctl subscribe windows-changed,layout-changed,active-workspace,display-changed --format ndjson` WITHOUT
   `--reconnect`. Supervise it: on any exit write a `gap`, resolve the CLI again from the running app, and retry with a
   1 to 30 second backoff. Exit 1 (including unauthorized and protocol mismatch) and 2 are retryable. Exit 3 is a bug in
-  omnirec: log it and use the maximum backoff.
+  osrec: log it and use the maximum backoff.
 - Find the CLI from the running app: bundle ID `com.barut.OmniWM` or `com.barut.OmniWM.dev`, then
-  `Contents/MacOS/omniwmctl`. `OMNIREC_OMNIWMCTL` overrides the path (used by tests).
+  `Contents/MacOS/omniwmctl`. `OSREC_OSCTL` overrides the path (used by tests).
 - Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
 - While the evaluator reports `pending`, take a follow-up about every second until it is empty.
 - After a suppressed snapshot, look again without waiting for an event, because OmniWM may send none: when the settle time
@@ -37,7 +37,7 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
 
 ## Journal
 
-`~/Library/Logs/omnirec/journal.jsonl` (`OMNIREC_LOG_DIR` overrides the folder), folder 0700, file 0600, rotated at 4 MiB
+`~/Library/Logs/omnispacewm/osrec/journal.jsonl` (`OSREC_LOG_DIR` overrides the folder), folder 0700, file 0600, rotated at 4 MiB
 to `journal.1.jsonl`. Writers take an advisory lock on a separate lock file, so rotation is safe with several writers.
 A record is one complete line. Readers skip a truncated or unknown line and count it.
 

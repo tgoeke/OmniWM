@@ -80,7 +80,7 @@ public struct DoctorReport: Codable, Equatable, Sendable {
         case 1: "anomalies found"
         default: "insufficient data"
         }
-        out.append("omnirec doctor: \(verdict)")
+        out.append("osrec doctor: \(verdict)")
         out.append("Period: \(Self.time(from)) to \(Self.time(to))")
         if let firstRecord, let lastRecord {
             out.append("Records: \(Self.time(firstRecord)) to \(Self.time(lastRecord))")

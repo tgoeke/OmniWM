@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 @Suite struct AnomalyEvaluatorTests {
     /// What a single snapshot shows, before the three-second rule.

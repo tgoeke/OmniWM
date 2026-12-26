@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 /// Uses a temporary folder and a scripted launchctl. The real LaunchAgents folder is never touched.
 @Suite struct LaunchAgentTests {
@@ -25,14 +25,14 @@ import Testing
         }
     }
 
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("omnirec-agent-\(UUID().uuidString)")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-agent-\(UUID().uuidString)")
     let launchd = FakeLaunchd()
     let agent: LaunchAgent
     let executable: String
 
     init() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        executable = folder.appendingPathComponent("omnirec").path
+        executable = folder.appendingPathComponent("osrec").path
         try Data("#!/bin/sh\n".utf8).write(to: URL(fileURLWithPath: executable))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable)
         agent = LaunchAgent(folder: folder.appendingPathComponent("LaunchAgents"), runner: launchd.runner, userID: 501)
@@ -43,7 +43,7 @@ import Testing
         try agent.install(executable: executable)
         #expect(agent.state == .installed && launchd.loaded.withLock { $0 })
         let content = try PropertyListSerialization.propertyList(from: Data(contentsOf: agent.plist), format: nil) as? [String: Any]
-        #expect(content?["Label"] as? String == "com.summitcodeworks.omnirec")
+        #expect(content?["Label"] as? String == "works.summitcode.omnispacewm.osrec")
         #expect(content?["ProgramArguments"] as? [String] == [executable, "run"])
         try agent.install(executable: executable)
         #expect(try agent.uninstall())
@@ -70,7 +70,7 @@ import Testing
         launchd.refuses.withLock { $0 = "bootstrap" }
         #expect(throws: LaunchAgentError.launchctl(action: "bootstrap", status: 5)) { try agent.install(executable: executable) }
         #expect(agent.state == .notInstalled)
-        #expect(throws: LaunchAgentError.notExecutable("/nonexistent/omnirec")) { try agent.install(executable: "/nonexistent/omnirec") }
+        #expect(throws: LaunchAgentError.notExecutable("/nonexistent/osrec")) { try agent.install(executable: "/nonexistent/osrec") }
     }
 
     @Test func keepsThePlistWhenTheAgentWillNotStop() throws {

@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-public enum Omnirec {
+public enum OmniSpaceRec {
     public static let version = "0.1.0"
 }
 

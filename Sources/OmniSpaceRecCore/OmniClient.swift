@@ -21,7 +21,7 @@ public struct RunningAppLocator: OmniLocating {
     private let override: String?
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        override = environment["OMNIREC_OMNIWMCTL"].flatMap { $0.isEmpty ? nil : $0 }
+        override = environment["OSREC_OSCTL"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
     public func locate() -> OmniLocation? {

@@ -1,4 +1,4 @@
-# omnirec
+# osrec
 
 Records OmniWM window layout, so that a layout problem can be diagnosed after it happened. It never records window titles.
 See `DESIGN.md` for how it works.
@@ -14,13 +14,13 @@ See `DESIGN.md` for how it works.
 ```sh
 /usr/bin/swift build -c release
 mkdir -p ~/.local/bin
-cp "$(/usr/bin/swift build -c release --show-bin-path)/omnirec" ~/.local/bin/omnirec.new
-mv ~/.local/bin/omnirec.new ~/.local/bin/omnirec
-~/.local/bin/omnirec install
-~/.local/bin/omnirec status
+cp "$(/usr/bin/swift build -c release --show-bin-path)/osrec" ~/.local/bin/osrec.new
+mv ~/.local/bin/osrec.new ~/.local/bin/osrec
+~/.local/bin/osrec install
+~/.local/bin/osrec status
 ```
 
-`install` writes `~/Library/LaunchAgents/com.summitcodeworks.omnirec.plist` and starts recording, now and at each login. The agent
+`install` writes `~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist` and starts recording, now and at each login. The agent
 runs the executable from wherever it was when you ran `install`, so run the copy in `~/.local/bin`, not the one in the build folder.
 It refuses to replace a plist that it did not write.
 
@@ -30,10 +30,10 @@ To update, repeat all the steps. Copying to a new name and then moving it avoids
 
 | Command | Behavior |
 | --- | --- |
-| `omnirec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and a snapshot |
-| `omnirec doctor [--hours N] [--json]` | Reports anomalies, by default for the last 24 hours |
-| `omnirec status` | Shows whether recording works, and if not, what is missing |
-| `omnirec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
+| `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and a snapshot |
+| `osrec doctor [--hours N] [--json]` | Reports anomalies, by default for the last 24 hours |
+| `osrec status` | Shows whether recording works, and if not, what is missing |
+| `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
 
 `mark` works when the recorder or OmniWM is stopped, and says what evidence is missing. `--source` text is stored in the journal
 (up to 64 characters), so do not put anything private in it.
@@ -44,9 +44,9 @@ To update, repeat all the steps. Copying to a new name and then moving it avoids
 | `status` | 0 recording works, 1 it does not |
 | Any command | 3 usage or internal error |
 
-The journal is `~/Library/Logs/omnirec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
+The journal is `~/Library/Logs/omnispacewm/osrec/journal.jsonl`, plus one older file, `journal.1.jsonl`. Each is limited to about 4 MiB.
 It holds bundle IDs, window numbers, positions, display names and workspace names (`rawName`), and is readable only by you.
-Set `OMNIREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable.
+Set `OSREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variable.
 
 ### When OmniWM IPC is unavailable
 
@@ -59,25 +59,25 @@ Set `OMNIREC_LOG_DIR` to use another folder. The LaunchAgent ignores that variab
 | `protocol_mismatch` | The CLI and the app are different builds. Restart OmniWM |
 | `unauthorized` | OmniWM rejected the CLI's credentials. Restart OmniWM |
 | `timed_out` | The CLI hung and was stopped |
-| `invalid_arguments` | This OmniWM does not accept omnirec's queries. This needs a change in omnirec |
+| `invalid_arguments` | This OmniWM does not accept osrec's queries. This needs a change in osrec |
 
 The recorder retries by itself, waiting 1 to 30 seconds between attempts.
 
 ## Roll back
 
-Keep the old executable before updating (`cp ~/.local/bin/omnirec ~/.local/bin/omnirec.old`). To go back:
+Keep the old executable before updating (`cp ~/.local/bin/osrec ~/.local/bin/osrec.old`). To go back:
 
 ```sh
-mv ~/.local/bin/omnirec.old ~/.local/bin/omnirec
-~/.local/bin/omnirec install
+mv ~/.local/bin/osrec.old ~/.local/bin/osrec
+~/.local/bin/osrec install
 ```
 
 ## Remove
 
 ```sh
-~/.local/bin/omnirec uninstall     # stops recording and removes the LaunchAgent; keeps the journal
-rm ~/.local/bin/omnirec
-rm -r ~/Library/Logs/omnirec       # only if you no longer need the journal
+~/.local/bin/osrec uninstall     # stops recording and removes the LaunchAgent; keeps the journal
+rm ~/.local/bin/osrec
+rm -r ~/Library/Logs/omnispacewm/osrec       # only if you no longer need the journal
 ```
 
 ## Test

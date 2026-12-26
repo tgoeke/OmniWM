@@ -2,7 +2,7 @@
 # SYNTHETIC. A stand-in for omniwmctl, written by hand from the 0.9.6 wire models. It contains no captured data.
 # FAKE_STATE is a folder. `mode` in it selects the behavior; every call is appended to `calls`.
 #
-# The MARKER strings sit where real output can carry window titles or user text. omnirec must never write them.
+# The MARKER strings sit where real output can carry window titles or user text. osrec must never write them.
 state="${FAKE_STATE:-$(cat "$0.state")}"
 mode="$(cat "$state/mode" 2>/dev/null || echo ok)"
 echo "$*" >> "$state/calls"

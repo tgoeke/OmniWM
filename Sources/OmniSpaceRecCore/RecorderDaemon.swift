@@ -3,7 +3,7 @@ import Foundation
 
 public enum RecorderDaemonError: Error, CustomStringConvertible {
     case alreadyRunning
-    public var description: String { "another omnirec recorder is already running" }
+    public var description: String { "another osrec recorder is already running" }
 }
 
 /// Held by `run` for its whole life. The lock, not the file, shows that a recorder is running.
@@ -34,7 +34,7 @@ final class RecorderLock {
     }
 }
 
-/// `omnirec run`: the recorder and the subscription on their own threads, and system notifications on the main one.
+/// `osrec run`: the recorder and the subscription on their own threads, and system notifications on the main one.
 public enum RecorderDaemon {
     static let queryTimeoutMs = 2000
 

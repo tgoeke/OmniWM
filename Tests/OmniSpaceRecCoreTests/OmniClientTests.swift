@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 /// All inputs are synthetic.
 @Suite struct OmniClientTests {

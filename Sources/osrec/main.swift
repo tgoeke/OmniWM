@@ -1,19 +1,19 @@
 import Darwin
 import Foundation
-import OmnirecCore
+import OmniSpaceRecCore
 
 let usage = """
-omnirec \(Omnirec.version): records OmniWM window layout so that problems can be diagnosed later.
+osrec \(OmniSpaceRec.version): records OmniWM window layout so that problems can be diagnosed later.
 Window titles are never recorded.
 
 Usage:
-  omnirec run                          Record until terminated
-  omnirec mark [--source TEXT]         Add a marker and a snapshot to the journal
-  omnirec doctor [--hours N] [--json]  Report anomalies (default: last 24 hours)
-  omnirec status                       Show whether recording works
-  omnirec install                      Start recording at login, from this executable's location
-  omnirec uninstall                    Stop recording at login; the journal is kept
-  omnirec --help | --version
+  osrec run                          Record until terminated
+  osrec mark [--source TEXT]         Add a marker and a snapshot to the journal
+  osrec doctor [--hours N] [--json]  Report anomalies (default: last 24 hours)
+  osrec status                       Show whether recording works
+  osrec install                      Start recording at login, from this executable's location
+  osrec uninstall                    Stop recording at login; the journal is kept
+  osrec --help | --version
 
 Exit status:
   doctor     0 no anomalies, 1 anomalies, 2 insufficient data
@@ -22,20 +22,20 @@ Exit status:
   any        3 usage or internal error
 
 Environment:
-  OMNIREC_LOG_DIR      Journal folder (default: ~/Library/Logs/omnirec)
-  OMNIREC_OMNIWMCTL    omniwmctl to use instead of the one in the running app
+  OSREC_LOG_DIR      Journal folder (default: ~/Library/Logs/omnispacewm/osrec)
+  OSREC_OSCTL        omniwmctl to use instead of the one in the running app
 """
 
-func printError(_ message: String) { FileHandle.standardError.write(Data("omnirec: \(message)\n".utf8)) }
+func printError(_ message: String) { FileHandle.standardError.write(Data("osrec: \(message)\n".utf8)) }
 
 func fail(_ message: String) -> Never {
     printError(message)
     exit(3)
 }
 
-func usageError(_ message: String) -> Never { fail(message + "\nRun 'omnirec --help' for usage.") }
+func usageError(_ message: String) -> Never { fail(message + "\nRun 'osrec --help' for usage.") }
 
-/// Shows omnirec's own fixed messages. Other errors can contain arbitrary text, so they are not shown.
+/// Shows osrec's own fixed messages. Other errors can contain arbitrary text, so they are not shown.
 func describe(_ error: any Error) -> String {
     switch error {
     case let error as JournalError: error.description
@@ -77,7 +77,7 @@ do {
         print(usage)
     case "--version":
         expectNoArguments()
-        print(Omnirec.version)
+        print(OmniSpaceRec.version)
     case "run":
         expectNoArguments()
         try RecorderDaemon.run(directory: directory) { printError($0) }
@@ -123,7 +123,7 @@ do {
         let agent = LaunchAgent(folder: LaunchAgent.defaultFolder())
         try agent.install(executable: path)
         print("Installed \(agent.plist.path)\nIt runs \(path). Moving or deleting that file stops recording.")
-        for name in ["OMNIREC_LOG_DIR", "OMNIREC_OMNIWMCTL"] where ProcessInfo.processInfo.environment[name] != nil {
+        for name in ["OSREC_LOG_DIR", "OSREC_OSCTL"] where ProcessInfo.processInfo.environment[name] != nil {
             print("Note: \(name) is set here, but the agent does not use it.")
         }
     case "uninstall":

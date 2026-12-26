@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 /// Drives the recorder with a fake clock. Nothing here sleeps.
 @Suite struct RecorderTests {

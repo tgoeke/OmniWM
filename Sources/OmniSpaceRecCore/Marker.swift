@@ -11,7 +11,7 @@ public struct MarkResult: Equatable, Sendable {
     }
 }
 
-/// `omnirec mark`: a marker and an immediate full snapshot. Needs neither the recorder nor OmniWM to be running.
+/// `osrec mark`: a marker and an immediate full snapshot. Needs neither the recorder nor OmniWM to be running.
 public enum Marker {
     /// Leaves room for process start and the journal write within the one-second limit.
     public static let queryTimeoutMs = 600

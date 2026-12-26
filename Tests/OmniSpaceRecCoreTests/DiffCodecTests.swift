@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import OmnirecCore
+@testable import OmniSpaceRecCore
 
 @Suite struct DiffCodecTests {
     @Test func roundTripsEveryKindOfChange() throws {
