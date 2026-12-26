@@ -39,7 +39,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 2. Do not run `restore` again. Put your windows back by hand, and run `gather-windows` for any that is out of reach.
 3. When your windows are where they should be, you can delete the files in `~/Library/Application Support/omnipark` whose names begin with `parktest-positions`.
 
-If you want to keep such a file, first copy it to another folder in Finder. **Go > Go to Folder** opens the folder in step 3. The file says where your windows were, but there is no safe way to use it again.
+If you want to keep such a file, first copy it to another folder in Finder. **Go > Go to Folder** opens the folder in step 3. It can say where your windows were, but there is no safe way to use it again.
 
 ## What Restore Does
 
