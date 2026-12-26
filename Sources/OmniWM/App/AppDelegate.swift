@@ -95,12 +95,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             present: { reason in
                 self.presentLaunchConflictAlert(reason: reason, rescan: checker.scan)
             },
-            onClear: beginPermissionGate,
+            permissions: beginPermissionGate,
+            onClear: {
+                guard let runtimeState = self.runtimeStateStore else { return }
+                self.finishBootstrap(runtimeState: runtimeState)
+            },
             onQuit: { NSApplication.shared.terminate(nil) }
         )
     }
 
-    private func beginPermissionGate() {
+    private func beginPermissionGate(proceed: @escaping () -> Void) {
         guard !didFinishBootstrap, launchPermissionsWindowController == nil else { return }
 
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
@@ -108,7 +112,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         InactiveWindowDimmer.recover(runtimeState)
         let windowController = LaunchPermissionsWindowController(runtimeState: runtimeState)
         guard windowController.needsPrompt else {
-            finishBootstrap(runtimeState: runtimeState)
+            proceed()
             return
         }
 
@@ -117,7 +121,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.show(
             onStart: { [weak self] in
                 self?.endPermissionGate()
-                self?.finishBootstrap(runtimeState: runtimeState)
+                proceed()
             },
             onQuit: { [weak self] in
                 self?.endPermissionGate()

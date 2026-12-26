@@ -439,6 +439,36 @@ final class LaunchConflictGateTests: XCTestCase {
         XCTAssertEqual(bootstrapCount, 1)
     }
 
+    func testGateScansAgainAfterThePermissionStep() {
+        for finalAction in [LaunchConflictGateAction.checkAgain, .quit] {
+            var results: [LaunchConflictCheckResult] = [.clear, .blocked(.conflicts([.omniWM])), .clear]
+            var presentedReasons: [LaunchConflictBlockReason] = []
+            var proceed: (() -> Void)?
+            var bootstrapCount = 0
+            var quitCount = 0
+
+            LaunchConflictGate.run(
+                scan: { results.removeFirst() },
+                present: { reason in
+                    XCTAssertEqual(bootstrapCount, 0)
+                    presentedReasons.append(reason)
+                    return finalAction
+                },
+                permissions: { proceed = $0 },
+                onClear: { bootstrapCount += 1 },
+                onQuit: { quitCount += 1 }
+            )
+            XCTAssertEqual(results.count, 2)
+            XCTAssertEqual(bootstrapCount, 0)
+
+            proceed?()
+
+            XCTAssertEqual(presentedReasons, [.conflicts([.omniWM])])
+            XCTAssertEqual(bootstrapCount, finalAction == .quit ? 0 : 1)
+            XCTAssertEqual(quitCount, finalAction == .quit ? 1 : 0)
+        }
+    }
+
     func testGateQuitsWithoutRescanning() {
         var scanCount = 0
         var bootstrapCount = 0

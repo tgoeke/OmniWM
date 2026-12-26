@@ -170,6 +170,22 @@ enum LaunchConflictGate {
             }
         }
     }
+
+    /// Scans again after the permission step, because it can stay open long enough for another app to start.
+    static func run(
+        scan: @escaping () -> LaunchConflictCheckResult,
+        present: @escaping (LaunchConflictBlockReason) -> LaunchConflictGateAction,
+        permissions: (_ proceed: @escaping () -> Void) -> Void,
+        onClear: @escaping () -> Void,
+        onQuit: @escaping () -> Void
+    ) {
+        run(
+            scan: scan,
+            present: present,
+            onClear: { permissions { run(scan: scan, present: present, onClear: onClear, onQuit: onQuit) } },
+            onQuit: onQuit
+        )
+    }
 }
 
 @MainActor
