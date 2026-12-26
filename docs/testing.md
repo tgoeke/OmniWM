@@ -27,7 +27,9 @@ This builds everything, treats warnings as errors and runs every test that needs
 
 ## What GitHub Checks
 
-After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and gives the commit a green or red mark. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there, the run fails and uses no other.
+After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and marks the commit: green if everything passed. A failure is red, and a run that reaches the time limit can also be marked as cancelled. Only green counts as passed. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there, the run fails and uses no other.
+
+GitHub's macOS can be older than yours, so a green mark says nothing about behavior that is new in a later version. The first step of each run prints its version.
 
 | Check | GitHub | Your Own Mac |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ The last step of each run, "List what did not run", names every skipped test wit
 @Test(.disabled(if: isGitHubRunner(), "It needs a real display"))
 ```
 
-On your own Mac the test still runs, even in a GitHub runner that you installed there.
+This is the only way that `make check` accepts, with the reason in one line of text. It refuses `Test.cancel`, `XCTSkip` and every other condition, because the list could miss them, or a test could be skipped on your own Mac too. There the test still runs, even in a GitHub runner that you installed yourself.
 
 ## Build the Tools for Live Checks
 
