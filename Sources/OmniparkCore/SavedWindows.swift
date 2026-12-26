@@ -100,6 +100,8 @@ struct SavedWindows: Codable, Equatable, Sendable {
             // macOS gives no process a higher number, and the last start is in the year 2100.
             saved.windows.allSatisfy({ (1...99_999).contains($0.pid) }),
             saved.windows.allSatisfy({ (1...4_102_444_800_000_000).contains($0.processStart) }),
+            // One process has one start.
+            Set(saved.windows.map(\.pid)).count == Set(saved.windows.map { [Int($0.pid), $0.processStart] }).count,
             // Any other text would look like a restart of the Mac.
             UUID(uuidString: saved.macStart) != nil, saved.isConsistent
         else { return nil }

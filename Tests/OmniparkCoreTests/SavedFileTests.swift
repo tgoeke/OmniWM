@@ -349,6 +349,24 @@ import Testing
         for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
     }
 
+    /// The second window would seem to be closed, although both are hidden.
+    @Test func c4_twoStartsOfOneProcessAreDamage() throws {
+        let mac = try crash()
+        var saved = try #require(SavedWindows(Data(try savedText().utf8)))
+        var second = saved.windows[0]
+        second.number = 2
+        saved.windows.append(second)
+        #expect(SavedWindows(try saved.encoded()) == saved)
+        saved.windows[1].processStart += 1
+        let data = try saved.encoded()
+        try data.write(to: URL(filePath: folder.file))
+        mac.add(2, notes, place)
+        let first = restore(mac)
+        #expect(first.status == 2 && first.lines[0].contains("damaged") && mac.actions.isEmpty, "\(first.text)")
+        #expect(try Data(contentsOf: URL(filePath: folder.path + "/" + (try #require(names.first)))) == data)
+        for _ in 1...2 { #expect(restore(mac).status == 1 && names.count == 1) }
+    }
+
     @Test(arguments: [0, -1]) func c4_noVersionBelowOneExists(_ version: Int) throws {
         let mac = try crash()
         try write("{\"version\": \(version)}")

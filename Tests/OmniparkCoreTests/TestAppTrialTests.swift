@@ -433,6 +433,27 @@ enum Course: CaseIterable {
         #expect(ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run().status == 0 && mac.saved == nil)
     }
 
+    /// The first one has quit, and only that one is in the file.
+    @Test func c6_keepsThePositionsWhileTheReopenedApplicationMayBeOpen() throws {
+        (mac.canBeKilled, mac.canDelete) = (false, false)
+        let report = try reopen()
+        #expect(report.status != 0 && report.lines.contains(.testWindowOpen), "\(report.text)")
+        #expect(mac.starts == 2 && mac.windowsByNumber[701] == nil && mac.windowsByNumber[702] != nil)
+        let reopener = TestAppKind.reopener
+        mac.applications.append(app(902, reopener.name, id: reopener.bundleID))
+        func restore() -> ParkingReport { ParkingRestore(on: mac, settings: SettingsFile(path: "/no/such/file")).run() }
+        for _ in 1...2 {
+            let later = restore()
+            #expect(later.status == 2 && later.lines.contains(.testWindowOpen) && mac.saved != nil, "\(later.text)")
+        }
+        let test = try #require(ParkingTest(.own(putBack: false), on: mac, settings: Settings())).run()
+        #expect(test.isRefusal && test.lines.contains(.testWindowOpen) && mac.saved != nil, "\(test.text)")
+        mac.endTestApp(.normal)
+        mac.applications.removeLast()
+        mac.canDelete = true
+        #expect(restore().status == 0 && mac.saved == nil)
+    }
+
     @Test func c6_saysIfThePositionCannotBeDeleted() throws {
         mac.canForget = false
         let report = try reopen()

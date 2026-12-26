@@ -308,7 +308,7 @@ public final class ParkingTest {
             case false where saved.needsRestoring:
                 reasons.append("An earlier test ended before every window was back. Run parktest restore first.")
             case false:
-                if mac.mayBeOpen(saved.windows) {
+                if mac.mayBeOpen(saved) {
                     reasons.append(.testWindowOpen)
                 } else if let problem = mac.deletionProblem() {
                     reasons.append(problem)

@@ -65,7 +65,7 @@ public struct ParkingRestore {
         guard let isOutdated = saved.isFromBeforeRestart(mac.macStart) else { return kept([.macStartUnknown]) }
         if isOutdated { return setAside(.savedBeforeRestart) }
         guard saved.needsRestoring else {
-            if mac.mayBeOpen(saved.windows) { return stopped([.testWindowOpen]) }
+            if mac.mayBeOpen(saved) { return stopped([.testWindowOpen]) }
             let line = "The last test hid only test windows, which closed with it."
             return mac.deletionProblem().map { ParkingReport(lines: [line, $0], status: 1) } ?? nothingSaved(after: earlier, line)
         }

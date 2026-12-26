@@ -68,7 +68,9 @@ final class SavedFolder: Sendable {
         known.withLock { $0 = identity }
         let folder = open(path, O_RDONLY | O_CLOEXEC)
         defer { close(folder) }
-        return fsync(folder) == 0 ? .done : .failed
+        // The new file is in place even if this fails. It only matters if the Mac crashes, and then no window is left.
+        fsync(folder)
+        return .done
     }
 
     func delete() -> SavedChange {

@@ -132,9 +132,11 @@ extension ParkingMac {
         }
     }
 
-    /// Whether one of these windows may still be open, and so may be hidden.
-    func mayBeOpen(_ windows: [SavedWindows.Window]) -> Bool {
-        windows.contains { window in
+    /// Whether a window of this test may still be open, and so may be hidden.
+    func mayBeOpen(_ saved: SavedWindows) -> Bool {
+        // `reopens` starts its application twice, and only the first one is in the file.
+        if saved.command == .reopens, applications.contains(where: { $0.bundleID == TestAppKind.reopener.bundleID }) { return true }
+        return saved.windows.contains { window in
             do throws(NoAnswer) {
                 guard try owner(of: window.number) == window.pid else { return false }
                 return try processStart(of: window.pid) == window.processStart
