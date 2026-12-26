@@ -37,19 +37,25 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 
    Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
-8. **Just before you publish, check that nobody moved the tag.** This prints the commit that it is on now, with your version:
+8. **Just before you publish, check the commit once more.** Copy it from the notes of the draft, under **Source**. It has 40 characters.
+
+   **Is it still on `ospark`?** Paste this command, but do not press Return yet. Paste the commit directly behind it, without a space, and press Return:
 
    ```sh
-   gh api repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0 --jq .sha
+   gh api --jq .status repos/tgoeke/OmniSpaceWM/compare/ospark...
    ```
 
-   Go on only if all 40 characters are the same as in the notes of the draft, under **Source**. Then check that the commit is still on `ospark`:
+   The answer must be `identical` or `behind`.
+
+   **Is the tag still on it?** Run this with your version:
 
    ```sh
-   gh api repos/tgoeke/OmniSpaceWM/compare/ospark...tools-v0.1.0 --jq .status
+   gh api --jq .sha repos/tgoeke/OmniSpaceWM/commits/tags/tools-v0.1.0
    ```
 
-   Go on only if it says `identical` or `behind`. Otherwise do not publish. Find out who moved the tag or rewrote the branch, delete the draft and make a new version.
+   The answer must be exactly the commit that you copied, all 40 characters.
+
+   After any other answer, do not publish. Find out who moved the tag or rewrote the branch, delete the draft and make a new version. If both are right, go on at once.
 9. Edit the draft, turn **Set as the latest release** off, and publish it.
 
 **The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
