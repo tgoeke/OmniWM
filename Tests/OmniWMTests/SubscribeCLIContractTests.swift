@@ -48,7 +48,7 @@ final class SubscribeCLIContractTests: XCTestCase {
         XCTAssertTrue(CLIParser.usageText.contains("--format json|ndjson|table|tsv|text"))
         XCTAssertTrue(
             CLIParser.usageText
-                .contains("omniwmctl subscribe --all [--no-send-initial] [--reconnect] [--format json|ndjson]")
+                .contains("osctl subscribe --all [--no-send-initial] [--reconnect] [--format json|ndjson]")
         )
     }
 
@@ -74,7 +74,7 @@ final class SubscribeCLIContractTests: XCTestCase {
 
     func testHelpAndCompletionsExposeReconnectFlag() {
         XCTAssertTrue(
-            CLIParser.usageText.contains("omniwmctl watch --all [--no-send-initial] [--reconnect] --exec <argv...>")
+            CLIParser.usageText.contains("osctl watch --all [--no-send-initial] [--reconnect] --exec <argv...>")
         )
         for family in ["subscribe", "watch"] {
             XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", family, ""]).contains("--reconnect"))

@@ -57,7 +57,7 @@ final class WindowGatherCLITests: XCTestCase {
     func testHelpAndDiscoveryTablesShowTheGatherDescriptor() throws {
         let path = "window gather [--from workspace|monitor|all] <window-id>..."
         XCTAssertEqual(IPCAutomationManifest.windowGatherActionDescriptors.map(\.path), [path])
-        XCTAssertTrue(CLIParser.usageText.contains("  omniwmctl \(path)"))
+        XCTAssertTrue(CLIParser.usageText.contains("  osctl \(path)"))
 
         let commands = IPCCommandsQueryResult(
             commands: [],

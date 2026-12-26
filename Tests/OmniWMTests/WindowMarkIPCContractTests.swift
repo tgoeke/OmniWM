@@ -101,7 +101,7 @@ final class WindowMarkIPCContractTests: XCTestCase {
                 "window mark remove <name>"
             ]
         )
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl window mark list [--json]"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl window mark list [--json]"))
 
         XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", "window", ""]).contains("mark"))
         XCTAssertEqual(

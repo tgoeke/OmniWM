@@ -15,8 +15,8 @@ final class AppCLIManagerTests: XCTestCase {
         let homeDirectory = root.appendingPathComponent("home", isDirectory: true)
         let siblingBinDirectory = root.appendingPathComponent("home-other/bin", isDirectory: true)
         let userBinDirectory = homeDirectory.appendingPathComponent("bin", isDirectory: true)
-        let bundleURL = root.appendingPathComponent("OmniWM.app", isDirectory: true)
-        let executableURL = bundleURL.appendingPathComponent("Contents/MacOS/omniwmctl")
+        let bundleURL = root.appendingPathComponent("OmniSpaceWM.app", isDirectory: true)
+        let executableURL = bundleURL.appendingPathComponent("Contents/MacOS/osctl")
         for directory in [
             homeDirectory,
             siblingBinDirectory,
@@ -41,13 +41,13 @@ final class AppCLIManagerTests: XCTestCase {
                 homeDirectoryURLProvider: { homeDirectory.standardizedFileURL },
                 homebrewLinkURLsProvider: { [] }
             )
-            let expectedLinkURL = expectedDirectory.standardizedFileURL.appendingPathComponent("omniwmctl")
+            let expectedLinkURL = expectedDirectory.standardizedFileURL.appendingPathComponent("osctl")
 
             XCTAssertEqual(
                 try manager.installCLIToPATH(),
                 .installed(linkURL: expectedLinkURL, directoryOnPath: directoryOnPath)
             )
-            XCTAssertFalse(fileManager.fileExists(atPath: siblingBinDirectory.appendingPathComponent("omniwmctl").path))
+            XCTAssertFalse(fileManager.fileExists(atPath: siblingBinDirectory.appendingPathComponent("osctl").path))
         }
     }
 
@@ -56,8 +56,8 @@ final class AppCLIManagerTests: XCTestCase {
             let fixture = try makeFixture()
             defer { try? FileManager.default.removeItem(at: fixture.root) }
             let destination = relative
-                ? "../../missing/omniwmctl"
-                : fixture.root.appendingPathComponent("missing/omniwmctl").path
+                ? "../../missing/osctl"
+                : fixture.root.appendingPathComponent("missing/osctl").path
             try FileManager.default.createSymbolicLink(
                 atPath: fixture.linkURL.path,
                 withDestinationPath: destination
@@ -78,12 +78,26 @@ final class AppCLIManagerTests: XCTestCase {
         }
     }
 
+    func testInstallNeverReplacesAnotherProgramOfTheSameName() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let other = Data("#!/bin/sh\necho other\n".utf8)
+        try other.write(to: fixture.linkURL)
+
+        XCTAssertEqual(fixture.manager.exposureStatus(), .conflict(existingURL: fixture.linkURL))
+        XCTAssertThrowsError(try fixture.manager.installCLIToPATH()) {
+            XCTAssertEqual($0 as? AppCLIInstallError, .conflictingInstall(fixture.linkURL))
+        }
+        XCTAssertThrowsError(try fixture.manager.removeInstalledCLI())
+        XCTAssertEqual(try Data(contentsOf: fixture.linkURL), other)
+    }
+
     func testDanglingAppManagedCLILinksCanBeRemoved() throws {
         for relative in [false, true] {
             let fixture = try makeFixture()
             defer { try? FileManager.default.removeItem(at: fixture.root) }
             let destination = relative
-                ? "../../OmniWM.app/Contents/MacOS/omniwmctl"
+                ? "../../OmniSpaceWM.app/Contents/MacOS/osctl"
                 : fixture.executableURL.path
             try FileManager.default.createSymbolicLink(
                 atPath: fixture.linkURL.path,
@@ -149,8 +163,8 @@ final class AppCLIManagerTests: XCTestCase {
             .standardizedFileURL
         let homeDirectory = root.appendingPathComponent("home", isDirectory: true)
         let binDirectory = homeDirectory.appendingPathComponent("bin", isDirectory: true)
-        let bundleURL = root.appendingPathComponent("OmniWM.app", isDirectory: true)
-        let executableURL = bundleURL.appendingPathComponent("Contents/MacOS/omniwmctl")
+        let bundleURL = root.appendingPathComponent("OmniSpaceWM.app", isDirectory: true)
+        let executableURL = bundleURL.appendingPathComponent("Contents/MacOS/osctl")
         try fileManager.createDirectory(at: binDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(
             at: executableURL.deletingLastPathComponent(),
@@ -168,7 +182,7 @@ final class AppCLIManagerTests: XCTestCase {
             root: root,
             manager: manager,
             executableURL: executableURL,
-            linkURL: binDirectory.appendingPathComponent("omniwmctl")
+            linkURL: binDirectory.appendingPathComponent("osctl")
         )
     }
 }

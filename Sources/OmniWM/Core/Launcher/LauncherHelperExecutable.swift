@@ -13,8 +13,8 @@ struct LauncherHelperExecutable: Sendable {
         guard manager.isExecutableFile(atPath: target.path) else {
             throw LauncherFailure("The bundled launcher helper could not be found.")
         }
-        folder = URL(fileURLWithPath: "/private/tmp/omniwm-launch-" + UUID().uuidString, isDirectory: true)
-        executable = folder.appendingPathComponent("omniwmctl")
+        folder = URL(fileURLWithPath: "/private/tmp/omnispacewm-launch-" + UUID().uuidString, isDirectory: true)
+        executable = folder.appendingPathComponent("osctl")
         try manager.createDirectory(
             at: folder,
             withIntermediateDirectories: false,
@@ -34,7 +34,7 @@ struct LauncherHelperExecutable: Sendable {
 
     private static func bundledExecutable() throws -> URL {
         let candidates = [
-            Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("omniwmctl"),
+            Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("osctl"),
             Bundle.module.bundleURL.deletingLastPathComponent().appendingPathComponent("omniwmctl")
         ]
         guard let executable = candidates.compactMap({ $0 }).first(where: {

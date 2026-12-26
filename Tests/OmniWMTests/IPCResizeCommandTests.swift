@@ -117,7 +117,7 @@ final class IPCResizeCommandTests: XCTestCase {
     func testHelpAndCompletionsExposeBothAxesAndOperations() {
         XCTAssertTrue(
             CLIParser.usageText.contains(
-                "omniwmctl command resize <horizontal|vertical> <grow|shrink>"
+                "osctl command resize <horizontal|vertical> <grow|shrink>"
             )
         )
         let axes = ["horizontal", "vertical"]

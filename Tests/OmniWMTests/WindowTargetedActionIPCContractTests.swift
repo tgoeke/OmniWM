@@ -154,16 +154,16 @@ final class WindowTargetedActionIPCContractTests: XCTestCase {
     }
 
     func testHelpAndCompletionsExposeTargetedActions() throws {
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl window move-column <opaque-id> <left|right|up|down>"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl window move-column <opaque-id> <left|right|up|down>"))
         XCTAssertTrue(
             CLIParser.usageText
-                .contains("omniwmctl window cycle-window-primary-span <opaque-id> <forward|backward>")
+                .contains("osctl window cycle-window-primary-span <opaque-id> <forward|backward>")
         )
 
         let names = try parseCases().map { $0.0[0] }
         let suggestions = CLICompletionSelector.suggestions(words: ["omniwmctl", "window", ""])
         for name in names {
-            XCTAssertTrue(CLIParser.usageText.contains("omniwmctl window \(name) <opaque-id>"), name)
+            XCTAssertTrue(CLIParser.usageText.contains("osctl window \(name) <opaque-id>"), name)
             XCTAssertTrue(suggestions.contains(name), name)
         }
     }

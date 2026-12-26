@@ -8,17 +8,17 @@ import XCTest
 final class CLICompletionZshTests: XCTestCase {
     func testFirstTabUsesRealCompletionInEachInstallationStyle() throws {
         let fixtures = [
-            ("omniwmctl que", "omniwmctl query "),
-            ("omniwmctl query windows --fields id,ti", "omniwmctl query windows --fields id,title "),
+            ("osctl que", "osctl query "),
+            ("osctl query windows --fields id,ti", "osctl query windows --fields id,title "),
             (
-                "omniwmctl workspace move-to-monitor 'Design Space' ri",
-                "omniwmctl workspace move-to-monitor 'Design Space' right "
+                "osctl workspace move-to-monitor 'Design Space' ri",
+                "osctl workspace move-to-monitor 'Design Space' right "
             )
         ]
         for installation in ZshInstallation.allCases {
             for (input, expected) in fixtures {
                 let result = try complete(input, installation: installation)
-                XCTAssertEqual(result.registration, "_omniwmctl", installation.rawValue)
+                XCTAssertEqual(result.registration, "_osctl", installation.rawValue)
                 XCTAssertEqual(result.status, Int(EXIT_SUCCESS), "\(installation): \(input)")
                 XCTAssertEqual(result.buffer, expected, "\(installation): \(input)")
             }
@@ -26,7 +26,7 @@ final class CLICompletionZshTests: XCTestCase {
     }
 
     func testEmptyCompletionLeavesTheBufferUnchanged() throws {
-        let fixtures = ["omniwmctl ping ", "omniwmctl watch focus --exec nu --format "]
+        let fixtures = ["osctl ping ", "osctl watch focus --exec nu --format "]
         for installation in ZshInstallation.allCases {
             for input in fixtures {
                 let result = try complete(input, installation: installation)
@@ -49,11 +49,11 @@ final class CLICompletionZshTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let registration = directory.appendingPathComponent("_omniwmctl")
+        let registration = directory.appendingPathComponent("_osctl")
         let cache = directory.appendingPathComponent(".zcompdump")
         let result = directory.appendingPathComponent("result")
         if installation == .cachedAutoload {
-            try "#compdef omniwmctl\ncompadd -- query\n".write(
+            try "#compdef osctl\ncompadd -- query\n".write(
                 to: registration, atomically: true, encoding: .utf8
             )
             _ = try CLICompletionTestSupport.run("/bin/zsh", arguments: ["-fc", """
@@ -74,7 +74,7 @@ final class CLICompletionZshTests: XCTestCase {
             initialization = "fpath=(\(quote(directory.path)) $fpath); autoload -Uz compinit; compinit -u -C -d \(quote(cache.path))"
         }
         let widget = "completion_result() { zle expand-or-complete; local completion_status=$?; "
-            + "print -rl -- \"${_comps[omniwmctl]:-NONE}\" \"$completion_status\" \"$BUFFER\" > \(quote(result.path)); "
+            + "print -rl -- \"${_comps[osctl]:-NONE}\" \"$completion_status\" \"$BUFFER\" > \(quote(result.path)); "
             + "print -r -- OMNIWM_''DONE; }; zle -N completion_result; bindkey '^I' completion_result"
         let script = """
         zmodload zsh/zpty

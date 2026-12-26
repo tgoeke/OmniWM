@@ -15,7 +15,7 @@ enum CLICompletionTestSupport {
         switch shell {
         case .zsh:
             executable = "/bin/zsh"
-            script = "omniwmctl __complete zsh \(words.count) \(encodedWords)"
+            script = "osctl __complete zsh \(words.count) \(encodedWords)"
         case .bash:
             executable = "/bin/bash"
             script = "complete() { builtin complete \"$@\"; completion_command=\"$2\"; }; " + registration
@@ -39,7 +39,14 @@ enum CLICompletionTestSupport {
         process.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         let products = Bundle(for: CLICompletionTemplateTests.self).bundleURL.deletingLastPathComponent().path
-        environment["PATH"] = products + ":" + (environment["PATH"] ?? "")
+        let command = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OmniWMCompletion-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: command, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: command) }
+        try FileManager.default.createSymbolicLink(
+            atPath: command.appendingPathComponent("osctl").path, withDestinationPath: products + "/omniwmctl"
+        )
+        environment["PATH"] = command.path + ":" + (environment["PATH"] ?? "")
         process.environment = environment
         process.standardOutput = output
         process.standardError = errors

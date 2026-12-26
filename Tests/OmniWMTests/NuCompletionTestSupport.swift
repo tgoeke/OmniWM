@@ -32,7 +32,7 @@ enum NuCompletionTestSupport {
             throw Failure.missingCompletionExecutable(completionExecutable.path)
         }
         let command = "'" + completionExecutable.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        let fixture = directory.appendingPathComponent("omniwmctl")
+        let fixture = directory.appendingPathComponent("osctl")
         try """
         #!/bin/sh
         if [ "$1" = __complete ]; then exec \(command) "$@"; fi
@@ -45,7 +45,7 @@ enum NuCompletionTestSupport {
         let output = Pipe()
         let errors = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = ["-n", "-c", "use \(literal(module.path)) omniwmctl; \(body)"]
+        process.arguments = ["-n", "-c", "use \(literal(module.path)) osctl; \(body)"]
         process.currentDirectoryURL = directory
         process.environment = ProcessInfo.processInfo.environment.merging(["PATH": "\(directory.path):\(path)"]) {
             _, replacement in replacement

@@ -80,7 +80,7 @@ enum LauncherProcess {
             executable = program
         } else {
             guard !program.contains("/"), let path = environment["PATH"] else {
-                throw LauncherFailure("No executable for '\(program)' on OmniWM's PATH.")
+                throw LauncherFailure("No executable for '\(program)' on OmniSpaceWM's PATH.")
             }
             let workingDirectory = URL(fileURLWithPath: directory, isDirectory: true)
             let folders = path.components(separatedBy: ":")
@@ -94,7 +94,7 @@ enum LauncherProcess {
                 var isDirectory: ObjCBool = false
                 return FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory)
                     && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: candidate)
-            }) else { throw LauncherFailure("No executable for '\(program)' on OmniWM's PATH.") }
+            }) else { throw LauncherFailure("No executable for '\(program)' on OmniSpaceWM's PATH.") }
             executable = match
         }
         return LauncherLaunchRequest(

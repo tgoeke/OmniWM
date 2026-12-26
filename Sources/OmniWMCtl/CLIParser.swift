@@ -277,28 +277,28 @@ enum CLIParser {
 
         var lines = [
             "Usage:",
-            "  omniwmctl ping",
-            "  omniwmctl version",
-            "  omniwmctl help",
-            "  omniwmctl completion <\(CLIShell.allCases.map(\.rawValue).joined(separator: "|"))>"
+            "  osctl ping",
+            "  osctl version",
+            "  osctl help",
+            "  osctl completion <\(CLIShell.allCases.map(\.rawValue).joined(separator: "|"))>"
         ]
-        lines += commandLines.map { "  omniwmctl \($0)" }
-        lines += ruleLines.map { "  omniwmctl \($0)" }
-        lines += captureLines.map { "  omniwmctl \($0)" }
+        lines += commandLines.map { "  osctl \($0)" }
+        lines += ruleLines.map { "  osctl \($0)" }
+        lines += captureLines.map { "  osctl \($0)" }
         lines += [
-            "  omniwmctl query <\(queryNames)> [selectors...] [--fields <csv>] [--format <json|ndjson|table|tsv|text>]",
-            "  omniwmctl query windows [selectors...] --sort <\(IPCQuerySort.allCases.map(\.rawValue).joined(separator: "|"))>"
+            "  osctl query <\(queryNames)> [selectors...] [--fields <csv>] [--format <json|ndjson|table|tsv|text>]",
+            "  osctl query windows [selectors...] --sort <\(IPCQuerySort.allCases.map(\.rawValue).joined(separator: "|"))>"
         ]
-        lines += workspaceLines.map { "  omniwmctl \($0)" }
-        lines += windowLines.map { "  omniwmctl \($0)" }
-        lines += windowMarkLines.map { "  omniwmctl \($0)" }
-        lines += windowGatherLines.map { "  omniwmctl \($0)" }
-        lines += shellLines.map { "  omniwmctl \($0)" }
+        lines += workspaceLines.map { "  osctl \($0)" }
+        lines += windowLines.map { "  osctl \($0)" }
+        lines += windowMarkLines.map { "  osctl \($0)" }
+        lines += windowGatherLines.map { "  osctl \($0)" }
+        lines += shellLines.map { "  osctl \($0)" }
         lines += [
-            "  omniwmctl subscribe <\(subscriptionNames)> [--no-send-initial] [--reconnect] [--format json|ndjson]",
-            "  omniwmctl subscribe --all [--no-send-initial] [--reconnect] [--format json|ndjson]",
-            "  omniwmctl watch <\(subscriptionNames)> [--no-send-initial] [--reconnect] --exec <argv...>",
-            "  omniwmctl watch --all [--no-send-initial] [--reconnect] --exec <argv...>",
+            "  osctl subscribe <\(subscriptionNames)> [--no-send-initial] [--reconnect] [--format json|ndjson]",
+            "  osctl subscribe --all [--no-send-initial] [--reconnect] [--format json|ndjson]",
+            "  osctl watch <\(subscriptionNames)> [--no-send-initial] [--reconnect] --exec <argv...>",
+            "  osctl watch --all [--no-send-initial] [--reconnect] --exec <argv...>",
             "",
             "Formats:",
             "  --format json|ndjson|table|tsv|text",

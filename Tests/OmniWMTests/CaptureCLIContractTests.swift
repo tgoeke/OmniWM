@@ -46,9 +46,9 @@ final class CaptureCLIContractTests: XCTestCase {
     }
 
     func testHelpAndCompletionsExposeCaptureContract() {
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl capture start <trace|performance>"))
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl capture stop"))
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl capture status"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl capture start <trace|performance>"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl capture stop"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl capture status"))
         XCTAssertEqual(
             Set(CLICompletionSelector.suggestions(words: ["omniwmctl", "capture", ""])),
             Set(IPCAutomationManifest.captureActionDescriptors.map(\.name.rawValue))

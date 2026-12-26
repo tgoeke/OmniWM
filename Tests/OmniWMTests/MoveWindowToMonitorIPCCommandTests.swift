@@ -93,7 +93,7 @@ final class MoveWindowToMonitorIPCCommandTests: XCTestCase {
     func testHelpAndCompletionsExposeMonitorMove() {
         XCTAssertTrue(
             CLIParser.usageText.contains(
-                "omniwmctl command move-to-monitor <left|right|up|down>"
+                "osctl command move-to-monitor <left|right|up|down>"
             )
         )
         XCTAssertEqual(

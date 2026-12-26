@@ -85,7 +85,7 @@ final class WindowMoveIPCContractTests: XCTestCase {
     }
 
     func testHelpAndCompletionsExposeWindowMove() {
-        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl window move-to-workspace <opaque-id> <workspace>"))
+        XCTAssertTrue(CLIParser.usageText.contains("osctl window move-to-workspace <opaque-id> <workspace>"))
         XCTAssertTrue(
             CLICompletionSelector.suggestions(words: ["omniwmctl", "window", ""])
                 .contains("move-to-workspace")

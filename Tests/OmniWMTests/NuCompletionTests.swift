@@ -11,9 +11,9 @@ final class NuCompletionTests: XCTestCase {
     func testGenerationIsDeterministicAndDelegatesSelectionToTheNativeCommand() {
         let script = CLICompletionGenerator.script(for: .nu)
         XCTAssertFalse(script.contains("#{{"))
-        XCTAssertTrue(script.contains("^omniwmctl __complete nu ...$place.command | lines"))
-        XCTAssertTrue(script.contains("@complete \"nu-complete omniwmctl\""))
-        XCTAssertTrue(script.contains("export extern omniwmctl [...args: string]"))
+        XCTAssertTrue(script.contains("^osctl __complete nu ...$place.command | lines"))
+        XCTAssertTrue(script.contains("@complete \"nu-complete osctl\""))
+        XCTAssertTrue(script.contains("export extern osctl [...args: string]"))
         XCTAssertEqual(script, CLICompletionGenerator.script(for: .nu))
     }
 
@@ -38,68 +38,68 @@ final class NuCompletionTests: XCTestCase {
 
     func testModuleImportsOnlyTheExternalCommand() throws {
         let output = try NuCompletionTestSupport.run(
-            "scope commands | where name =~ 'omniwmctl' | get name | to json"
+            "scope commands | where name =~ 'osctl' | get name | to json"
         )
-        XCTAssertEqual(try JSONDecoder().decode([String].self, from: output), ["omniwmctl"])
+        XCTAssertEqual(try JSONDecoder().decode([String].self, from: output), ["osctl"])
     }
 
     func testImportedCommandPreservesSpecialCharacters() throws {
         let value = "A \"quote\", a \\ path,\n\t\r\u{0001} and $'literal' 🙂"
-        let output = try NuCompletionTestSupport.run("omniwmctl \(NuCompletionTestSupport.literal(value))")
+        let output = try NuCompletionTestSupport.run("osctl \(NuCompletionTestSupport.literal(value))")
         XCTAssertEqual(output, Data((value + "\0").utf8))
     }
 
     func testTopLevelAndActionFamiliesUseCatalogChoices() throws {
         let cases: [(String, [String])] = [
-            ("omniwmctl ", CLICompletionCatalog.topLevelCommands),
-            ("omniwmctl query ", CLICompletionCatalog.queryNames),
-            ("omniwmctl command ", CLICompletionCatalog.commandFirstWords),
-            ("omniwmctl rule ", CLICompletionCatalog.ruleActionNames),
-            ("omniwmctl capture ", CLICompletionCatalog.captureActionNames),
-            ("omniwmctl workspace ", CLICompletionCatalog.workspaceActionNames),
-            ("omniwmctl window ", CLICompletionCatalog.windowActionNames),
-            ("omniwmctl completion ", CLIShell.allCases.map(\.rawValue)),
-            ("omniwmctl que", ["query"])
+            ("osctl ", CLICompletionCatalog.topLevelCommands),
+            ("osctl query ", CLICompletionCatalog.queryNames),
+            ("osctl command ", CLICompletionCatalog.commandFirstWords),
+            ("osctl rule ", CLICompletionCatalog.ruleActionNames),
+            ("osctl capture ", CLICompletionCatalog.captureActionNames),
+            ("osctl workspace ", CLICompletionCatalog.workspaceActionNames),
+            ("osctl window ", CLICompletionCatalog.windowActionNames),
+            ("osctl completion ", CLIShell.allCases.map(\.rawValue)),
+            ("osctl que", ["query"])
         ]
         try assertCompletions(cases)
     }
 
     func testWindowMarkActionAndListFlagCompletions() throws {
         try assertCompletions([
-            ("omniwmctl window mark ", CLICompletionCatalog.windowMarkActionNames),
-            ("omniwmctl window mark list ", CLICompletionCatalog.windowMarkListFlags),
-            ("omniwmctl window mark set saved ", [])
+            ("osctl window mark ", CLICompletionCatalog.windowMarkActionNames),
+            ("osctl window mark list ", CLICompletionCatalog.windowMarkListFlags),
+            ("osctl window mark set saved ", [])
         ])
     }
 
     func testWindowGatherReachFlagAndValueCompletions() throws {
         let cases: [(String, [String])] = [
-            ("omniwmctl window gather ", ["--from"]),
-            ("omniwmctl window gather ow_a ", ["--from"]),
-            ("omniwmctl window gather --from ", CLICompletionCatalog.windowGatherReaches),
-            ("omniwmctl window gather --from mo", ["monitor"]),
-            ("omniwmctl window gather --from all ow_a ", [])
+            ("osctl window gather ", ["--from"]),
+            ("osctl window gather ow_a ", ["--from"]),
+            ("osctl window gather --from ", CLICompletionCatalog.windowGatherReaches),
+            ("osctl window gather --from mo", ["monitor"]),
+            ("osctl window gather --from all ow_a ", [])
         ]
         try assertCompletions(cases)
     }
 
     func testNestedCommandsAndLiteralArguments() throws {
         let cases: [(String, [String])] = [
-            ("omniwmctl command focus ", ["left", "right", "up", "down", "previous", "down-or-left", "up-or-right"]),
-            ("omniwmctl command scratchpad ", ["assign", "toggle"]),
-            ("omniwmctl command scratchpad assign ", IPCScratchpadSlots.range.map(String.init)),
-            ("omniwmctl command scratchpad toggle ", IPCScratchpadSlots.range.map(String.init)),
-            ("omniwmctl command move-to-monitor ", ["left", "right", "up", "down"]),
-            ("omniwmctl command resize ", ["horizontal", "vertical"]),
-            ("omniwmctl command resize horizontal ", ["grow", "shrink"]),
-            ("omniwmctl capture start ", ["trace", "performance"]),
-            ("omniwmctl command resize vertical sh", ["shrink"])
+            ("osctl command focus ", ["left", "right", "up", "down", "previous", "down-or-left", "up-or-right"]),
+            ("osctl command scratchpad ", ["assign", "toggle"]),
+            ("osctl command scratchpad assign ", IPCScratchpadSlots.range.map(String.init)),
+            ("osctl command scratchpad toggle ", IPCScratchpadSlots.range.map(String.init)),
+            ("osctl command move-to-monitor ", ["left", "right", "up", "down"]),
+            ("osctl command resize ", ["horizontal", "vertical"]),
+            ("osctl command resize horizontal ", ["grow", "shrink"]),
+            ("osctl capture start ", ["trace", "performance"]),
+            ("osctl command resize vertical sh", ["shrink"])
         ]
         let layout = try XCTUnwrap(IPCAutomationManifest.commandDescriptors.first {
             $0.arguments.first?.kind == .layout
         })
         try assertCompletions(cases + [(
-            "omniwmctl command \(layout.commandWords.joined(separator: " ")) ",
+            "osctl command \(layout.commandWords.joined(separator: " ")) ",
             ["default", "niri", "dwindle"]
         )])
     }
@@ -107,39 +107,39 @@ final class NuCompletionTests: XCTestCase {
     func testQuerySpecificFlagsAndFields() throws {
         let remaining = IPCAutomationManifest.windowFieldCatalog.filter { $0 != "id" }.map { "id,\($0)" }
         try assertCompletions([
-            ("omniwmctl query windows ", CLICompletionCatalog.queryFlagsByName["windows"] ?? []),
-            ("omniwmctl query displays --fields ", IPCAutomationManifest.displayFieldCatalog),
-            ("omniwmctl query workspaces --fields display-n", ["display-name"]),
-            ("omniwmctl query windows --fields id,ti", ["id,title"]),
-            ("omniwmctl query windows --fields id,", remaining)
+            ("osctl query windows ", CLICompletionCatalog.queryFlagsByName["windows"] ?? []),
+            ("osctl query displays --fields ", IPCAutomationManifest.displayFieldCatalog),
+            ("osctl query workspaces --fields display-n", ["display-name"]),
+            ("osctl query windows --fields id,ti", ["id,title"]),
+            ("osctl query windows --fields id,", remaining)
         ])
     }
 
     func testRulesAndSubscriptionChoices() throws {
         let channels = IPCSubscriptionChannel.allCases.filter { $0 != .focus }.map { "focus,\($0.rawValue)" }
         try assertCompletions([
-            ("omniwmctl rule add ", CLICompletionCatalog.ruleDefinitionFlags),
-            ("omniwmctl rule apply ", CLICompletionCatalog.ruleApplyFlags),
-            ("omniwmctl subscribe ", CLICompletionCatalog.subscribeTokens),
-            ("omniwmctl watch ", CLICompletionCatalog.watchTokens),
-            ("omniwmctl subscribe focus,work", ["focus,workspace-bar"]),
-            ("omniwmctl watch focus,", channels)
+            ("osctl rule add ", CLICompletionCatalog.ruleDefinitionFlags),
+            ("osctl rule apply ", CLICompletionCatalog.ruleApplyFlags),
+            ("osctl subscribe ", CLICompletionCatalog.subscribeTokens),
+            ("osctl watch ", CLICompletionCatalog.watchTokens),
+            ("osctl subscribe focus,work", ["focus,workspace-bar"]),
+            ("osctl watch focus,", channels)
         ])
     }
 
     func testGlobalAndValueTakingFlagsPreserveArgumentPositions() throws {
         let cases: [(String, [String])] = [
-            ("omniwmctl --json command resize horizontal ", ["grow", "shrink"]),
-            ("omniwmctl command --format json resize horizontal ", ["grow", "shrink"]),
-            ("omniwmctl command resize horizontal --format text ", ["grow", "shrink"]),
-            ("omniwmctl query windows --format ", ["json", "ndjson", "table", "tsv", "text"]),
-            ("omniwmctl --for", ["--format"]),
-            ("omniwmctl query windows --app ", []),
-            ("omniwmctl rule add --title-substring ", []),
-            ("omniwmctl rule add --layout ", ["auto", "tile", "float"]),
-            ("omniwmctl rule add --layout fl", ["float"]),
-            ("omniwmctl rule apply --pid ", []),
-            ("omniwmctl query windows --app 'Visual Studio Code' --fields ti", ["title"])
+            ("osctl --json command resize horizontal ", ["grow", "shrink"]),
+            ("osctl command --format json resize horizontal ", ["grow", "shrink"]),
+            ("osctl command resize horizontal --format text ", ["grow", "shrink"]),
+            ("osctl query windows --format ", ["json", "ndjson", "table", "tsv", "text"]),
+            ("osctl --for", ["--format"]),
+            ("osctl query windows --app ", []),
+            ("osctl rule add --title-substring ", []),
+            ("osctl rule add --layout ", ["auto", "tile", "float"]),
+            ("osctl rule add --layout fl", ["float"]),
+            ("osctl rule apply --pid ", []),
+            ("osctl query windows --app 'Visual Studio Code' --fields ti", ["title"])
         ]
         try assertCompletions(cases)
     }
@@ -147,11 +147,11 @@ final class NuCompletionTests: XCTestCase {
     func testQuotedWorkspaceTargetsCountAsOneArgument() throws {
         try assertCompletions([
             (
-                "omniwmctl workspace move-to-monitor 'Design Space' ",
+                "osctl workspace move-to-monitor 'Design Space' ",
                 ["left", "right", "up", "down", "--force"]
             ),
             (
-                "omniwmctl workspace move-to-monitor \"Design Space\" --force --format json ",
+                "osctl workspace move-to-monitor \"Design Space\" --force --format json ",
                 ["left", "right", "up", "down"]
             )
         ])
@@ -159,27 +159,27 @@ final class NuCompletionTests: XCTestCase {
 
     func testFreeArgumentsAndWatchChildrenDoNotGetOmniWMCompletions() throws {
         try assertCompletions([
-            "omniwmctl window focus ",
-            "omniwmctl workspace focus-name ",
-            "omniwmctl command focus-column 3 ",
-            "omniwmctl watch focus --exec ",
-            "omniwmctl watch focus --exec nu --format ",
-            "omniwmctl watch focus --exec nu --json "
+            "osctl window focus ",
+            "osctl workspace focus-name ",
+            "osctl command focus-column 3 ",
+            "osctl watch focus --exec ",
+            "osctl watch focus --exec nu --format ",
+            "osctl watch focus --exec nu --json "
         ].map { ($0, []) })
     }
 
     func testImportedCommandPreservesExternalArguments() throws {
         let cases: [(String, [String])] = [
             (
-                "omniwmctl workspace rename 'Design Space' '' --format json",
+                "osctl workspace rename 'Design Space' '' --format json",
                 ["workspace", "rename", "Design Space", "", "--format", "json"]
             ),
             (
-                "omniwmctl watch focus --exec nu -c 'print \"a b\"' --format json",
+                "osctl watch focus --exec nu -c 'print \"a b\"' --format json",
                 ["watch", "focus", "--exec", "nu", "-c", "print \"a b\"", "--format", "json"]
             ),
             (
-                "omniwmctl command set-window-primary-span '-10%' --json",
+                "osctl command set-window-primary-span '-10%' --json",
                 ["command", "set-window-primary-span", "-10%", "--json"]
             )
         ]
@@ -209,7 +209,7 @@ final class NuCompletionTests: XCTestCase {
                 XCTFail("Completion generation must not wait for a connection")
             }
         )
-        let result = await CLIRuntime.run(arguments: ["omniwmctl", "completion", "nu"], environment: environment)
+        let result = await CLIRuntime.run(arguments: ["osctl", "completion", "nu"], environment: environment)
         XCTAssertEqual(result, CLIExitCode.success.rawValue)
     }
 
