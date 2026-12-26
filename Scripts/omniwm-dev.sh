@@ -32,10 +32,30 @@ validate_destination() {
 import os
 import sys
 
-dev, release, packaged = (os.path.realpath(path).casefold() for path in sys.argv[1:])
-if os.path.commonpath([dev, release]) in (dev, release):
+def folders(path):
+    # One folder can have several real paths, such as /Users and /System/Volumes/Data/Users.
+    while True:
+        if os.path.exists(path):
+            yield os.stat(path)
+        if path == os.path.dirname(path):
+            return
+        path = os.path.dirname(path)
+
+
+def contains(outer, inner):
+    if os.path.commonpath([outer, inner]) == outer:
+        return True
+    return os.path.exists(outer) and any(os.path.samestat(os.stat(outer), folder) for folder in folders(inner))
+
+
+def overlap(one, other):
+    return contains(one, other) or contains(other, one)
+
+
+dev, release, packaged = map(os.path.realpath, sys.argv[1:])
+if overlap(dev, release):
     sys.exit("omniwm-dev: the OmniSpaceWM and OmniWM installation paths must not overlap")
-if os.path.commonpath([dev, packaged]) in (dev, packaged):
+if overlap(dev, packaged):
     sys.exit("omniwm-dev: OmniSpaceWM cannot be installed in the folder dist, where it is built")
 PYTHON
 }

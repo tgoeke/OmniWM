@@ -247,8 +247,10 @@ class DevInstallTests(unittest.TestCase):
         link.symlink_to(dist)
         self.dev_app.parent.mkdir()
         self.dev_app.symlink_to(dist / self.dev_app.name)
-        for folder in (dist, self.root / "DIST", link, dist / "nested", self.dev_app.parent):
-            with self.subTest(folder=folder.name):
+        alias = Path(f"/System/Volumes/Data{dist.resolve()}")
+        self.assertTrue(alias.samefile(dist))
+        for folder in (dist, self.root / "DIST", alias, link, dist / "nested", self.dev_app.parent):
+            with self.subTest(folder=str(folder)):
                 self.environment["OMNIWM_DEV_INSTALL_DIR"] = str(folder)
                 result = self.install()
                 self.assertNotEqual(result.returncode, 0)
