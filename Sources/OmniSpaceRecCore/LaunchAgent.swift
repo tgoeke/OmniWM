@@ -63,7 +63,9 @@ public struct LaunchAgent: Sendable {
         guard lstat(plist.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, let data = try? Data(contentsOf: plist),
               let content = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               content["Label"] as? String == label, let arguments = content["ProgramArguments"] as? [String],
-              arguments.count == 2, arguments[1] == "run", (arguments[0] as NSString).lastPathComponent == name
+              arguments.count == 2, arguments[1] == "run", (arguments[0] as NSString).lastPathComponent == name,
+              // launchd runs `Program` instead, if it is there.
+              content["Program"].map({ $0 as? String == arguments[0] }) ?? true
         else { return nil }
         return arguments[0]
     }

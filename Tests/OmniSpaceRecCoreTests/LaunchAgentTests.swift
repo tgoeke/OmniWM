@@ -66,6 +66,25 @@ import Testing
         #expect(agent.state == .foreign)
     }
 
+    @Test(arguments: [LaunchAgent.label, OldRecorder.label])
+    func ownsAFileOnlyIfLaunchdRunsItsProgram(label: String) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = (label as NSString).pathExtension, path = "/Synthetic/" + name, plist = agent.folder.appendingPathComponent(label + ".plist")
+        try FileManager.default.createDirectory(at: agent.folder, withIntermediateDirectories: true)
+        for (program, isOwn) in [(nil, true), (path, true), ("/Synthetic/other", false), (7, false)] as [(Any?, Bool)] {
+            var content: [String: Any] = ["Label": label, "ProgramArguments": [path, "run"]]
+            content["Program"] = program
+            try PropertyListSerialization.data(fromPropertyList: content, format: .xml, options: 0).write(to: plist)
+            #expect((LaunchAgent.program(in: plist, label: label, name: name) == path) == isOwn)
+        }
+        guard label == LaunchAgent.label else { return }
+        let foreign = try Data(contentsOf: plist)
+        launchd.loaded.withLock { $0 = [label] }
+        #expect(throws: LaunchAgentError.foreignPlist(plist.path)) { try agent.install(executable: executable) }
+        #expect(throws: LaunchAgentError.foreignPlist(plist.path)) { try agent.uninstall() }
+        #expect(try Data(contentsOf: plist) == foreign && launchd.loaded.withLock { $0 == [label] })
+    }
+
     @Test func undoesAFailedInstall() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         launchd.refuses.withLock { $0 = "bootstrap" }
