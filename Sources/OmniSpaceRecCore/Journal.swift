@@ -28,6 +28,8 @@ public final class Journal: Sendable {
     static let currentName = "journal.jsonl"
     static let previousName = "journal.1.jsonl"
     static let lockName = "journal.lock"
+    /// In `~/Library/Logs`. Other OmniSpaceWM tools use it too, so it is never removed and its permissions are never changed.
+    static let sharedFolderName = "omnispacewm"
 
     private struct Position: Equatable {
         var device: dev_t
@@ -52,7 +54,7 @@ public final class Journal: Sendable {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/omnispacewm/osrec", isDirectory: true)
+            .appendingPathComponent("Library/Logs/\(sharedFolderName)/osrec", isDirectory: true)
     }
 
     public func append(_ records: [Record]) throws -> AppendResult {
@@ -102,16 +104,30 @@ public final class Journal: Sendable {
         // A trailing slash would make O_NOFOLLOW follow a link.
         var path = url.path
         while path.count > 1, path.hasSuffix("/") { path.removeLast() }
-        if create {
-            try? FileManager.default.createDirectory(
-                atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            if mkdir(path, 0o700) != 0, errno != EEXIST { throw JournalError.system(operation: "folder creation", code: errno) }
-        }
-        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let parent = (path as NSString).deletingLastPathComponent
+        if create { try? FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true) }
+        let shared = (parent as NSString).lastPathComponent == sharedFolderName ? try openSharedFolder(parent) : nil
+        // Relative to the folder that was checked, so that it cannot be swapped for another one in between.
+        let base = shared?.raw ?? AT_FDCWD
+        if shared != nil { path = (path as NSString).lastPathComponent }
+        defer { withExtendedLifetime(shared) {} }
+        if create, mkdirat(base, path, 0o700) != 0, errno != EEXIST { throw JournalError.system(operation: "folder creation", code: errno) }
+        let fd = openat(base, path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw openError("the journal folder") }
         let dir = Descriptor(fd)
         try secure(dir, type: S_IFDIR, mode: 0o700, name: "the journal folder")
         return dir
+    }
+
+    static func openSharedFolder(_ path: String) throws -> Descriptor {
+        let name = "the \(sharedFolderName) log folder"
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw openError(name) }
+        let folder = Descriptor(fd)
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw JournalError.system(operation: "stat", code: errno) }
+        guard info.st_uid == geteuid() else { throw JournalError.unsafePath(name) }
+        return folder
     }
 
     static func openFile(_ name: String, in dir: Descriptor, flags: Int32) throws -> Descriptor {

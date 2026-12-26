@@ -52,6 +52,43 @@ import Testing
         }
     }
 
+    @Test func leavesTheSharedFolderAsItIs() throws {
+        let folder = try TemporaryFolder(), files = FileManager.default
+        let shared = folder.root.appendingPathComponent("omnispacewm"), logs = shared.appendingPathComponent("osrec")
+        _ = try Journal(directory: logs).append([Synthetic.mark(1)])
+        #expect(try mode(logs) == 0o700)
+
+        try files.removeItem(at: logs)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shared.path)
+        let other = shared.appendingPathComponent("another-tool.log")
+        try Data("keep".utf8).write(to: other)
+        _ = try Journal(directory: logs).append([Synthetic.mark(1)])
+        #expect(try mode(shared) == 0o755 && mode(logs) == 0o700)
+        #expect(try String(contentsOf: other, encoding: .utf8) == "keep")
+    }
+
+    @Test func refusesASymbolicLinkInPlaceOfTheSharedFolder() throws {
+        let folder = try TemporaryFolder()
+        let shared = folder.root.appendingPathComponent("omnispacewm"), target = folder.root.appendingPathComponent("target")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: shared, withDestinationURL: target)
+        let logs = shared.appendingPathComponent("osrec")
+        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try Journal(directory: logs) }
+        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try JournalReader.forEach(in: logs) { _ in } }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.path).isEmpty)
+    }
+
+    /// `/` belongs to the system. It stands in for a shared folder that belongs to someone else.
+    @Test func refusesASharedFolderOfAnotherUser() throws {
+        #expect(throws: JournalError.unsafePath("the omnispacewm log folder")) { try Journal.openSharedFolder("/") }
+    }
+
+    @Test func aMissingSharedFolderReadsAsEmptyAndIsNotCreated() throws {
+        let folder = try TemporaryFolder(), shared = folder.root.appendingPathComponent("omnispacewm")
+        #expect(try JournalReader.forEach(in: shared.appendingPathComponent("osrec")) { _ in } == SkippedLines())
+        #expect(!FileManager.default.fileExists(atPath: shared.path))
+    }
+
     @Test func refusesAFifo() throws {
         let folder = try TemporaryFolder()
         let journal = try Journal(directory: folder.journal)
