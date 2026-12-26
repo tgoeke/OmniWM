@@ -40,13 +40,13 @@ Type a space, drag the file from Finder into the Terminal window, and press Retu
 shasum -a 256
 ```
 
-Go on only if the long code is the same as the checksum on the Releases page.
+Go on only if all 64 characters of the long code match the checksum on the Releases page.
 
 **After any other answer, do not open the file.** Tell the person who sent you the link.
 
 ## 3. Install It
 
-Double-click the same file and follow the steps. Nothing opens at the end, and nothing runs in the background.
+Double-click the same file and follow the steps. macOS asks for your password. Nothing opens at the end, and nothing runs in the background.
 
 ## 4. Give the Permission
 
@@ -55,10 +55,12 @@ Double-click the same file and follow the steps. Nothing opens at the end, and n
 1. Open **System Settings > Privacy & Security > System & App Protection Override**.
 2. Click **+** and choose Terminal. It is in Applications > Utilities.
 3. macOS asks how much Terminal may control:
-   - **You know which application's window is missing:** click **Choose Apps** and choose it. If there is a menu beside it, select **Always**, because `gather-windows` does not wait long for your answer.
-   - **You do not know it:** click **Override System Protections** and confirm. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data. So [take the permission back](#take-the-permission-back) right after step 6.
+   - **You know which application's window is missing, or can guess:** click **Choose Apps** and choose one or more. If there is a menu beside them, select **Always**, because `gather-windows` does not wait long for your answer.
+   - **You have no idea:** click **Override System Protections** and confirm. Programs in Terminal can then fully control your Mac, see every window, record everything you type and reach all your data.
 
-**Before macOS 27.3,** the list is called **Device Control and Data Access**. Turn on Terminal there. This gives the full permission.
+[Take the permission back](#take-the-permission-back) after step 6, above all the full one.
+
+**Before macOS 27.3,** the list is called **Device Control and Data Access**. Turn on Terminal there. This gives the full one.
 
 ## 5. Look First
 
@@ -78,7 +80,7 @@ If it still asks for the permission, quit Terminal, open it again and repeat the
 gather-windows
 ```
 
-Do not touch the windows until it ends, usually within eight seconds. If one is still missing, look behind the others.
+Do not touch the windows until the result appears, usually within eight seconds. If one is still missing, look behind the others.
 
 ## What It Cannot Do
 
