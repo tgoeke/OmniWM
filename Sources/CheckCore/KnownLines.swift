@@ -85,7 +85,7 @@ struct KnownLines {
         "An earlier test ended before every window was back. Run parktest restore first.",
         "The saved positions cannot be used, because {it is not an ordinary file|it belongs to another account"
             + "|it is larger than # bytes|this account may not open it|macOS gave error #|their folder is a link|something else has the name of their folder"
-            + "|a link to their folder leads to nothing}.",
+            + "|a link to their folder leads to nothing|it was moved or deleted just now}.",
         "{The saved positions are damaged.|The Mac has restarted since the positions were saved, so they fit no open window.} "
             + "Run parktest restore first.",
         "macOS did not say when it started, so the saved windows cannot be told apart from others.",
@@ -93,7 +93,7 @@ struct KnownLines {
             + "its application. Then run parktest restore again.",
         "The file with the saved positions was changed, replaced or moved meanwhile, so it was left as it is: @",
         "The saved positions have version #, and this parktest uses version #.",
-        "The file stays where it is: @",
+        "parktest leaves the file as it is: @",
         "Run parktest restore again once that is corrected.",
         "The version of parktest that wrote it can still use it, unless the Mac has restarted since.",
         "No test can start before the file is restored or moved to another folder.",

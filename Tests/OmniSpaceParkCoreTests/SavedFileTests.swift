@@ -145,13 +145,13 @@ import Testing
 
     // MARK: 2 and 6
 
-    @Test(arguments: [1, 3], [true, false]) func c2_aFileFromAnotherVersionStays(_ version: Int, hasOtherParts: Bool) throws {
+    @Test(arguments: [1, 4], [true, false]) func c2_aFileFromAnotherVersionStays(_ version: Int, hasOtherParts: Bool) throws {
         let mac = try crash()
         try write(
             hasOtherParts
                 ? "{\"version\": \(version), \"places\": [1, 2]}"
-                : try savedText().replacing("\"version\" : 2", with: "\"version\" : \(version)"))
-        try confirmTheFileStays(mac, "version \(version)", "version 2", "The version of parktest that wrote it can still use it")
+                : try savedText().replacing("\"version\" : 3", with: "\"version\" : \(version)"))
+        try confirmTheFileStays(mac, "version \(version)", "version 3", "The version of parktest that wrote it can still use it")
     }
 
     // MARK: 3
@@ -379,6 +379,7 @@ import Testing
     @Test(arguments: [
         ("\"processStart\" : 1001", "\"processStart\" : 1002"), ("\"pid\" : 1,", "\"pid\" : 7,"), ("\"number\" : 1,", "\"number\" : 7,"),
         ("800", "801"), ("\"key 4\"", "\"key 5\""), ("\"Notes\"", "\"Private budget\""), ("\"check\" : \"", "\"check\" : \"A"),
+        ("\"check\"", "\"Check\""), ("\"check\" : \"", "\"check\" : null, \"other\" : \""), ("\"version\" : 3", "\"version\" : 2"),
     ])
     func c4_aPlausibleChangeIsDamage(_ old: String, _ new: String) throws {
         let mac = try crash()
@@ -498,6 +499,16 @@ import Testing
         #expect(restore(mac).status == 0)
     }
 
+    /// Between the look at the folder and the opening of the file. Nothing was restored, so it is no success.
+    @Test func c5_aFileThatVanishesBeforeItIsOpenedIsNoSuccess() throws {
+        let mac = try crash()
+        let (path, moved) = (folder.file, root.path + "/moved.json")
+        mac.folder = SavedFolder(path: folder.path) { if $0 == .beforeOpening { rename(path, moved) } }
+        let report = restore(mac)
+        #expect(report.status == 2 && report.text.contains("it was moved or deleted just now"), "\(report.text)")
+        #expect(!report.text.contains("nothing to restore") && mac.actions.isEmpty)
+    }
+
     /// Another program sets it aside between the two looks of `restore`.
     @Test(arguments: [true, false]) func c4_seesAFileThatIsSetAsideMeanwhile(_ isDamaged: Bool) throws {
         let mac = try crash()
@@ -564,9 +575,9 @@ import Testing
     }
 }
 
-/// A saved file without its checksum.
+/// A saved file as version 2, which had no checksum.
 func withoutCheck(_ data: Data) throws -> String {
     let text = String(decoding: data, as: UTF8.self)
     let line = try #require(text.firstMatch(of: /\ *"check" : "[^"]*",\n/))
-    return text.replacingCharacters(in: line.range, with: "")
+    return text.replacingCharacters(in: line.range, with: "").replacing("\"version\" : 3", with: "\"version\" : 2")
 }

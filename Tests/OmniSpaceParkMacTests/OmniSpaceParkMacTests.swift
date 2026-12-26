@@ -4,6 +4,7 @@ import Dispatch
 import Foundation
 import OmniSpaceParkCore
 import OmniSpaceParkSettings
+import Synchronization
 import TestAppCore
 import Testing
 
@@ -183,11 +184,9 @@ import Testing
     }
 
     @Test func c5_onlyTheOwnerCanReadIt() throws {
-        // As if somebody had opened the folder, and an earlier crash had left half a file.
+        // As if somebody had opened the folder.
         try FileManager.default.createDirectory(atPath: folder.path, withIntermediateDirectories: false)
         #expect(chmod(folder.path, 0o777) == 0)
-        try Data("half".utf8).write(to: URL(filePath: folder.file + ".new"))
-        #expect(chmod(folder.file + ".new", 0o666) == 0)
         #expect(folder.save(Data("one".utf8)) == .done)
         #expect(try mode(folder.path) == 0o700 && mode(folder.file) == 0o600)
         #expect(names == ["parktest-positions.json"])
@@ -211,10 +210,12 @@ import Testing
 
     @Test func c4_aFailedSaveKeepsTheEarlierFile() throws {
         #expect(folder.save(Data("one".utf8)) == .done)
-        // A folder in the way of the new file.
-        try FileManager.default.createDirectory(atPath: folder.file + ".new", withIntermediateDirectories: false)
-        #expect(folder.save(Data("two".utf8)) == .failed)
+        // Nothing may replace a locked file.
+        #expect(chflags(folder.file, UInt32(UF_IMMUTABLE)) == 0)
         #expect(try folder.read() == Data("one".utf8))
+        #expect(folder.save(Data("two".utf8)) == .failed)
+        #expect(try folder.read() == Data("one".utf8) && names == ["parktest-positions.json"])
+        #expect(chflags(folder.file, 0) == 0)
         #expect(SavedFolder(path: root.path + "/no/such/folder").save(Data()) == .failed)
     }
 
@@ -255,6 +256,55 @@ import Testing
         #expect(chmod(folder.file, 0o600) == 0)
         let text = ["changed": "another", "closed to all": "one"][kind] ?? "two"
         #expect(try Data(contentsOf: url) == Data(text.utf8))
+    }
+
+    /// Another program does something once, at a moment that no test could hit otherwise.
+    private func folder(at moment: SavedFolder.Moment, count: Int = 1, _ act: @escaping @Sendable () -> Void) -> SavedFolder {
+        let left = Mutex(count)
+        return SavedFolder(path: folder.path) { now in
+            guard now == moment else { return }
+            let isTime = left.withLock { $0 -= 1; return $0 == 0 }
+            if isTime { act() }
+        }
+    }
+
+    @Test func c5_neverUsesTheNameOfAnotherFile() throws {
+        #expect(folder.save(Data("one".utf8)) == .done)
+        try FileManager.default.moveItem(atPath: folder.file, toPath: folder.file + ".new")
+        #expect(folder.save(Data("two".utf8)) == .replaced && folder.delete() == .replaced)
+        #expect(names == ["parktest-positions.json.new"])
+        #expect(try Data(contentsOf: URL(filePath: folder.file + ".new")) == Data("one".utf8))
+    }
+
+    @Test(arguments: [SavedFolder.Moment.beforeCheck, .afterCheck]) func c5_aFirstSaveReplacesNothing(_ moment: SavedFolder.Moment) throws {
+        let path = folder.file
+        let folder = folder(at: moment) { try? Data("other".utf8).write(to: URL(filePath: path)) }
+        #expect(folder.save(Data("one".utf8)) == .replaced)
+        #expect(try Data(contentsOf: URL(filePath: path)) == Data("other".utf8) && names == ["parktest-positions.json"])
+    }
+
+    @Test(arguments: [SavedFolder.Moment.beforeCheck, .afterCheck], [true, false])
+    func c5_aFileThatVanishesInTheLastMomentIsNoSuccess(_ moment: SavedFolder.Moment, isSetAside: Bool) throws {
+        #expect(self.folder.save(Data("one".utf8)) == .done)
+        let (path, moved) = (self.folder.file, root.path + "/moved")
+        let folder = folder(at: moment) { rename(path, moved) }
+        #expect(try folder.read() != nil)
+        #expect((isSetAside ? folder.setAside(at: Date()).change : folder.delete()) == .replaced)
+        #expect(names == [] && FileManager.default.fileExists(atPath: moved))
+    }
+
+    /// The first name is taken. Before the second try, a good file is there.
+    @Test func c3_setsNoOtherFileAsideAfterACollision() throws {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(self.folder.save(Data("damaged".utf8)) == .done)
+        let taken = "parktest-positions-unusable-20270115T080000.000Z.json"
+        try Data("old".utf8).write(to: URL(filePath: self.folder.path + "/" + taken))
+        let path = self.folder.file
+        let folder = folder(at: .beforeCheck, count: 2) { try? Data("good".utf8).write(to: URL(filePath: path), options: .atomic) }
+        #expect(try folder.read() != nil)
+        #expect(folder.setAside(at: date).change == .replaced)
+        #expect(names == [taken, "parktest-positions.json"].sorted())
+        #expect(try Data(contentsOf: URL(filePath: path)) == Data("good".utf8))
     }
 
     @Test func c5_noticesThatItsFileIsGone() throws {

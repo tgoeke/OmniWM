@@ -175,7 +175,7 @@ import Testing
         for reason in [
             "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",
             "this account may not open it", "macOS gave error 5", "their folder is a link", "something else has the name of their folder",
-            "a link to their folder leads to nothing",
+            "a link to their folder leads to nothing", "it was moved or deleted just now",
         ] {
             let lines = SavedFile.unreadable(Unreadable(reason: reason)).reasonToStay(at: "/saved.json")
             #expect(try #require(lines).count == 4 && unknown(lines ?? []) == [])

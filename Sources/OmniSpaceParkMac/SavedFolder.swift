@@ -13,11 +13,16 @@ final class SavedFolder: Sendable {
     /// The one that the files must belong to.
     private let account: uid_t
     var file: String { path + "/parktest-positions.json" }
-    private var newFile: String { file + ".new" }
     /// The one that was read or saved last. Nil if there should be none.
     private let known = Mutex<Identity?>(nil)
 
-    init(path: String, account: uid_t = geteuid()) { (self.path, self.account) = (path, account) }
+    /// Only for tests: other programs can do something at these moments.
+    enum Moment { case beforeCheck, afterCheck, beforeOpening }
+    private let reached: @Sendable (Moment) -> Void
+
+    init(path: String, account: uid_t = geteuid(), reached: @escaping @Sendable (Moment) -> Void = { _ in }) {
+        (self.path, self.account, self.reached) = (path, account, reached)
+    }
 
     /// Changes with what is in the file, its owner and who may open it.
     private struct Identity: Equatable {
@@ -34,8 +39,11 @@ final class SavedFolder: Sendable {
     }
 
     /// Whether there is another file than the one that was read or saved last, or that one has changed or gone since.
+    /// Asked right before each change. What happens between the two cannot be noticed every time.
     private var isOther: Bool {
-        switch SavedPlace(of: file) {
+        reached(.beforeCheck)
+        defer { reached(.afterCheck) }
+        return switch SavedPlace(of: file) {
         case .absent: known.withLock { $0 } != nil
         case .present(let about): known.withLock { $0 } != Identity(about)
         case .unknown: true
@@ -47,7 +55,8 @@ final class SavedFolder: Sendable {
     /// A crash at any moment leaves the earlier file or the new one, never a part of one.
     func save(_ data: Data) -> SavedChange {
         guard makePrivate() else { return .failed }
-        unlink(newFile)
+        // A name of its own, because somebody can have given any other name to a file that is still needed.
+        let newFile = "\(file).\(UUID().uuidString).new"
         let new = open(newFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard new >= 0 else { return .failed }
         defer { close(new) }
@@ -55,14 +64,15 @@ final class SavedFolder: Sendable {
             unlink(newFile)
             return .failed
         }
+        let isFirst = known.withLock { $0 } == nil
         if isOther {
             unlink(newFile)
             return .replaced
         }
-        let isFirst = if case .absent = SavedPlace(of: file) { true } else { false }
-        guard rename(newFile, file) == 0 else {
+        guard renamex_np(newFile, file, isFirst ? UInt32(RENAME_EXCL) : 0) == 0 else {
+            let error = errno
             unlink(newFile)
-            return .failed
+            return error == EEXIST ? .replaced : .failed
         }
         // From the open file, because another one can have its name by now.
         var about = stat()
@@ -77,8 +87,8 @@ final class SavedFolder: Sendable {
 
     func delete() -> SavedChange {
         if isOther { return .replaced }
-        guard unlink(file) == 0 || errno == ENOENT else { return .failed }
-        unlink(newFile)
+        guard known.withLock({ $0 }) != nil else { return .done }
+        guard unlink(file) == 0 else { return errno == ENOENT ? .replaced : .failed }
         known.withLock { $0 = nil }
         return .done
     }
@@ -86,16 +96,19 @@ final class SavedFolder: Sendable {
     /// Also gives the path where the file is now. The new name has the time. If a file has it, it also gets a number,
     /// so none is replaced.
     func setAside(at date: Date) -> (change: SavedChange, path: String) {
-        if isOther { return (.replaced, file) }
         let stamp = LogFolder.stamp(date)
         for count in 1... {
             let aside = "\(path)/parktest-positions-unusable-\(stamp)\(count > 1 ? "_\(count)" : "").json"
+            // Each time, because the file can be another one since the last try.
+            if isOther { return (.replaced, file) }
             // Fails if the name is taken, also by another program at the same moment.
             if renamex_np(file, aside, UInt32(RENAME_EXCL)) == 0 {
                 known.withLock { $0 = nil }
                 return (.done, aside)
             }
-            guard errno == EEXIST else { break }
+            let error = errno
+            if error == ENOENT, known.withLock({ $0 }) != nil { return (.replaced, file) }
+            guard error == EEXIST else { break }
         }
         return (.failed, file)
     }
@@ -125,8 +138,11 @@ final class SavedFolder: Sendable {
 
     /// Nil if nothing is saved.
     func read() throws(Unreadable) -> Data? {
-        if case .unknown(let reason) = SavedPlace(of: file) { throw Unreadable(reason: reason) }
+        let place = SavedPlace(of: file)
+        if case .unknown(let reason) = place { throw Unreadable(reason: reason) }
+        reached(.beforeOpening)
         let found = try read(file)
+        if found == nil, case .present = place { throw Unreadable(reason: "it was moved or deleted just now") }
         known.withLock { $0 = found?.identity }
         return found?.data
     }

@@ -30,7 +30,9 @@ struct SavedWindows: Codable, Equatable, Sendable {
     }
 
     /// Higher after every change of the format, and of what a key looks like.
-    static let currentVersion = 2
+    static let currentVersion = 3
+    /// The same without a checksum. It can still be read.
+    private static let versionWithoutCheck = 2
 
     var version = SavedWindows.currentVersion
     var command: Command
@@ -40,7 +42,7 @@ struct SavedWindows: Codable, Equatable, Sendable {
     var displays: [Display]
     var windows: [Window]
     /// The checksum of everything else, only in the file. One wrong digit can make an open window seem closed, and its
-    /// place would be forgotten. Earlier versions wrote none.
+    /// place would be forgotten.
     private var check: String?
 
     /// The windows of every other command close with it.
@@ -78,7 +80,8 @@ struct SavedWindows: Codable, Equatable, Sendable {
 
     func encoded() throws -> Data {
         var checked = self
-        checked.check = try checksum()
+        checked.version = Self.currentVersion
+        checked.check = try checked.checksum()
         return try checked.json()
     }
 
@@ -96,11 +99,11 @@ struct SavedWindows: Codable, Equatable, Sendable {
         return try encoder.encode(self)
     }
 
-    /// Nil for this version, and if the file is damaged.
+    /// Nil for a version that can be read, and if the file is damaged.
     static func otherVersion(in data: Data) -> Int? {
         struct Versioned: Decodable { var version: Int }
         let version = (try? JSONDecoder().decode(Versioned.self, from: data))?.version
-        return version.flatMap { $0 < 1 || $0 == currentVersion ? nil : $0 }
+        return version.flatMap { $0 < 1 || [currentVersion, versionWithoutCheck].contains($0) ? nil : $0 }
     }
 
     /// Nil if the file is damaged or has another version.
@@ -108,7 +111,7 @@ struct SavedWindows: Codable, Equatable, Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let saved = try? decoder.decode(SavedWindows.self, from: data),
-            saved.version == Self.currentVersion, !saved.displays.isEmpty, !saved.windows.isEmpty,
+            [Self.currentVersion, Self.versionWithoutCheck].contains(saved.version), !saved.displays.isEmpty, !saved.windows.isEmpty,
             (saved.displays.map(\.frame) + saved.windows.map(\.frame)).allSatisfy(\.isUsable),
             // As macOS numbers windows. Any other number would stop the program.
             saved.windows.allSatisfy({ CGWindowID(exactly: $0.number).map { $0 > 0 } ?? false }),
@@ -121,7 +124,7 @@ struct SavedWindows: Codable, Equatable, Sendable {
             Set(saved.windows.map(\.pid)).count == Set(saved.windows.map { [Int($0.pid), $0.processStart] }).count,
             // Any other text would look like a restart of the Mac.
             UUID(uuidString: saved.macStart) != nil, saved.isConsistent,
-            saved.check == nil || saved.check == (try? saved.checksum())
+            saved.version == Self.versionWithoutCheck && saved.check == nil || saved.check != nil && saved.check == (try? saved.checksum())
         else { return nil }
         self = saved
         check = nil
@@ -194,7 +197,7 @@ enum SavedFile {
             advice = "The version of parktest that wrote it can still use it, unless the Mac has restarted since."
         }
         return [
-            reason, "The file stays where it is: \(path)", advice,
+            reason, "parktest leaves the file as it is: \(path)", advice,
             "No test can start before the file is restored or moved to another folder.",
         ]
     }
