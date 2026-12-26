@@ -6,7 +6,7 @@
 
 ## Install osrec
 
-1. Turn on **Enable IPC** in **Settings > Advanced**, or under **Advanced** in the status menu. While it is on, any program running under your account can control OmniSpaceWM and read window titles. Turn it off again if you stop using osrec.
+1. osrec needs IPC. While IPC is on, any program running under your account can control OmniSpaceWM and read window titles. If you accept that, turn on **Enable IPC** in **Settings > Advanced**, or under **Advanced** in the status menu. Turn it off again if you stop using osrec.
 2. Get the source:
 
    ```sh
@@ -20,7 +20,7 @@
 
 The shortcut works only if you installed the [app group script](app-groups.md) and OmniSpaceWM is running.
 
-1. When something looks wrong, press **Control + Option + Shift + W**. Do this before you fix it.
+1. When something looks wrong, and before you fix it, press **Control + Option + Shift + W**.
 2. The notice **Layout problem recorded** appears, even if some evidence is missing. So [check the recorder](#check-that-it-is-recording) once before you rely on it.
 3. Carry on working. You can look at the report later.
 

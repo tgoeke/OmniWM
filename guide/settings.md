@@ -69,7 +69,7 @@ Two warnings:
 | Keyboard Shortcuts | Actions and their shortcuts. Shortcuts from [`init.luau`](init-script.md) are listed under **Script Shortcuts** |
 | Mouse & Trackpad | **Trackpad** for gestures, **Mouse & Focus** for dragging windows and for focus that follows the pointer |
 
-**Reset to Defaults** on the Keyboard Shortcuts page replaces your own shortcuts. Make a copy of your settings first.
+Make a copy of your settings before you use **Reset to Defaults** on the Keyboard Shortcuts page. It replaces your own shortcuts.
 
 ### Tools
 

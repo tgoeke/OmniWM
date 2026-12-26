@@ -36,7 +36,7 @@ Use windows you do not mind moving. This tour uses three Finder windows. Before 
 
 13. **Move between displays.** With two or more connected, press Control + Command + Tab to go to the next one. Control + Command + Backtick returns to the last one. Backtick is the `` ` `` key, above Tab on a US keyboard.
 
-14. **Finish.** Your practice windows are on two workspaces now. Press Option + Shift + O, and click one of the practice windows. Wait until Overview has closed and that window has the border. Then press Command + W to close it. Do this for each of them. Then press Option + 1.
+14. **Finish.** Your practice windows are on two workspaces now. Press Option + Shift + O, and click one of the practice windows. Wait until Overview has closed, and click that window once more. Then press Command + W to close it. Do this for each of them. Then press Option + 1.
 
 If you get lost, use Overview. If your window has no card there, [look here](missing-window.md).
 

@@ -10,7 +10,7 @@ Use this when a fault can be repeated and you want more detail than [`osrec`](os
 2. Make the problem happen once.
 3. Click **Stop & Save Recording**. Finder shows the file. A recording stops by itself after ten minutes.
 
-To delete saved files, click **Reveal Folder** under **Saved Diagnostics** and move them to the Trash. Do not delete `runtime-state.json` while OmniSpaceWM is running. Without it, OmniSpaceWM forgets where your windows were.
+Do not delete `runtime-state.json` while OmniSpaceWM is running. Without it, OmniSpaceWM forgets where your windows were. To delete other saved files, click **Reveal Folder** under **Saved Diagnostics** and move them to the Trash.
 
 ## What OmniSpaceWM Keeps
 

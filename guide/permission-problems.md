@@ -15,7 +15,10 @@ macOS ties a permission to the app's **signature**, a stamp that says who built 
 
 1. Click **Open Settings** in that row, so that you see the list for that permission.
 2. If the entry has a switch, turn it off and on again. Then click **Check Again** in OmniSpaceWM.
-3. If that does not help, remove the entry with **−** and add `~/Applications/OmniSpaceWM.app` with **+** in the same list. In the list for Accessibility, first write down the apps that you chose for OmniSpaceWM, because removing the entry can lose them. Then follow [Add OmniSpaceWM by Hand](first-launch.md#add-omnispacewm-by-hand). Click **Check Again** when you are done.
+3. If that does not help, add OmniSpaceWM again in the same list:
+   - **For Accessibility,** first write down the apps that you chose for OmniSpaceWM, because they can be lost. Then remove the entry with **−** and follow [Add OmniSpaceWM by Hand](first-launch.md#add-omnispacewm-by-hand).
+   - **For any other permission,** remove the entry with **−** and add `~/Applications/OmniSpaceWM.app` with **+**.
+4. Click **Check Again**.
 
 **If only some apps are not arranged** on macOS 27.3 or later, OmniSpaceWM may be allowed to control only the others. [Add OmniSpaceWM by Hand](first-launch.md#add-omnispacewm-by-hand) says how to add an app.
 

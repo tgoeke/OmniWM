@@ -13,10 +13,10 @@ Do this before step 3 of [Build the App](https://github.com/tgoeke/OmniSpaceWM/b
 3. **Turn off window shortcuts in other tools.** That check does not include Magnet or Raycast. If either has window shortcuts turned on, two tools can move the same window.
 4. **Check one macOS setting.** In **System Settings > Desktop & Dock > Mission Control**, **Displays have separate Spaces** must be on. OmniSpaceWM does not manage windows while it is off. Changing it requires logging out and back in.
 
-**If you already use the official OmniWM,** its settings stay as they are. OmniSpaceWM has its own and copies nothing. To start with your OmniWM settings, do this before `make run`, in Finder:
+**If you already use the official OmniWM,** its settings stay as they are. OmniSpaceWM has its own and copies nothing. To start with your OmniWM settings, do this before `make run`, in Finder. If you set `XDG_CONFIG_HOME`, use that folder in place of `~/.config`.
 
 1. If you have used OmniSpaceWM before, [quit it](pause-and-quit.md#quit).
-2. In `~/.config`, create a folder `omnispacewm`, if there is none. If it already has a `settings.luau`, rename that file to a name that is not used yet.
+2. In `~/.config`, create a folder `omnispacewm`, if there is none. If it already has a `settings.luau`, or helper files with the same names as yours, rename those to names that are not used yet.
 3. Copy `settings.luau` from `~/.config/omniwm` into it. If that file loads helper files with `require`, copy those from the same folder too, to the same places. Without them, OmniSpaceWM rejects the settings.
 
 ## Open the App
