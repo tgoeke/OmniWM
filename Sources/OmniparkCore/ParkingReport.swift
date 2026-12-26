@@ -119,7 +119,7 @@ public struct ParkingReport: Equatable, Sendable {
         }
         let staying = results.windows.filter(\.canStay)
         lines += staying.compactMap { window in
-            window.final.map { .leftInView(window.window.application, times: window.selfMoves.count, at: $0) }
+            window.final.map { .leftInView(window.window.application, window: window.window.number, times: window.selfMoves.count, at: $0) }
         }
         if let note = results.savedNote { lines.append(note) }
         let leftovers = results.appTrial?.leftovers ?? []
@@ -187,9 +187,9 @@ extension String {
 
     static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
 
-    /// `omnipark-check` reads this line, so it always says "times".
-    static func leftInView(_ application: String, times: Int, at frame: CGRect) -> String {
-        "\(application) moved its window back by itself \(times) times, so it was left there. It is in view \(frame.text)."
+    /// `omnipark-check` reads this line.
+    static func leftInView(_ application: String, window: Int, times: Int, at frame: CGRect) -> String {
+        "\(application) moved its window \(window) back by itself \(times) times, so it was left there. It is in view \(frame.text)."
     }
 
     static let notShown = "it is minimized, or its application is hidden"
