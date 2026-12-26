@@ -2,8 +2,8 @@ import http.server
 import os
 from pathlib import Path
 import shutil
+import select
 import signal
-import socket
 import subprocess
 import tempfile
 import threading
@@ -60,31 +60,37 @@ class CheckOriginalTests(unittest.TestCase):
         (folder / "Scripts").mkdir(exist_ok=True)
         shutil.copy2(SCRIPT, folder / "Scripts" / SCRIPT.name)
 
-    def settings(self, address=None, limit=None):
-        environment = {**self.environment, "OMNIWM_ORIGINAL_URL": str(address or self.original)}
+    def settings(self, address=None, limit=None, extra=None):
+        environment = {
+            **self.environment, "OMNIWM_ORIGINAL_URL": str(address or self.original), **(extra or {})
+        }
         if limit is not None:
             environment["OMNIWM_ORIGINAL_TIMEOUT"] = limit
         return environment
 
-    @staticmethod
-    def snapshot(folder):
+    def snapshot(self):
         return {
-            str(path.relative_to(folder)): (path.lstat().st_mode, path.read_bytes() if path.is_file() else None)
-            for path in folder.rglob("*")
+            str(path.relative_to(self.root)): (
+                path.lstat().st_mode,
+                path.lstat().st_mtime_ns,
+                path.read_bytes() if path.is_file() else None,
+            )
+            for path in self.root.rglob("*")
+            if path != self.scratch and not path.is_fifo()
         }
 
-    def check(self, *arguments, folder=None, address=None, limit=None):
-        before = self.snapshot(self.remix)
+    def check(self, *arguments, folder=None, address=None, limit=None, extra=None):
+        before = self.snapshot()
         result = subprocess.run(
             [str((folder or self.remix) / "Scripts" / SCRIPT.name), *arguments],
-            env=self.settings(address, limit),
+            env=self.settings(address, limit, extra),
             cwd=self.root,
             text=True,
             capture_output=True,
             timeout=60,
             check=False,
         )
-        self.assertEqual(self.snapshot(self.remix), before)
+        self.assertEqual(self.snapshot(), before)
         self.assertEqual(list(self.scratch.iterdir()), [])
         return result
 
@@ -94,6 +100,13 @@ class CheckOriginalTests(unittest.TestCase):
         self.assertIn("Could not check:", result.stderr)
         self.assertIn(reason, result.stderr)
 
+    def fake_tool(self, name, body):
+        tools = self.root / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / name).write_text("#!/bin/bash\n" + body)
+        (tools / name).chmod(0o755)
+        return {"PATH": f"{tools}:{self.environment['PATH']}"}
+
     def test_contained_newest_release_is_current(self):
         self.commit(self.original, "later.txt", "unreleased\n")
         self.git(self.original, "tag", "canary-20260102-0400-1-1")
@@ -102,8 +115,9 @@ class CheckOriginalTests(unittest.TestCase):
         result = self.check()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Current: omni-dev", result.stdout)
+        self.assertIn("Current: branch omni-dev", result.stdout)
         self.assertIn("newest release, 0.9.8.", result.stdout)
+        self.assertNotIn("Ignored", result.stdout)
 
     def test_newer_releases_are_listed_in_order_with_dates_and_commits(self):
         self.commit(self.original, "one.txt", "1\n", date="2026-02-01T12:00:00Z")
@@ -122,8 +136,8 @@ class CheckOriginalTests(unittest.TestCase):
         self.assertIn(
             "  0.9.9  2026-02-01  new commits: 1\n  0.9.10  2026-02-04  new commits: 2\n", result.stdout
         )
-        self.assertIn("Merging 0.9.10: no conflicts.", result.stdout)
-        self.assertNotIn("Merging 0.9.9:", result.stdout)
+        self.assertIn("Merging 0.9.10, the newest release: no conflicts.", result.stdout)
+        self.assertNotIn("Merging 0.9.9", result.stdout)
 
     def test_newest_release_is_found_by_number(self):
         self.commit(self.original, "one.txt", "1\n")
@@ -148,24 +162,68 @@ class CheckOriginalTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertTrue(
-            result.stdout.endswith("Merging 0.9.9: these files conflict:\n  shared.txt\n"), result.stdout
+            result.stdout.endswith("Merging 0.9.9, the newest release: these files conflict:\n  shared.txt\n"),
+            result.stdout,
         )
 
-    def test_release_outside_the_newest_one_is_merged_separately(self):
-        self.commit(self.remix, "shared.txt", "ours\n")
-        self.commit(self.original, "shared.txt", "theirs\n")
-        self.git(self.original, "tag", "v0.9.9")
-        self.git(self.original, "switch", "--quiet", "--create", "next", "v0.9.8")
-        self.commit(self.original, "next.txt", "next\n")
-        self.git(self.original, "tag", "v0.9.10")
+    def test_four_part_release_is_newer(self):
+        self.commit(self.original, "one.txt", "1\n")
+        self.git(self.original, "tag", "v0.9.8.1")
+        self.commit(self.original, "two.txt", "2\n")
+        self.git(self.original, "tag", "v0.9.8.10")
+        self.commit(self.original, "three.txt", "3\n")
+        self.git(self.original, "tag", "v0.9.8.9")
 
         result = self.check()
 
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Merging 0.9.9: these files conflict:\n  shared.txt\n", result.stdout)
-        self.assertIn("Merging 0.9.10: no conflicts.", result.stdout)
+        self.assertIn("lacks 3 newer release(s)", result.stdout)
+        self.assertIn("Merging 0.9.8.10,", result.stdout)
 
-    def test_another_branch_can_be_checked(self):
+    def test_annotated_tag_on_contained_commit_is_current(self):
+        self.git(self.original, "tag", "--annotate", "--message", "Release", "v0.9.9", "v0.9.8")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("newest release, 0.9.9.", result.stdout)
+
+    def test_ignored_tags_are_named(self):
+        self.git(self.original, "tag", "v0.9.8-rc1")
+        self.git(self.original, "tag", "experiment")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Ignored tags: experiment v0.9.8-rc1\n", result.stdout)
+
+    def test_newer_looking_tag_that_is_not_understood_could_not_be_checked(self):
+        for tag in ("v0.9.8.0.1", "v0.9.9-rc1", "0.9.10", "V1.0", "v1"):
+            with self.subTest(tag=tag):
+                self.git(self.original, "tag", tag)
+                self.assert_could_not_check(self.check(), "looks newer than 0.9.8")
+                self.git(self.original, "tag", "--delete", tag)
+
+    def test_submodule_change_is_named(self):
+        commit = self.git(self.original, "rev-parse", "HEAD")
+        self.git(self.original, "update-index", "--add", "--cacheinfo", f"160000,{commit},library")
+        self.git(self.original, "commit", "--quiet", "--message", "Add library")
+        self.git(self.original, "tag", "v0.9.9")
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Submodule changed, which this check cannot judge: library\n", result.stdout)
+
+    def test_existing_merge_result_keeps_its_time_stamps(self):
+        self.commit(self.original, "one.txt", "1\n")
+        self.git(self.original, "tag", "v0.9.9")
+        self.git(self.remix, "switch", "--quiet", "--create", "merged")
+        self.git(self.remix, "pull", "--quiet", "--no-rebase", "--no-tags", str(self.original), "main")
+
+        self.assertEqual(self.check().returncode, 1)
+
+    def test_another_branch_or_commit_can_be_checked(self):
         self.commit(self.original, "one.txt", "1\n")
         self.git(self.original, "tag", "v0.9.9")
         self.git(self.remix, "branch", "older")
@@ -173,9 +231,18 @@ class CheckOriginalTests(unittest.TestCase):
         self.git(self.remix, "switch", "--quiet", "older")
 
         self.assertEqual(self.check().returncode, 0)
-        result = self.check("older")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Not current: older", result.stdout)
+        commit = self.git(self.remix, "rev-parse", "older")
+        for name, label in (("older", "branch older"), (commit, f"commit {commit[:9]}")):
+            with self.subTest(name=name):
+                result = self.check(name)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"Not current: {label}", result.stdout)
+
+    def test_tag_does_not_stand_in_for_a_missing_branch(self):
+        for name in ("absent", "abcdef1"):
+            with self.subTest(name=name):
+                self.git(self.remix, "tag", name)
+                self.assert_could_not_check(self.check(name), f"no branch or commit hash {name}")
 
     def test_linked_worktree_can_be_checked(self):
         self.commit(self.original, "one.txt", "1\n")
@@ -189,10 +256,8 @@ class CheckOriginalTests(unittest.TestCase):
         self.assertIn("  0.9.9  ", result.stdout)
 
     def test_unreachable_original_could_not_be_checked(self):
-        with socket.socket() as unused:
-            unused.bind(("127.0.0.1", 0))
-            address = f"http://127.0.0.1:{unused.getsockname()[1]}/original"
-            self.assert_could_not_check(self.check(address=address), address)
+        address = "http://127.0.0.1:1/original"
+        self.assert_could_not_check(self.check(address=address), address)
         missing = self.root / "missing"
         self.assert_could_not_check(self.check(address=missing), str(missing))
 
@@ -223,44 +288,59 @@ class CheckOriginalTests(unittest.TestCase):
         address = f"http://127.0.0.1:{server.server_port}/original"
         self.assert_could_not_check(self.check(address=address), address)
 
-    def silent_original(self):
-        listener = socket.create_server(("127.0.0.1", 0))
-        self.addCleanup(listener.close)
-        listener.settimeout(30)
-        return listener, f"http://127.0.0.1:{listener.getsockname()[1]}/original"
 
-    def assert_connection_ends(self, listener):
-        connection, _ = listener.accept()
-        with connection:
-            connection.settimeout(30)
-            while connection.recv(4096):
-                pass
 
-    def test_silent_original_stops_at_the_time_limit(self):
-        listener, address = self.silent_original()
 
-        self.assert_could_not_check(self.check(address=address, limit="1"), "within 1 seconds")
-        self.assert_connection_ends(listener)
-
-    def test_interruption_cleans_up(self):
-        listener, address = self.silent_original()
-        process = subprocess.Popen(
-            [str(self.remix / "Scripts" / SCRIPT.name)],
-            env=self.settings(address, "60"),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+    def stubborn_connection(self):
+        alive = self.root / "alive"
+        os.mkfifo(alive)
+        reader = os.open(alive, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        arguments = self.root / "arguments"
+        arguments.touch()
+        extra = self.fake_tool(
+            "ssh", f"trap '' TERM INT HUP\nprintf '%s ' \"$@\" > '{arguments}'\n"
+            f"exec 9> '{alive}'\necho started >&9\nexec sleep 120\n"
         )
-        self.addCleanup(process.kill)
-        connection, _ = listener.accept()
-        with connection:
-            process.send_signal(signal.SIGTERM)
-            process.communicate(timeout=30)
-            connection.settimeout(30)
-            while connection.recv(4096):
-                pass
+        return reader, arguments, extra
 
+    def read_when_ready(self, reader):
+        self.assertTrue(select.select([reader], [], [], 30)[0])
+        return os.read(reader, 100)
+
+    def assert_stopped(self, process, reader):
+        output, errors = process.communicate(timeout=30)
+        self.assertEqual(self.read_when_ready(reader), b"")
         self.assertEqual(process.returncode, 2)
+        self.assertEqual(output, b"")
         self.assertEqual(list(self.scratch.iterdir()), [])
+        return errors.decode()
+
+    def test_stuck_connection_is_ended_at_the_limit_and_when_interrupted(self):
+        reader, arguments, extra = self.stubborn_connection()
+        before = {name: value for name, value in self.snapshot().items() if name != "arguments"}
+        for limit, number, message in (
+            ("1", None, "within 1 seconds"),
+            ("100", signal.SIGTERM, "interrupted"),
+            ("100", signal.SIGINT, "interrupted"),
+        ):
+            with self.subTest(limit=limit, signal=number):
+                process = subprocess.Popen(
+                    [str(self.remix / "Scripts" / SCRIPT.name)],
+                    env=self.settings("ssh://somebody@original.invalid/repository", limit, extra),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                self.addCleanup(process.kill)
+                self.assertEqual(self.read_when_ready(reader), b"started\n")
+                if number:
+                    process.send_signal(number)
+                errors = self.assert_stopped(process, reader)
+                self.assertIn(message, errors)
+                self.assertNotIn("somebody", errors)
+                self.assertIn("-F /dev/null -o BatchMode=yes", arguments.read_text())
+        after = {name: value for name, value in self.snapshot().items() if name != "arguments"}
+        self.assertEqual(after, before)
 
     def test_original_without_releases_could_not_be_checked(self):
         self.git(self.original, "tag", "--delete", "v0.9.8")
@@ -286,12 +366,66 @@ class CheckOriginalTests(unittest.TestCase):
 
         self.assert_could_not_check(self.check(folder=shallow), "full history")
 
+    def test_inherited_git_settings_are_not_used(self):
+        self.commit(self.original, "one.txt", "1\n")
+        self.git(self.original, "tag", "v0.9.9")
+        hooks = self.root / "hooks"
+        hooks.mkdir()
+        (hooks / "reference-transaction").write_text(f"#!/bin/bash\ntouch '{self.remix}/hook'\n")
+        (hooks / "reference-transaction").chmod(0o755)
+        (self.root / ".gitconfig").write_text(f"[core]\n\thooksPath = {hooks}\n")
+
+        result = self.check(extra={
+            "GIT_TRACE": str(self.remix / "trace"),
+            "GIT_TRACE2_EVENT": str(self.remix / "events"),
+            "GIT_DIR": str(self.original / ".git"),
+        })
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Not current: branch omni-dev", result.stdout)
+        self.assertNotIn("trace", result.stderr)
+
+    def test_failed_step_could_not_be_checked(self):
+        failures = {
+            "mktemp": "exit 1\n",
+            "sort": "exit 1\n",
+            "sed": "exit 1\n",
+            "cat": "exit 1\n",
+            "rm": '/bin/rm "$@"\nexit 1\n',
+        }
+        for newer in (False, True):
+            if newer:
+                self.commit(self.original, "one.txt", "1\n")
+                self.git(self.original, "tag", "v0.9.9")
+            for name, body in failures.items():
+                with self.subTest(tool=name, newer=newer):
+                    result = self.check(extra=self.fake_tool(name, body))
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    (self.root / "tools" / name).unlink()
+
+    def test_unwritable_temporary_folder_could_not_be_checked(self):
+        extra = self.fake_tool("mktemp", 'folder="$(/usr/bin/mktemp "$@")" && chmod 500 "$folder" && echo "$folder"\n')
+        self.assert_could_not_check(self.check(extra=extra), "a step failed")
+
+    def test_address_is_printed_without_user_or_control_characters(self):
+        result = self.check(address="http://somebody:secret@127.0.0.1:1/\x1b[31moriginal")
+
+        self.assert_could_not_check(result, "http://127.0.0.1:1/")
+        for hidden in ("somebody", "secret", "\x1b"):
+            self.assertNotIn(hidden, result.stderr)
+
     def test_wrong_input_could_not_be_checked(self):
-        self.assert_could_not_check(self.check("absent"), "absent")
+        for name in ("absent", "", "omni-dev~1", "HEAD"):
+            with self.subTest(name=name):
+                self.assert_could_not_check(self.check(name), "no branch")
+        for grace in ("soon", "-1"):
+            with self.subTest(grace=grace):
+                result = self.check(extra={"OMNIWM_ORIGINAL_GRACE": grace})
+                self.assert_could_not_check(result, "OMNIWM_ORIGINAL_GRACE")
         for limit in ("0", "soon", "1.5", "-1"):
             with self.subTest(limit=limit):
                 self.assert_could_not_check(self.check(limit=limit), "OMNIWM_ORIGINAL_TIMEOUT")
-        for arguments in (("--help",), ("",), ("omni-dev", "main")):
+        for arguments in (("--help",), ("omni-dev", "main")):
             with self.subTest(arguments=arguments):
                 result = self.check(*arguments)
                 self.assertEqual(result.returncode, 2)

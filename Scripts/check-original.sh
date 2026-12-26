@@ -1,214 +1,184 @@
 #!/bin/bash
-set -uo pipefail
+set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: Scripts/check-original.sh [branch]
+Usage: Scripts/check-original.sh [branch or commit hash]
 
 Says whether a branch (omni-dev by default) contains the newest release of the
 original OmniWM. Changes nothing in this repository.
 
 Exit status:
-  0  the branch contains the newest release
+  0  the newest release is contained
   1  there are newer releases
   2  could not check
 
 Settings (environment variables):
   OMNIWM_ORIGINAL_URL      address of the original repository
                            (default: https://github.com/OmniNull/OmniWM)
-  OMNIWM_ORIGINAL_TIMEOUT  seconds to wait for each of the two connections
-                           (default: 20)
+  OMNIWM_ORIGINAL_TIMEOUT  seconds to wait for the original (default: 20)
+  OMNIWM_ORIGINAL_GRACE    seconds between asking a stuck connection to end
+                           and killing it (default: 1)
 USAGE
 }
 
 result=2
+reason="a step failed."
 work=""
-job=""
-
-stop_job() {
-  [ -z "$job" ] && return
-  kill -TERM -- "-$job" 2>/dev/null
-  wait "$job" 2>/dev/null
-  job=""
-}
 
 finish() {
-  trap '' INT TERM HUP
-  stop_job
-  [ -z "$work" ] || rm -rf "$work"
+  local groups group
+  set +e
+  trap '' INT TERM HUP ALRM
+  groups="$(jobs -p)"
+  if [ -n "$groups" ]; then
+    for group in $groups; do kill -TERM -- "-$group" 2>/dev/null; done
+    sleep "$grace"
+    for group in $groups; do kill -KILL -- "-$group" 2>/dev/null; done
+    wait 2>/dev/null
+  fi
+  if [ -n "$work" ] && ! rm -rf "$work"; then
+    result=2
+    reason="the temporary folder $work could not be deleted."
+  fi
+  if [ "$result" -eq 2 ]; then
+    printf 'Could not check: %s' "$reason" | tr -d '[:cntrl:]' | sed -E 's#[^/[:space:]]*@##g' >&2
+    echo >&2
+  fi
   exit "$result"
 }
 
-trap finish EXIT
-trap 'exit 2' INT TERM HUP
-
 cannot_check() {
-  echo "Could not check: $*" >&2
+  reason="$*"
   exit 2
 }
 
-if [ "$#" -gt 1 ]; then
-  usage >&2
-  exit 2
-fi
-branch="${1-omni-dev}"
-case "$branch" in
-  ''|-*)
-    usage >&2
-    exit 2
-    ;;
-esac
+trap finish EXIT
+trap 'cannot_check "interrupted."' INT TERM HUP
 
+name="${1-omni-dev}"
+if [ "$#" -gt 1 ] || [[ "$name" == -* ]]; then
+  usage >&2
+  cannot_check "wrong arguments."
+fi
 address="${OMNIWM_ORIGINAL_URL:-https://github.com/OmniNull/OmniWM}"
 limit="${OMNIWM_ORIGINAL_TIMEOUT:-20}"
-[[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] ||
-  cannot_check "OMNIWM_ORIGINAL_TIMEOUT must be a whole number of seconds from 1 to 99999."
+grace="${OMNIWM_ORIGINAL_GRACE:-1}"
+[[ "$limit" =~ ^[1-9][0-9]{0,4}$ ]] || cannot_check "OMNIWM_ORIGINAL_TIMEOUT must be 1 to 99999 seconds."
+[[ "$grace" =~ ^[0-9]{1,2}$ ]] || cannot_check "OMNIWM_ORIGINAL_GRACE must be 0 to 99 seconds."
 
-command -v git >/dev/null 2>&1 || cannot_check "Git is not installed."
-for name in $(git rev-parse --local-env-vars); do
-  case "$name" in
-    GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;;
-    *) unset "$name" ;;
-  esac
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/check-original.XXXXXX")"
+
+environment=(
+  "PATH=$PATH" "HOME=$work" "TMPDIR=$work" LC_ALL=C
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false SSH_ASKPASS=/usr/bin/false
+  "GIT_SSH_COMMAND=ssh -F /dev/null -o BatchMode=yes"
+)
+for variable in http_proxy https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY; do
+  [ -z "${!variable:-}" ] || environment+=("$variable=${!variable}")
 done
-export LC_ALL=C
-export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/usr/bin/false SSH_ASKPASS=/usr/bin/false
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes"
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)" || cannot_check "the repository was not found."
-commit="$(git -C "$root" rev-parse --verify --quiet "refs/heads/$branch^{commit}" ||
-  git -C "$root" rev-parse --verify --quiet "$branch^{commit}")" ||
-  cannot_check "there is no branch or commit named $branch in $root."
-[ "$(git -C "$root" rev-parse --is-shallow-repository)" = false ] ||
-  cannot_check "this repository does not have its full history."
-objects="$(cd "$root" && cd "$(git rev-parse --git-path objects)" && pwd -P)" ||
-  cannot_check "the objects of this repository were not found."
-
-work="$(mktemp -d "${TMPDIR:-/tmp}/check-original.XXXXXX")" || cannot_check "no temporary folder."
-copy="$work/copy.git"
-{
-  git init --quiet --bare --template= "$copy" &&
-    mkdir -p "$copy/objects/info" &&
-    printf '%s\n' "$objects" > "$copy/objects/info/alternates" &&
-    git --git-dir="$copy" update-ref refs/heads/checked "$commit" &&
-    git --git-dir="$copy" symbolic-ref HEAD refs/heads/checked &&
-    mkfifo "$work/done" &&
-    exec 3<>"$work/done"
-} || cannot_check "the temporary copy could not be prepared."
+clean_git() {
+  env -i "${environment[@]}" git -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@"
+}
 
 in_copy() {
-  git --git-dir="$copy" "$@"
+  clean_git --git-dir="$work/copy.git" "$@"
 }
 
-ask_original() {
-  local status detail
-  set -m
-  (
-    in_copy -c credential.helper= "$@" > "$work/answer" 2> "$work/errors" < /dev/null
-    echo "$?" >&3
-  ) &
-  job=$!
-  set +m
-  if ! read -r -t "$limit" -u 3 status; then
-    stop_job
-    cannot_check "no complete answer from $address within $limit seconds. OMNIWM_ORIGINAL_TIMEOUT sets the limit."
-  fi
-  wait "$job" 2>/dev/null
-  job=""
-  if [ "$status" -ne 0 ]; then
-    detail="$(grep -E '^(fatal|error):' "$work/errors" | head -n 1)"
-    cannot_check "$address did not answer as expected. ${detail:-Git ended with status $status.}"
-  fi
-}
-
-ask_original ls-remote --tags -- "$address"
-
-releases="$(awk '
-  {
-    peeled = sub(/\^\{\}$/, "", $2)
-    if ($2 !~ /^refs\/tags\/v[0-9]+(\.[0-9]+)+$/) next
-    version = substr($2, 12)
-    if (peeled || !(version in commits)) commits[version] = $1
-  }
-  END { for (version in commits) print version, commits[version] }
-' "$work/answer" | sort -t . -k 1,1nr -k 2,2nr -k 3,3nr -k 4,4nr)" ||
-  cannot_check "the list of releases could not be read."
-[ -n "$releases" ] || cannot_check "$address has no release tags."
-
-newer=()
-contained=""
-while read -r version release; do
-  if in_copy cat-file -e "$release^{commit}" 2>/dev/null; then
-    in_copy merge-base --is-ancestor "$release" "$commit" 2>/dev/null
-    case "$?" in
-      0)
-        contained="$version"
-        break
-        ;;
-      1) ;;
-      *) cannot_check "the history of release $version could not be read." ;;
-    esac
-  fi
-  newer=("$version" ${newer[@]+"${newer[@]}"})
-done <<< "$releases"
-
-checked="$branch ($(in_copy rev-parse --short=9 "$commit"))"
-if [ "${#newer[@]}" -eq 0 ]; then
-  echo "Current: $checked contains the newest release, $contained."
-  result=0
-  exit
+if commit="$(clean_git -C "$root" show-ref --verify --hash "refs/heads/$name" 2>/dev/null)"; then
+  checked="branch $name (${commit:0:9})"
+elif [[ "$name" =~ ^[0-9a-f]{7,40}$ ]] &&
+  commit="$(clean_git -C "$root" rev-parse --verify --quiet "$name^{commit}")" && [[ "$commit" == "$name"* ]]; then
+  checked="commit ${commit:0:9}"
+else
+  cannot_check "there is no branch or commit hash $name in $root."
 fi
+[ "$(clean_git -C "$root" rev-parse --is-shallow-repository)" = false ] ||
+  cannot_check "this repository does not have its full history."
 
-refspecs=()
-for version in "${newer[@]}"; do
-  refspecs+=("refs/tags/v$version:refs/tags/v$version")
-done
-ask_original -c gc.auto=0 -c maintenance.auto=false -c fetch.writeCommitGraph=false \
-  fetch --quiet --no-tags --no-write-fetch-head -- "$address" "${refspecs[@]}"
+clean_git init --quiet --bare --template= "$work/copy.git"
+in_copy fetch --quiet --no-tags "$root" "$commit:refs/heads/checked"
+in_copy symbolic-ref HEAD refs/heads/checked
 
-report="$work/report"
-{
+trap 'cannot_check "no complete answer from $address within $limit seconds (OMNIWM_ORIGINAL_TIMEOUT)."' ALRM
+set -m
+in_copy fetch --quiet --no-tags -- "$address" 'refs/tags/*:refs/tags/*' < /dev/null 2> "$work/errors" &
+connection=$!
+(sleep "$limit" && kill -ALRM "$$") &
+timer=$!
+set +m
+status=0
+wait "$connection" || status=$?
+trap '' ALRM
+kill -KILL -- "-$timer"
+wait "$timer" 2>/dev/null || true
+[ "$status" -eq 0 ] ||
+  cannot_check "$address did not answer as expected. $(sed -nE '/^(fatal|error):/{p;q;}' "$work/errors")"
+
+newest_first() {
+  LC_ALL=C sort -r -t . -k 1,1nr -k 2,2nr -k 3,3nr -k 4,4nr
+}
+
+in_copy for-each-ref --format='%(refname:strip=2)' refs/tags > "$work/tags"
+number='[0-9]+(\.[0-9]+){1,3}'
+sed -nE "s/^v($number)\$/\\1/p" "$work/tags" | newest_first > "$work/releases"
+sed -E "/^v$number\$/d; /^canary-/d; /beta/d" "$work/tags" > "$work/ignored"
+highest="$(head -n 1 "$work/releases")"
+[ -n "$highest" ] || cannot_check "$address has no release tags."
+leading="$( (echo "$highest"; sed -nE 's/^[vV]?([0-9]+(\.[0-9]+)*).*/\1/p' "$work/ignored") | newest_first | sed -n 1p)"
+[ "$leading" = "$highest" ] ||
+  cannot_check "a tag for $leading looks newer than $highest, but is not a release tag that this script understands."
+
+contained=""
+newer=()
+while read -r version; do
+  status=0
+  in_copy merge-base --is-ancestor "refs/tags/v$version" refs/heads/checked || status=$?
+  case "$status" in
+    0) contained="$version"; break ;;
+    1) newer=("$version" ${newer[@]+"${newer[@]}"}) ;;
+    *) cannot_check "the history of release $version could not be read." ;;
+  esac
+done < "$work/releases"
+
+describe_newer() {
+  local seen=(^refs/heads/checked) version date count status=0
   echo "Not current: $checked lacks ${#newer[@]} newer release(s) of the original."
   echo "Newest release it contains: ${contained:-none}"
   echo
-} > "$report" || cannot_check "the report could not be written."
-
-seen=("^$commit")
-for version in "${newer[@]}"; do
-  tag="refs/tags/v$version"
-  date="$(in_copy for-each-ref --format='%(creatordate:short)' "$tag")" && [ -n "$date" ] ||
-    cannot_check "the date of release $version could not be read."
-  count="$(in_copy rev-list --count "$tag" "${seen[@]}" 2>/dev/null)" ||
-    cannot_check "the commits of release $version could not be counted."
-  echo "  $version  $date  new commits: $count" >> "$report"
-  seen+=("^$tag")
-done
-
-newest="${newer[${#newer[@]}-1]}"
-echo >> "$report"
-for version in "${newer[@]}"; do
-  tag="refs/tags/v$version"
-  if [ "$version" != "$newest" ]; then
-    in_copy merge-base --is-ancestor "$tag^{commit}" "refs/tags/v$newest^{commit}" 2>/dev/null
-    case "$?" in
-      0) continue ;;
-      1) ;;
-      *) cannot_check "the history of release $version could not be read." ;;
-    esac
-  fi
-  in_copy -c core.quotePath=false merge-tree --write-tree --name-only --no-messages \
-    "$commit" "$tag^{commit}" > "$work/merge" 2> "$work/errors"
-  case "$?" in
-    0) echo "Merging $version: no conflicts." >> "$report" ;;
+  for version in "${newer[@]}"; do
+    date="$(in_copy for-each-ref --format='%(creatordate:short)' "refs/tags/v$version")"
+    count="$(in_copy rev-list --count "refs/tags/v$version" "${seen[@]}")"
+    echo "  $version  $date  new commits: $count"
+    seen+=("^refs/tags/v$version")
+  done
+  echo
+  in_copy merge-tree --write-tree --name-only --no-messages \
+    refs/heads/checked "refs/tags/v$highest" > "$work/merge" 2> "$work/errors" || status=$?
+  case "$status" in
+    0) echo "Merging $highest, the newest release: no conflicts." ;;
     1)
-      {
-        echo "Merging $version: these files conflict:"
-        sed -e 1d -e 's/^/  /' "$work/merge"
-      } >> "$report"
+      echo "Merging $highest, the newest release: these files conflict:"
+      sed -e 1d -e 's/^/  /' "$work/merge"
       ;;
-    *) cannot_check "the merge of $version could not be tried. $(head -n 1 "$work/errors")" ;;
+    *) cannot_check "the merge of $highest could not be tried. $(head -n 1 "$work/errors")" ;;
   esac
-done
+  in_copy diff-tree -r --merge-base refs/heads/checked "refs/tags/v$highest" > "$work/changes"
+  awk -F '\t' '$1 ~ /[: ]160000 / { print "Submodule changed, which this check cannot judge: " $2 }' "$work/changes"
+}
 
-cat "$report" || cannot_check "the report could not be shown."
-result=1
+if [ "$contained" = "$highest" ]; then
+  answer=0
+  echo "Current: $checked contains the newest release, $highest." > "$work/report"
+elif [ "${#newer[@]}" -gt 0 ]; then
+  answer=1
+  describe_newer > "$work/report"
+else
+  cannot_check "the releases could not be compared."
+fi
+[ ! -s "$work/ignored" ] || echo "Ignored tags:" $(cat "$work/ignored") >> "$work/report"
+cat "$work/report"
+result="$answer"
