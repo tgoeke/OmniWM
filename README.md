@@ -36,7 +36,7 @@ Do not touch the windows until it ends, usually within about eight seconds. It c
 
 ## Install
 
-You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`:
+You need an Apple silicon Mac with macOS 27, and Xcode 27.3. There is no ready-made download. These commands get the source, build it and copy two commands to `~/.local/bin`. The build itself downloads and installs nothing.
 
 ```sh
 git clone --branch omnipark --single-branch https://github.com/tgoeke/OmniWM.git omnipark
