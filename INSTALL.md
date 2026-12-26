@@ -46,6 +46,8 @@ Go on only if all 64 characters of the long code match the checksum on the Relea
 
 ## 3. Install It
 
+**If you ever put another program at `/usr/local/bin/gather-windows`, move it away first,** because the installer replaces it without asking.
+
 Double-click the same file and follow the steps. macOS asks for your password. Nothing opens at the end, and nothing runs in the background.
 
 ## 4. Give the Permission
@@ -161,7 +163,13 @@ If you still see the old version, this shows the one that you installed. Use thi
 
 **Only for the installer package.** If you built it from source, see [Remove](README.md#remove).
 
-Paste these commands one at a time, and press Return after each. Terminal may ask for your password, but shows nothing while you type it. **If one of the first two fails, stop** and ask whoever sent you the link.
+Paste these commands one at a time, and press Return after each. First check that nothing else has replaced the program since. **If this prints anything, stop,** because the next commands would delete something else:
+
+```sh
+codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
+```
+
+Terminal may ask for your password, but shows nothing while you type it. **If one of the next two fails, stop** and ask whoever sent you the link.
 
 ```sh
 sudo rm /usr/local/bin/gather-windows
@@ -179,7 +187,7 @@ sudo rmdir /usr/local/share/doc/gather-windows
 sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
 ```
 
-The first three print nothing if they worked. `Directory not empty` means that a file of your own is there, which may stay. Then [take the permission back](#take-the-permission-back).
+The first three of these print nothing if they worked. `Directory not empty` means that a file of your own is there, which may stay. The folder `/usr/local/share/doc` stays too, because other programs use it. Then [take the permission back](#take-the-permission-back).
 
 To delete the logs too, choose **Go > Go to Folder** in Finder and paste `~/Library/Logs/omnispacewm/ospark`. Move only the files with `-gather-windows-` in their names to the Trash.
 

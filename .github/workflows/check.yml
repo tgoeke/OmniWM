@@ -173,13 +173,15 @@ jobs:
           [[ "$(gather-windows --version)" == "gather-windows $version (commit ${COMMIT:0:9})" ]] || fail "$(gather-windows --version)"
 
           # The commands of the instructions, with a file that somebody added.
-          diff - <(sed -nE 's/^ +(sudo .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
+          diff - <(sed -nE 's/^ +((sudo|codesign) .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
+          codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           sudo rmdir /usr/local/share/doc/gather-windows
           sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
           COMMANDS
           sudo touch "$documents/notes.txt"
+          codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi

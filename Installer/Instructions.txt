@@ -56,9 +56,14 @@ The full instructions, with every message, are here:
 
 REMOVE IT
 
-Paste one command at a time into Terminal, and press Return after each. Terminal
-may ask for your password, but shows nothing while you type it. If one of the
-first two fails, stop before the last one:
+Paste one command at a time into Terminal, and press Return after each. First
+check that nothing else has replaced the program since. If this prints anything,
+stop, because the next commands would delete something else:
+
+    codesign --verify -R='identifier "works.summitcode.omnispacewm.gather-windows"' /usr/local/bin/gather-windows
+
+Terminal may ask for your password, but shows nothing while you type it. If one
+of the first two fails, stop before the last one:
 
     sudo rm /usr/local/bin/gather-windows
     sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
@@ -66,7 +71,7 @@ first two fails, stop before the last one:
     sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
 
 If the third command says "Directory not empty", a file of your own is in that
-folder. It may stay.
+folder. It may stay. So may /usr/local/share/doc, which other programs use too.
 
 Then take back the permission in System Settings, but only what you added for
 this. If you like, also delete the logs with -gather-windows- in their names in

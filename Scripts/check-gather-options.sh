@@ -48,8 +48,8 @@ while read -r -a words; do refuses --no-such-option "${words[@]:1}" --no-such-op
 # Also in the text. The example of a typing mistake must stay one.
 while read -r option; do
     if [[ "$option" == --dryrun ]]; then refuses "$option" "$option"; else refuses --no-such-option "$option" --no-such-option; fi
-done < <(grep -vE '^ *(spctl|shasum|sudo) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
-removal() { sed -nE 's/^ *(sudo .+)$/\1/p' "$1"; }
+done < <(grep -vE '^ *(spctl|shasum|sudo|codesign) ' INSTALL.md | grep -oE -e '--[a-z][a-z-]*' | sort -u)
+removal() { sed -nE 's/^ *((sudo|codesign) .+)$/\1/p' "$1"; }
 [[ -n "$(removal INSTALL.md)" ]] && diff <(removal Installer/Instructions.txt) <(removal INSTALL.md) ||
     { echo "FAILED: INSTALL.md and Installer/Instructions.txt remove the package differently" >&2; exit 1; }
 
