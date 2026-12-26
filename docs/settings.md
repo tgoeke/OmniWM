@@ -1,8 +1,8 @@
 # Settings
 
-Every wait and timeout of the omnipark tools is a setting, and so are a few counts. Without a file, every tool uses the defaults. The times in the other documents are these defaults.
+Every wait and timeout of the ospark tools is a setting, and so are a few counts. Without a file, every tool uses the defaults. The times in the other documents are these defaults.
 
-To change some, write only those in `~/.config/omnipark/settings.json`. For example, to give a slow monitor 30 seconds after sleep:
+To change some, write only those in `~/.config/omnispacewm/ospark.json`. For example, to give a slow monitor 30 seconds after sleep:
 
 ```json
 { "parking.displayMissingAfterSleep": 30 }
@@ -10,7 +10,7 @@ To change some, write only those in `~/.config/omnipark/settings.json`. For exam
 
 Then check the result with `parktest settings`. It lists every setting with its value, default, accepted values and purpose, marks the changed ones and names the file. It changes nothing, and gives exit status `2` if the file has a mistake.
 
-Times are in seconds, and decimals are accepted. No tool creates or changes the file, and nothing has to be built again. A run reads it once, at the start, and passes the settings on to the programs that it starts, so a change during a run counts from the next one.
+Times are in seconds, and decimals are accepted. Other programs can have files in that folder too: these tools read only `ospark.json`. No tool creates or changes the file, and nothing has to be built again. A run reads it once, at the start, and passes the settings on to the programs that it starts, so a change during a run counts from the next one.
 
 Find your command:
 

@@ -161,7 +161,7 @@ import Testing
             "The Mac slept for 12.3 seconds.", "macOS announced sleep, but the Mac did not sleep.",
             "The displays did not become steady within 2 minutes.", "After that, the windows were here:",
             "  Notes from Main: closed, minimized or hidden", "  Notes from Main: at (1, 2), 3 x 4 points, on LG Ultra HD",
-            "  Notes from Main: at (1, 2), 3 x 4 points, on OmniWM Parking",
+            "  Notes from Main: at (1, 2), 3 x 4 points, on OmniSpaceWM Parking",
             "  Notes from Main: at (1, 2), 3 x 4 points, on no display",
             "Notes did not answer.", "No ordinary window is in view.", "macOS gave no window list.",
             "The displays changed or the Mac slept at the end, so the place of every window is still saved. Run parktest "

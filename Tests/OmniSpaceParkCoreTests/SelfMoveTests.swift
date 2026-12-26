@@ -69,7 +69,7 @@ import Testing
         let logged = LoggedParkingMac(mac, log: runLog)
         let report: ParkingReport
         if isRestore {
-            let file = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID()).json")
+            let file = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID()).json")
             try Data(json.utf8).write(to: file)
             defer { try? FileManager.default.removeItem(at: file) }
             report = ParkingRestore(on: logged, settings: SettingsFile(path: file.path)).run()

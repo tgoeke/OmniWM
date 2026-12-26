@@ -87,7 +87,7 @@ final class MemoryLog: LogWriter {
         }
         let outcome = try run(scenario)
         let text = outcome.log.text
-        #expect(text.hasPrefix("omnipark log 5e0c8a41: parktest apps --apps, process 50, started "))
+        #expect(text.hasPrefix("ospark log 5e0c8a41: parktest apps --apps, process 50, started "))
         #expect(text.contains("Result, with exit status 0:\n\(outcome.report.text)\n"))
         for message in outcome.mac.messages { #expect(text.contains("Printed: \(message)")) }
         #expect(outcome.log.lines.count { $0.contains(": asked to ") } == outcome.mac.requestCount)

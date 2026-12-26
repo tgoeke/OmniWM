@@ -52,7 +52,7 @@ final class TestAppProcess: Sendable {
             folder.deleteLastPathComponent()
         }
         let program = folder.appending(
-            path: "test-apps/\(kind.name).app/Contents/MacOS/omnipark-test-\(kind.rawValue)")
+            path: "test-apps/\(kind.name).app/Contents/MacOS/ospark-test-\(kind.rawValue)")
         return access(program.path, X_OK) == 0 ? program : nil
     }
 }

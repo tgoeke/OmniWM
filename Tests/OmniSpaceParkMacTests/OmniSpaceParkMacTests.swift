@@ -23,7 +23,7 @@ import Testing
     }
 
     @Test func aLockIsHeldOnceAndFreedWithItsFile() async throws {
-        let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID()).lock").path
+        let path = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID()).lock").path
         defer { try? FileManager.default.removeItem(atPath: path) }
         // The file alone, as a crash leaves it, does not count.
         let other = open(path, O_CREAT | O_RDWR, 0o600)
@@ -71,7 +71,7 @@ import Testing
 
     /// In a file of its own, not in the preferences of this account.
     @Test func forgetsThePositionAndNothingElse() throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID()).plist")
+        let file = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID()).plist")
         defer { try? FileManager.default.removeItem(at: file) }
         let saved: NSDictionary = [TestAppKind.savedFrameKey: "1 2 3 4", "AppleLanguages": ["nl"]]
         try saved.write(to: file)
@@ -121,7 +121,7 @@ import Testing
 
     @Test func aTestApplicationGetsTheSettings() async throws {
         let settings = try Settings(json: Data(#"{ "testApps.equalLooks": 7 }"#.utf8))
-        let program = try start("echo \"$OMNIPARK_SETTINGS\"", settings)
+        let program = try start("echo \"$OSPARK_SETTINGS\"", settings)
         #expect(try await wait { program.status.output == "{\"testApps.equalLooks\":7}\n" })
     }
 
@@ -142,16 +142,16 @@ import Testing
     }
 
     @Test func findsTheTestApplicationsInTheBuildFolder() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let command = root.appending(path: ".build/out/Products/Release/parktest")
         #expect(TestAppProcess.program(.fighter, for: command) == nil)
-        let folder = root.appending(path: ".build/test-apps/Omnipark Test Fighter.app/Contents/MacOS")
+        let folder = root.appending(path: ".build/test-apps/Ospark Test Fighter.app/Contents/MacOS")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let program = folder.appending(path: "omnipark-test-fighter")
+        let program = folder.appending(path: "ospark-test-fighter")
         #expect(FileManager.default.createFile(
             atPath: program.path, contents: nil, attributes: [.posixPermissions: 0o700]))
-        #expect(TestAppProcess.program(.fighter, for: command)?.lastPathComponent == "omnipark-test-fighter")
+        #expect(TestAppProcess.program(.fighter, for: command)?.lastPathComponent == "ospark-test-fighter")
         #expect(TestAppProcess.program(.reopener, for: command) == nil)
         #expect(TestAppProcess.program(.fighter, for: root.appending(path: "bin/parktest")) == nil)
     }
@@ -159,8 +159,8 @@ import Testing
 
 /// Everything is written to a temporary folder.
 @Suite final class SavedFolderTests {
-    private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
-    private lazy var folder = SavedFolder(path: root.path + "/omnipark")
+    private let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
+    private lazy var folder = SavedFolder(path: root.path + "/ospark")
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: root) }
@@ -193,13 +193,29 @@ import Testing
         #expect(names == ["parktest-positions.json"])
     }
 
+    /// The folder above it is shared with the app and its other tools.
+    @Test(arguments: [true, false]) func makesTheSharedFolderButNeverChangesIt(isThere: Bool) throws {
+        let shared = root.path + "/omnispacewm"
+        if isThere {
+            try FileManager.default.createDirectory(atPath: shared, withIntermediateDirectories: false)
+            try Data("other".utf8).write(to: URL(filePath: shared + "/parktest-positions.json"))
+            #expect(chmod(shared, 0o755) == 0)
+        }
+        let folder = SavedFolder(path: shared + "/ospark")
+        #expect(try folder.read() == nil)
+        #expect(folder.save(Data("one".utf8)) == .done)
+        #expect(try mode(shared) == (isThere ? 0o755 : 0o700) && mode(folder.path) == 0o700)
+        #expect(folder.delete() == .done)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: shared).sorted() == ["ospark"] + (isThere ? ["parktest-positions.json"] : []))
+    }
+
     @Test func c4_aFailedSaveKeepsTheEarlierFile() throws {
         #expect(folder.save(Data("one".utf8)) == .done)
         // A folder in the way of the new file.
         try FileManager.default.createDirectory(atPath: folder.file + ".new", withIntermediateDirectories: false)
         #expect(folder.save(Data("two".utf8)) == .failed)
         #expect(try folder.read() == Data("one".utf8))
-        #expect(SavedFolder(path: root.path + "/no/such").save(Data()) == .failed)
+        #expect(SavedFolder(path: root.path + "/no/such/folder").save(Data()) == .failed)
     }
 
     @Test func c5_followsNoLink() throws {

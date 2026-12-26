@@ -25,6 +25,6 @@ struct FileLock {
         var folder = [CChar](repeating: 0, count: Int(PATH_MAX))
         guard confstr(_CS_DARWIN_USER_TEMP_DIR, &folder, folder.count) > 0 else { return nil }
         return String(decoding: folder.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-            + "/omnipark-parktest.lock"
+            + "/ospark-parktest.lock"
     }
 }

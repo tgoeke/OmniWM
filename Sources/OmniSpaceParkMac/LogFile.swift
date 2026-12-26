@@ -28,7 +28,7 @@ public final class LogFile: LogWriter {
     private let writeBytes: Write
     private let state: Mutex<State>
     /// Every step on the disk is done here, one after the other.
-    private let queue = DispatchQueue(label: "omnipark.log", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "works.summitcode.omnispacewm.ospark.log", qos: .userInitiated)
 
     var path: String { folder.path + "/" + name }
 

@@ -7,7 +7,7 @@ public enum ParkingDisplay {
     public static let product: UInt32 = 0x6F70
     public static let serial: UInt32 = 0x4F57
     /// For people. Tools compare the numbers.
-    public static let name = "OmniWM Parking"
+    public static let name = "OmniSpaceWM Parking"
     /// macOS shortens a window that is higher than the usable area of its display, so this is higher than any
     /// display of the owner. A window that is wider keeps its width.
     public static let size = CGSize(width: 1920, height: 3900)

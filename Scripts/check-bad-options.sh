@@ -12,9 +12,9 @@ refuses() {
     shift 2
     local lower program
     lower="$(printf '%s' "$word" | tr '[:upper:]' '[:lower:]')"
-    program="$apps/Omnipark Test $word.app/Contents/MacOS/omnipark-test-$lower"
+    program="$apps/Ospark Test $word.app/Contents/MacOS/ospark-test-$lower"
     output="$("$guard" "$program" "$@" 2>&1)" || status=$?
-    if [[ $status -ne 2 || "$output" != "Omnipark Test $word: $expected"* ]]; then
+    if [[ $status -ne 2 || "$output" != "Ospark Test $word: $expected"* ]]; then
         echo "FAILED: Test $word $*: status $status, output: $output" >&2
         failed=1
     fi
@@ -38,7 +38,7 @@ refuses Fighter "unknown option --freeze" --freeze 5
 
 # Nobody reads the output here. That must not kill the application with SIGPIPE (status 141).
 status=0
-(sleep 0.5; exec "$guard" "$apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows" --no-such-option) 2>&1 \
+(sleep 0.5; exec "$guard" "$apps/Ospark Test Windows.app/Contents/MacOS/ospark-test-windows" --no-such-option) 2>&1 \
     | true || status=$?
 if [[ $status -ne 2 ]]; then
     echo "FAILED: Test Windows with closed output: status $status" >&2

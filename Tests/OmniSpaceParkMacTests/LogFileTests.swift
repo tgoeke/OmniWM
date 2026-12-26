@@ -8,8 +8,8 @@ import Testing
 
 /// The criteria are those of story S1.10. Everything is written to a temporary folder.
 @Suite final class LogFileTests {
-    private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-log-\(UUID())")
-    private var folder: LogFolder { LogFolder(path: root.path + "/Library/Logs/omnipark") }
+    private let root = FileManager.default.temporaryDirectory.appending(path: "ospark-log-\(UUID())")
+    private var folder: LogFolder { LogFolder(path: root.path + "/Library/Logs/omnispacewm/ospark") }
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: root) }
@@ -125,6 +125,29 @@ import Testing
         log.write("one\n")
         log.catchUp()
         #expect(try mode(folder.path) == 0o700 && mode(log.path) == 0o600)
+    }
+
+    /// The folder above it is shared with the app and its other tools.
+    @Test func theSharedFolderStaysAsItIs() throws {
+        let shared = (folder.path as NSString).deletingLastPathComponent
+        let other = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 1), pid: 7)
+        try FileManager.default.createDirectory(atPath: shared, withIntermediateDirectories: true)
+        try Data(start.utf8).write(to: URL(filePath: shared + "/" + other))
+        #expect(chmod(shared, 0o755) == 0)
+        for second in 0..<(LogFolder.mostLogs + 2) {
+            let log = log(at: Double(second))
+            log.write(start)
+            #expect(log.close() == nil)
+        }
+        #expect(try mode(shared) == 0o755 && mode(folder.path) == 0o700 && names(folder).count == LogFolder.mostLogs)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: shared).sorted() == [other, "ospark"])
+    }
+
+    @Test func aMissingSharedFolderIsMadeForTheOwnerOnly() throws {
+        let log = log()
+        log.write(start)
+        #expect(log.close() == nil)
+        #expect(try mode((folder.path as NSString).deletingLastPathComponent) == 0o700 && mode(folder.path) == 0o700)
     }
 
     // MARK: 5
@@ -243,7 +266,7 @@ import Testing
         // The owner's, and some that only look similar.
         let others = [
             ".DS_Store", "notes.log", "19700101T000000.000Z-parktest-7.log.bak", "19700101T000000.000Z-parktest-7.txt",
-            "x19700101T000000.000Z-parktest-7.log", "19700101T000000.000Z-omnirec-7.log", "19700101T000000.000Z-parktest-.log",
+            "x19700101T000000.000Z-parktest-7.log", "19700101T000000.000Z-osrec-7.log", "19700101T000000.000Z-parktest-.log",
             "19700101T000000.000Z-parktest-7.log\n",
             // The name is right, but not what is in it.
             "19700101T000000.500Z-parktest-7.log",
@@ -302,7 +325,7 @@ import Testing
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
         let old = LogFolder.name(tool: "parktest", date: Date(timeIntervalSince1970: 0), pid: 7)
         try Data("old".utf8).write(to: other.appending(path: old))
-        try FileManager.default.createDirectory(atPath: root.path + "/Library/Logs", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: (folder.path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: other.path)
         let log = log()
         log.write("one\n")
@@ -342,15 +365,15 @@ import Testing
     }
 
     @Test func theFolderIsTheOneInTheDocument() throws {
-        #expect(LogFolder.standard.path == URL.homeDirectory.path + "/Library/Logs/omnipark")
+        #expect(LogFolder.standard.path == URL.homeDirectory.path + "/Library/Logs/omnispacewm/ospark")
         let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         let document = try String(contentsOf: project.appending(path: "docs/parktest-logs.md"), encoding: .utf8)
-        #expect(document.contains("writes a text file in `~/Library/Logs/omnipark`."))
+        #expect(document.contains("writes a text file in `~/Library/Logs/omnispacewm/ospark`."))
         #expect(
             document.contains(
                 "## Keep or Remove Logs\n\n\(LogFolder.mostLogs) logs are kept. "
                     + "Each new one deletes the oldest beyond that."))
-        #expect(document.contains("\n```sh\nrm -r ~/Library/Logs/omnipark\n```\n"))
+        #expect(document.contains("\n```sh\nrm -r ~/Library/Logs/omnispacewm/ospark\n```\n"))
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import OmniSpaceParkCore
+import OmniSpaceParkSettings
 
 /// The folder with the logs. It is the only place where this program deletes one, and it touches nothing else there.
 public struct LogFolder: Sendable {
@@ -9,7 +10,7 @@ public struct LogFolder: Sendable {
         case found(path: String, text: Data)
     }
 
-    public static let standard = LogFolder(path: URL.libraryDirectory.path + "/Logs/omnipark")
+    public static let standard = LogFolder(path: Folders.logs)
     static let mostLogs = 50
 
     public let path: String
@@ -34,11 +35,13 @@ public struct LogFolder: Sendable {
         name.wholeMatch(of: /[0-9]{8}T[0-9]{6}\.[0-9]{3}Z-(parktest|gather-windows)-[0-9]{1,10}\.log/) != nil
     }
 
-    /// Makes the folder if it is missing. Nil if that fails, for a link, and for a folder of another account.
+    /// Makes the folder if it is missing. Nil if that fails, for a link, and for a folder of another account. The one
+    /// above it is shared with other programs, so it stays as it is if it is there.
     func openForWriting() -> Int32? {
         // ~/Library/Logs is there on every Mac that was used, but not in a new home folder.
-        let parent = (path as NSString).deletingLastPathComponent
-        for folder in [(parent as NSString).deletingLastPathComponent, parent, path] { mkdir(folder, 0o700) }
+        let shared = (path as NSString).deletingLastPathComponent
+        let logs = (shared as NSString).deletingLastPathComponent
+        for folder in [(logs as NSString).deletingLastPathComponent, logs, shared, path] { mkdir(folder, 0o700) }
         guard let folder = open() else { return nil }
         var about = stat()
         // Closed to others, but one that the owner made read-only stays so.

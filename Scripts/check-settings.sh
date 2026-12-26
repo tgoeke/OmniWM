@@ -15,7 +15,7 @@ trap 'rm -rf "$home"' EXIT
 guard=Scripts/without-windows.sh
 # macOS gives this folder to a program instead of the real home folder.
 export CFFIXED_USER_HOME="$home"
-file="$home/.config/omnipark/settings.json"
+file="$home/.config/omnispacewm/ospark.json"
 
 fail() {
     echo "FAILED: $1" >&2
@@ -83,13 +83,13 @@ result="${output%%Mistakes in the settings file*}"
 
 # Programs that a tool starts get its settings, and do not look at the file, which is bad here. Exit status 2
 # comes from the option, so no window opens.
-export OMNIPARK_SETTINGS='{"testApps.longestRun":4000}'
+export OSPARK_SETTINGS='{"testApps.longestRun":4000}'
 expect 2 "$refused" gather-windows --dry-run
 [[ "$output" != *"settings file"* ]] || fail "gather-windows read the file and not the settings that it was given"
-app=".build/test-apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows"
+app=".build/test-apps/Ospark Test Windows.app/Contents/MacOS/ospark-test-windows"
 output="$("$guard" "$app" --close-after 86401 2>&1)" && fail "a bad option was accepted"
 [[ "$output" == *"from 1 to 4000"* ]] || fail "a test application did not use the settings that it was given: $output"
 expect 0 "* testApps.longestRun: 4000 s (changed" parktest settings
-unset OMNIPARK_SETTINGS
+unset OSPARK_SETTINGS
 
 echo "The settings file is used, and a bad one does not stop a rescue"

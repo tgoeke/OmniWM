@@ -29,7 +29,7 @@ import Testing
         let settings = try Settings(json: Data(#"{ "rescue.request": 0.3 }"#.utf8))
         for (settings, text) in [(settings, #"{"rescue.request":0.3}"#), (Settings(), "{}")] {
             let children = Children(settings)
-            let result = Run(shell, ["-c", "echo \"$OMNIPARK_SETTINGS\""], limit: .seconds(5), children: children)
+            let result = Run(shell, ["-c", "echo \"$OSPARK_SETTINGS\""], limit: .seconds(5), children: children)
             #expect(result.output == text + "\n")
         }
     }
@@ -105,7 +105,7 @@ import Testing
     private let shell = URL(filePath: "/bin/sh")
     /// The scripts and the tests wait for files in it, and not for a time, which a slow Mac could need for itself.
     /// With a space, because a path can have one.
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark test \(UUID())")
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "ospark test \(UUID())")
     private var ready: String { folder.path + "/ready" }
     private var done: String { folder.path + "/done" }
     private var asked: String { folder.path + "/asked" }
@@ -375,7 +375,7 @@ import Testing
     /// Runs what the shells of macOS make of the command.
     @Test(arguments: ["/bin/sh", "/bin/zsh", "/bin/bash"], ["plain", "with space", "it's $HOME (1) & more", "=~#!", "-é"])
     func thePrintedCommandCanBePasted(shell: String, name: String) throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = root.appending(path: name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -393,8 +393,8 @@ import Testing
     }
 
     @Test func saysOnlyWhatItKnowsAboutSavedPositions() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())").path
-        let (folder, link, broken) = (root + "/omnipark", root + "/link", root + "/broken")
+        let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())").path
+        let (folder, link, broken) = (root + "/ospark", root + "/link", root + "/broken")
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         defer {
             chmod(folder, 0o700)
@@ -406,8 +406,8 @@ import Testing
         #expect(isSaved(at: folder + "/file") == false && isSaved(at: link + "/file") == nil)
         // As if the folder above were on a disk that is not there now.
         try FileManager.default.createSymbolicLink(atPath: broken, withDestinationPath: root + "/none")
-        #expect(isSaved(at: broken + "/file") == nil && isSaved(at: broken + "/omnipark/file") == nil)
-        #expect(isSaved(at: link + "/omnipark/file") == false)
+        #expect(isSaved(at: broken + "/file") == nil && isSaved(at: broken + "/ospark/file") == nil)
+        #expect(isSaved(at: link + "/ospark/file") == false)
         try Data().write(to: URL(filePath: folder + "/file"))
         #expect(isSaved(at: folder + "/file") == true)
         #expect(chmod(folder, 0) == 0)

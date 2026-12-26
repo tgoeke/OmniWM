@@ -207,7 +207,7 @@ import Testing
         #expect(report.status == 0)
         #expect(mac.now >= .seconds(600))
         #expect(report.text.contains("The Mac slept for 30.0 seconds."))
-        #expect(report.text.contains("  Notes from U32J59x: at (5052, 1959), 800 x 600 points, on OmniWM Parking"))
+        #expect(report.text.contains("  Notes from U32J59x: at (5052, 1959), 800 x 600 points, on OmniSpaceWM Parking"))
         #expect(report.text.contains("not listed by macOS while the Mac slept or woke"))
         #expect(places(mac) == [notesPlace, safariPlace])
     }
@@ -430,7 +430,7 @@ import Testing
 
     /// Another program puts a file there before the new one is read back.
     @Test func c4_movesNothingAndKeepsTheOtherFileIfItIsNotTheOneThatWasSaved() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+        let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = SavedFolder(path: root.path)
         let (file, other) = (URL(filePath: folder.file), Data("other".utf8))

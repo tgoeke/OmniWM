@@ -368,7 +368,7 @@ enum Course: CaseIterable {
         mac.quitEnd = nil
         let report = try reopen()
         #expect(report.status == 2)
-        #expect(report.lines[0] == "Omnipark Test Reopener did not quit normally, so the test stopped.")
+        #expect(report.lines[0] == "Ospark Test Reopener did not quit normally, so the test stopped.")
         #expect(report.text.contains("  no, it did not quit normally. Its window was on the parking display"))
         #expect(mac.now < .seconds(20) && mac.starts == 1 && mac.actions.contains(.killApp))
     }
@@ -384,7 +384,7 @@ enum Course: CaseIterable {
         mac.opensNothing = [2]
         let report = try reopen()
         #expect(report.status == 2)
-        #expect(report.lines[0] == "Omnipark Test Reopener did not open again, so the test stopped.")
+        #expect(report.lines[0] == "Ospark Test Reopener did not open again, so the test stopped.")
         #expect(mac.now < .seconds(25))
     }
 
@@ -407,7 +407,7 @@ enum Course: CaseIterable {
     @Test func c6_stopsIfTheWindowIsClosed() throws {
         mac.at(.milliseconds(3000)) { [mac] in mac.endTestApp(.normal) }
         let report = try fight()
-        #expect(report.lines[0] == "The window of Omnipark Test Fighter was closed, so the test stopped.")
+        #expect(report.lines[0] == "The window of Ospark Test Fighter was closed, so the test stopped.")
         #expect(report.lines.contains("  It was closed, or macOS did not say where it was."))
         #expect(!mac.actions.contains(.killApp))
     }
@@ -416,7 +416,7 @@ enum Course: CaseIterable {
         mac.canBeKilled = false
         let report = try fight()
         #expect(report.status == 1)
-        #expect(report.lines[0] == "Omnipark Test Fighter is still running. Force-quit it.")
+        #expect(report.lines[0] == "Ospark Test Fighter is still running. Force-quit it.")
     }
 
     /// Its window may still be hidden.
@@ -458,7 +458,7 @@ enum Course: CaseIterable {
         mac.canForget = false
         let report = try reopen()
         #expect(report.status == 1)
-        #expect(report.lines[0].contains("defaults delete io.github.tgoeke.omnipark.test-reopener \"NSWindow Frame OmniparkTestReopener\""))
+        #expect(report.lines[0].contains("defaults delete works.summitcode.omnispacewm.test-reopener \"NSWindow Frame OsparkTestReopener\""))
     }
 
     @Test func c6_startsNothingIfAnOldPositionStays() throws {

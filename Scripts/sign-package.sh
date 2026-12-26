@@ -185,7 +185,7 @@ sign() {
     mkdir "$root"
     (cd "$root" && gunzip -c "$parts/Payload" | cpio -idm --quiet)
     signature "$root/$path" "${CODESIGN:-codesign}" --force --options runtime "$timestamp" \
-        --identifier com.summitcodeworks.omnispacewm.gather-windows --keychain "$keychain" --sign "$application" "$attempt" ||
+        --identifier works.summitcode.omnispacewm.gather-windows --keychain "$keychain" --sign "$application" "$attempt" ||
         fail "The program could not be signed."
     mv -f "$attempt" "$root/$path"
 

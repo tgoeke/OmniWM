@@ -42,7 +42,7 @@ final class MacDesk: Desk {
     }
 
     private static func program(_ kind: TestAppKind, in folder: URL) -> URL {
-        folder.appending(path: "\(kind.name).app/Contents/MacOS/omnipark-test-\(kind.rawValue)")
+        folder.appending(path: "\(kind.name).app/Contents/MacOS/ospark-test-\(kind.rawValue)")
     }
 
     // MARK: Reading
@@ -170,7 +170,7 @@ extension MacDesk: CrowdedDesk {
     var parkingDisplay: CGRect? { readDisplays(parking: true).first }
 
     /// The same path as in `parktest`. A test compares the two.
-    nonisolated static let savedPositions = URL.applicationSupportDirectory.path + "/omnipark/parktest-positions.json"
+    nonisolated static let savedPositions = Folders.savedPositions + "/parktest-positions.json"
 
     var parktestHasSavedPositions: Bool? { isSaved(at: Self.savedPositions) }
 
@@ -189,7 +189,7 @@ extension MacDesk: CrowdedDesk {
     }
 
     /// The same folder as in `parktest`. A test compares the two.
-    nonisolated static let logFolder = URL.libraryDirectory.path + "/Logs/omnipark"
+    nonisolated static let logFolder = Folders.logs
 
     var printableNames: Set<String> {
         let applications = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }

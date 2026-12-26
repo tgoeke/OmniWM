@@ -8,13 +8,13 @@ import Testing
 /// `parktest restore` on a pretend Mac, with real files in a temporary folder.
 @MainActor
 @Suite final class SavedFileTests {
-    private let root = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
-    private lazy var folder = SavedFolder(path: root.path + "/omnipark")
+    private let root = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
+    private lazy var folder = SavedFolder(path: root.path + "/ospark")
     private let place = rect(-2000, 0, 800, 600)
 
     init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
     deinit {
-        chmod(root.path + "/omnipark", 0o700)
+        chmod(root.path + "/ospark", 0o700)
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -456,7 +456,7 @@ import Testing
         if kind == "missing above" {
             let above = root.path + "/above"
             try FileManager.default.createSymbolicLink(atPath: above, withDestinationPath: root.path + "/none")
-            mac.folder = SavedFolder(path: above + "/omnipark")
+            mac.folder = SavedFolder(path: above + "/ospark")
         } else {
             try FileManager.default.createSymbolicLink(atPath: folder.path, withDestinationPath: target)
         }

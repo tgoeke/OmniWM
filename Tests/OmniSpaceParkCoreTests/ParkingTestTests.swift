@@ -1620,7 +1620,7 @@ import Testing
     }
 
     @Test func c14_checksTheNumbersAndReportsTheName() throws {
-        #expect(try run().text.contains("macOS listed it as OmniWM Parking, vendor 53431, product 28528, serial 20311."))
+        #expect(try run().text.contains("macOS listed it as OmniSpaceWM Parking, vendor 53431, product 28528, serial 20311."))
     }
 
     @Test func c14_stopsIfMacOSChangesTheNumbers() throws {
@@ -1641,13 +1641,13 @@ import Testing
         }
         let report = try run()
         #expect(report.status == 0 && !report.text.contains("Display 99"))
-        #expect(report.text.contains(isLate ? "listed it as OmniWM Parking" : "gave this program no name for it"))
+        #expect(report.text.contains(isLate ? "listed it as OmniSpaceWM Parking" : "gave this program no name for it"))
     }
 
     @Test func c14_reportsAnotherName() throws {
         mac.createdDisplay?.name = "Display 99"
         let report = try run()
-        #expect(report.status == 1 && report.text.contains("listed it as Display 99, not as OmniWM Parking"))
+        #expect(report.status == 1 && report.text.contains("listed it as Display 99, not as OmniSpaceWM Parking"))
     }
 }
 

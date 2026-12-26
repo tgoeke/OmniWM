@@ -4,10 +4,10 @@
 set -euo pipefail
 state="$1"
 file="$2"
-id=com.summitcodeworks.omnispacewm.gather-windows
+id=works.summitcode.omnispacewm.gather-windows
 program=/usr/local/bin/gather-windows
 documents=/usr/local/share/doc/gather-windows
-settings="$HOME/.config/omnipark"
+settings="$HOME/.config/omnispacewm"
 
 fail() {
     echo "FAILED: $1" >&2
@@ -18,7 +18,7 @@ fail() {
 surroundings() {
     stat -f '%Su %Sg %Lp %N' /usr/local /usr/local/bin /usr/local/share "$settings"
     ls -lTRA "$settings"
-    cat "$settings/settings.json"
+    cat "$settings/ospark.json"
 }
 
 # Every program with this name in /usr/local and in the folders where a terminal looks.

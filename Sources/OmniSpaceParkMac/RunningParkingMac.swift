@@ -268,7 +268,7 @@ func forgetPreference(_ key: String, of domain: String) -> Bool {
     return value() == nil
 }
 
-private let printer = DispatchQueue(label: "omnipark.printer")
+private let printer = DispatchQueue(label: "works.summitcode.omnispacewm.ospark.printer")
 
 /// Returns at once. A pipe that nobody reads can hold up a writer for good, and that must not keep the
 /// windows from returning.

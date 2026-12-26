@@ -167,17 +167,17 @@ sudo rmdir /usr/local/share/doc/gather-windows
 ```
 
 ```sh
-sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
+sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
 ```
 
 The first three print nothing if they worked. `Directory not empty` means that a file of your own is there, which may stay. Then [take the permission back](#take-the-permission-back).
 
-To delete the logs too, choose **Go > Go to Folder** in Finder and paste `~/Library/Logs/omnipark`. Move only the files with `-gather-windows-` in their names to the Trash.
+To delete the logs too, choose **Go > Go to Folder** in Finder and paste `~/Library/Logs/omnispacewm/ospark`. Move only the files with `-gather-windows-` in their names to the Trash.
 
 ## What It Changes on Your Mac
 
 - **Windows:** it moves them, and makes one smaller if it is too large for the display.
-- **Logs:** a run without `--dry-run` writes a small text file in `~/Library/Logs/omnipark`. It has application names, the places of windows, and when you clicked or pressed a key during the run. It never has window titles or what you typed.
+- **Logs:** a run without `--dry-run` writes a small text file in `~/Library/Logs/omnispacewm/ospark`. It has application names, the places of windows, and when you clicked or pressed a key during the run. It never has window titles or what you typed.
 - **Network:** the command sends nothing. The download comes from GitHub, and macOS may ask Apple about the file.
 
 ## Report a Problem

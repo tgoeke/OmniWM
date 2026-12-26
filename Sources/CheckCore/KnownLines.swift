@@ -122,7 +122,7 @@ struct KnownLines {
         "The displays did not become steady within # {second|minute}{|s}.",
         "macOS removed the parking display during sleep. parktest does not create it again.",
         "After that, the windows were here:",
-        "  @ from @: {closed, minimized or hidden|\(place), on {no display|OmniWM Parking|@}}",
+        "  @ from @: {closed, minimized or hidden|\(place), on {no display|OmniSpaceWM Parking|@}}",
         // Why it stopped
         "The positions of the windows could not be saved, so no window was moved.",
         "The Mac slept, so the test stopped.",
@@ -187,7 +187,7 @@ struct KnownLines {
             + "{while parktest was changing no display|\(step)}{| and again \(step)}, for # seconds, "
             + "{and it has not gone back|then it was put back|then it went back by itself}",
         "All physical displays are the same as at the start: position, resolution and refresh rate.",
-        "Parking display: {macOS listed it as {OmniWM Parking|@, not as OmniWM Parking}, |macOS gave this program no name "
+        "Parking display: {macOS listed it as {OmniSpaceWM Parking|@, not as OmniSpaceWM Parking}, |macOS gave this program no name "
             + "for it. Look in System Settings > Displays during a test. It has }vendor #, product #, serial #.",
         "The put-back lasts only until parktest ends. Run parktest plan now to check the displays.",
     ]

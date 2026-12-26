@@ -38,7 +38,7 @@ diff -r -x gather-windows "$folder/tested-files/usr/local/bin" "$folder/signed-f
 diff -r "$folder/tested-files/usr/local/share" "$folder/signed-files/usr/local/share" || fail "a document changed."
 signed="$folder/signed-files/$path"
 description="$(codesign -dv "$signed" 2>&1)"
-[[ "$description" == *"Identifier=com.summitcodeworks.omnispacewm.gather-windows"$'\n'* ]] || fail "the program has another identifier."
+[[ "$description" == *"Identifier=works.summitcode.omnispacewm.gather-windows"$'\n'* ]] || fail "the program has another identifier."
 [[ "$description" =~ flags=0x[0-9a-f]+\(runtime\) ]] || fail "the program is not limited by the hardened runtime, or has no certificate."
 [[ -z "$(codesign -d --entitlements - --xml "$signed" 2> /dev/null)" ]] || fail "the program got special rights."
 # Without the signatures, the code is the same, byte for byte. Only one number in the header may differ: the

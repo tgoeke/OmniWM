@@ -8,11 +8,11 @@ public enum TestAppKind: String, CaseIterable, Sendable {
     }
 
     /// The name under which Test Reopener saves its window position, and what AppKit makes of it.
-    public static let savedFrameName = "OmniparkTestReopener"
+    public static let savedFrameName = "OsparkTestReopener"
     public static let savedFrameKey = "NSWindow Frame \(savedFrameName)"
 
-    public var name: String { "Omnipark Test \(rawValue.capitalized)" }
-    public var bundleID: String { "io.github.tgoeke.omnipark.test-\(rawValue)" }
+    public var name: String { "Ospark Test \(rawValue.capitalized)" }
+    public var bundleID: String { "works.summitcode.omnispacewm.test-\(rawValue)" }
 
     public var usage: String {
         let own = switch self {

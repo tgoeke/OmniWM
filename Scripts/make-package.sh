@@ -36,7 +36,7 @@ installed="$folder/root/usr/local/bin/gather-windows"
 # macOS start the program, so it gets the same kind again, without a certificate. With the limits of the hardened
 # runtime, which a signed release has too, so that they are tested.
 strip -S "$installed"
-codesign --force --sign - --options runtime --identifier com.summitcodeworks.omnispacewm.gather-windows "$installed"
+codesign --force --sign - --options runtime --identifier works.summitcode.omnispacewm.gather-windows "$installed"
 [[ "$(lipo -archs "$installed")" == arm64 ]] || { echo "No package was made: the program is for $(lipo -archs "$installed")." >&2; exit 1; }
 # Whatever the settings of the shell are.
 chmod -R u=rwX,go=rX "$folder/root"
@@ -50,7 +50,7 @@ fi
 
 package="gather-windows-$version.pkg"
 pkgbuild --root "$folder/root" --install-location / --ownership recommended \
-    --identifier com.summitcodeworks.omnispacewm.gather-windows --version "$version" "$folder/all.pkg"
+    --identifier works.summitcode.omnispacewm.gather-windows --version "$version" "$folder/all.pkg"
 # macOS can mark every new file with com.apple.provenance, which cannot be removed, and pkgbuild adds a "._" file
 # for each mark. So the package gets its list and its files again without them.
 pkgutil --expand "$folder/all.pkg" "$folder/parts"

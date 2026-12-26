@@ -1,6 +1,6 @@
 # Read the Last Log and Identify a Known Case
 
-Each run of `parktest` and `gather-windows` that can move a window writes a text file in `~/Library/Logs/omnipark`. The log is always on, because a rare problem cannot be repeated to order. If something looked wrong, print the last one:
+Each run of `parktest` and `gather-windows` that can move a window writes a text file in `~/Library/Logs/omnispacewm/ospark`. The log is always on, because a rare problem cannot be repeated to order. If something looked wrong, print the last one:
 
 ```sh
 parktest log
@@ -23,12 +23,12 @@ The first line is the path of the file, and older logs are beside it. The last o
 
 ## Keep or Remove Logs
 
-50 logs are kept. Each new one deletes the oldest beyond that. Every log starts with `omnipark log 5e0c8a41:`. A file without that or with another name is never deleted, and `parktest log` does not print it. Other files in the folder are left alone.
+50 logs are kept. Each new one deletes the oldest beyond that. Every log starts with `ospark log 5e0c8a41:`. A file without that or with another name is never deleted, and `parktest log` does not print it. Other files in the folder are left alone.
 
 To remove all logs:
 
 ```sh
-rm -r ~/Library/Logs/omnipark
+rm -r ~/Library/Logs/omnispacewm/ospark
 ```
 
 ## Known Rare Cases

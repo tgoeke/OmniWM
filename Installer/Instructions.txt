@@ -62,12 +62,13 @@ first two fails, stop before the last one:
     sudo rm /usr/local/bin/gather-windows
     sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
     sudo rmdir /usr/local/share/doc/gather-windows
-    sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
+    sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
 
 If the third command says "Directory not empty", a file of your own is in that
 folder. It may stay.
 
 Then take back the permission in System Settings, but only what you added for
 this. If you like, also delete the logs with -gather-windows- in their names in
-~/Library/Logs/omnipark. The parktest command uses that folder too, and your
-settings in ~/.config/omnipark.
+~/Library/Logs/omnispacewm/ospark. The parktest command uses that folder too,
+and your settings file ~/.config/omnispacewm/ospark.json. Keep the folders that
+are named omnispacewm, because other programs use them too.

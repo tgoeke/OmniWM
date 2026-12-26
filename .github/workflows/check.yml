@@ -153,8 +153,8 @@ jobs:
           sudo mkdir -p /usr/local/share
           sudo chown "$(id -un)" /usr/local/bin /usr/local/share
           sudo chmod 775 /usr/local/bin /usr/local/share
-          mkdir -p ~/.config/omnipark
-          echo '{ "rescue.moving": 5 }' > ~/.config/omnipark/settings.json
+          mkdir -p ~/.config/omnispacewm
+          echo '{ "rescue.moving": 5 }' > ~/.config/omnispacewm/ospark.json
           check before
           sudo installer -pkg .build/package-check/.build/package/gather-windows-0.0.1.pkg -target /
           check 0.0.1
@@ -167,13 +167,13 @@ jobs:
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           sudo rmdir /usr/local/share/doc/gather-windows
-          sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
+          sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
           COMMANDS
           sudo touch "$documents/notes.txt"
           sudo rm /usr/local/bin/gather-windows
           sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
           if sudo rmdir /usr/local/share/doc/gather-windows; then fail "A folder with a file of its own was removed"; fi
-          sudo pkgutil --forget com.summitcodeworks.omnispacewm.gather-windows
+          sudo pkgutil --forget works.summitcode.omnispacewm.gather-windows
           [[ "$(ls -A "$documents")" == notes.txt ]] || fail "Not only the added file is left"
           sudo rm "$documents/notes.txt"
           sudo rmdir /usr/local/share/doc/gather-windows

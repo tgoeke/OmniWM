@@ -4,9 +4,9 @@
 import AppKit
 import ApplicationServices
 
-let idPrefix = "io.github.tgoeke.omnipark.test-"
+let idPrefix = "works.summitcode.omnispacewm.test-"
 let reopenerID = idPrefix + "reopener"
-let savedPositionKey = "NSWindow Frame OmniparkTestReopener"
+let savedPositionKey = "NSWindow Frame OsparkTestReopener"
 let words = ["Windows", "Frozen", "Fighter", "Reopener"]
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -23,7 +23,7 @@ let lock = {
     var folder = [CChar](repeating: 0, count: Int(PATH_MAX))
     confstr(_CS_DARWIN_USER_TEMP_DIR, &folder, folder.count)
     let path = String(decoding: folder.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
-    return open(path + "/omnipark-live-check.lock", O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+    return open(path + "/ospark-live-check.lock", O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
 }()
 guard lock >= 0 else {
     print("Another live check is running, or its lock could not be made. Nothing was opened")
@@ -89,7 +89,7 @@ final class Run {
     private let bundleID: String
     /// The shell waits until the other end is closed, which also happens if this check ends for any reason.
     private let input = Pipe()
-    private let outputFile = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)")
+    private let outputFile = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID().uuidString)")
     private(set) var pid: pid_t = 0
     private(set) var window: CGWindowID = 0
     private(set) var frame: CGRect?
@@ -97,7 +97,7 @@ final class Run {
 
     /// With `throughShell`, a shell starts the application, so that the shell can be killed.
     init(_ word: String, _ options: [String], throughShell: Bool = false) throws {
-        let program = apps.appending(path: "Omnipark Test \(word).app/Contents/MacOS/omnipark-test-\(word.lowercased())")
+        let program = apps.appending(path: "Ospark Test \(word).app/Contents/MacOS/ospark-test-\(word.lowercased())")
         bundleID = idPrefix + word.lowercased()
         process.executableURL = throughShell
             ? URL(filePath: #filePath).deletingLastPathComponent().appending(path: "start-and-wait.sh") : program
@@ -389,7 +389,7 @@ for word in words {
     let application = run.application
     report(
         7, "Test \(word) has its own name and ID",
-        application?.localizedName == "Omnipark Test \(word)"
+        application?.localizedName == "Ospark Test \(word)"
             && application?.bundleIdentifier == idPrefix + word.lowercased())
     var ready = true
     if word == "Frozen" {

@@ -24,7 +24,7 @@ public final class RunLog: Sendable {
     }
 
     /// Every log starts with this. Only files that do are printed or deleted.
-    public static let marker = "omnipark log 5e0c8a41: "
+    public static let marker = "ospark log 5e0c8a41: "
 
     private struct State: Sendable {
         var cases: KnownCases?

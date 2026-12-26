@@ -49,7 +49,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 - **If another program changes or replaces the file** while `restore` or a test runs, it is left as it is, and the exit status is not `0`. The next `restore` says what is wrong with it.
 - **If a window is out of reach,** run `gather-windows`.
 
-Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnipark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
+Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnispacewm/ospark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
 
 ## What Restore Does
 
@@ -71,7 +71,7 @@ Some windows move themselves, such as the one in which Finder shows the progress
 
 ## The Saved Positions
 
-Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnipark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is deleted when they are closed, unless the Mac has restarted since. While one may still be open, `restore` ends with `2` and keeps the file.
+Before a test creates its display, it saves the place of every window that it chose for the test in `~/Library/Application Support/omnispacewm/ospark/parktest-positions.json`. It saves no other window. If that fails, nothing moves. The file is deleted when every window is back or closed. While windows of `apps` are still in it, no other test starts. The windows of the other commands close with `parktest`, so what they saved is deleted when they are closed, unless the Mac has restarted since. While one may still be open, `restore` ends with `2` and keeps the file.
 
 **A window stays in the file if:**
 

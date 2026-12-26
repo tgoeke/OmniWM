@@ -5,8 +5,8 @@ import Testing
 
 /// The numbers are those of the acceptance criteria in story S1.08. Every file is in a temporary folder.
 @Suite final class SettingsTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
-    private var path: String { folder.path + "/settings.json" }
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
+    private var path: String { folder.path + "/ospark.json" }
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
     deinit { try? FileManager.default.removeItem(at: folder) }
@@ -100,10 +100,30 @@ import Testing
         #expect(settings.environment["PATH"] == ProcessInfo.processInfo.environment["PATH"])
     }
 
-    @Test(arguments: [[:], ["OMNIPARK_SETTINGS": ""], ["OMNIPARK_SETTINGS": #"{ "parking.timeHidden": 0 }"#]])
+    @Test(arguments: [[:], ["OSPARK_SETTINGS": ""], ["OSPARK_SETTINGS": #"{ "parking.timeHidden": 0 }"#]])
     func c3_withoutPassedSettingsTheFileCounts(_ environment: [String: String]) throws {
         let path = try file(#"{ "parking.timeHidden": 7 }"#).path
         #expect(SettingsFile.fromStarter(environment: environment, path: path).settings[.parkingTimeHidden] == 7)
+    }
+
+    // MARK: The folders
+
+    @Test func theToolsHaveTheirOwnNamesInTheSharedFolders() {
+        let home = URL.homeDirectory.path
+        #expect(Folders.settingsFile == home + "/.config/omnispacewm/ospark.json" && SettingsFile().path == Folders.settingsFile)
+        #expect(Folders.logs == home + "/Library/Logs/omnispacewm/ospark")
+        #expect(Folders.savedPositions == home + "/Library/Application Support/omnispacewm/ospark")
+    }
+
+    /// Those of the app are beside it. Neither a mistake in them nor the lack of the file matters.
+    @Test func readsNoFileBesideIt() throws {
+        for name in ["settings.json", "settings.luau", "ospark.json~"] {
+            try Data(#"{ "parking.timeHidden": 0 }"#.utf8).write(to: folder.appending(path: name))
+        }
+        #expect(SettingsFile(path: path).problem == nil && SettingsFile(path: path).settings == Settings())
+        try Data(#"{ "parking.timeHidden": 7 }"#.utf8).write(to: URL(filePath: path))
+        #expect(SettingsFile(path: path).problem == nil && SettingsFile(path: path).settings[.parkingTimeHidden] == 7)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 4)
     }
 
     // MARK: 5

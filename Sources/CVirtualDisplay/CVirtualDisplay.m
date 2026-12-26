@@ -91,7 +91,7 @@ NSArray<NSString *> *CVirtualDisplayMissingParts(void) {
             descriptor.greenPrimary = CGPointMake(0.30, 0.60);
             descriptor.bluePrimary = CGPointMake(0.15, 0.06);
             descriptor.whitePoint = CGPointMake(0.3127, 0.3290);
-            descriptor.queue = dispatch_queue_create("omnipark.parking-display", DISPATCH_QUEUE_SERIAL);
+            descriptor.queue = dispatch_queue_create("works.summitcode.omnispacewm.ospark.parking-display", DISPATCH_QUEUE_SERIAL);
 
             CGVirtualDisplayMode *mode = [[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:width
                                                                                                     height:height

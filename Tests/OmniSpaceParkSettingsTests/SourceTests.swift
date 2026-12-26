@@ -130,6 +130,15 @@ import Testing
         #expect(FixedWaits.find(in: code) == [], "\(code)")
     }
 
+    /// So that the folders of the tools cannot drift apart.
+    @Test func onlyOneFileNamesTheFolders() throws {
+        let names = ["homeDirectory", "libraryDirectory", "applicationSupportDirectory", "/ospark\"", "/omnispacewm", "Application Support"]
+        for source in try sources() {
+            let found = names.filter { source.text.contains($0) }
+            #expect(source.name == "OmniSpaceParkSettings/Folders.swift" ? found.count >= 3 : found == [], "\(source.name): \(found)")
+        }
+    }
+
     // MARK: The logs
 
     /// The logs of story S1.10 depend on these lines, and no test can run them, because they reach real windows.

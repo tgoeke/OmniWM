@@ -11,7 +11,7 @@ import Testing
 @Suite final class SettingsUseTests {
     private let mac = FakeParkingMac()
     private let notesPlace = rect(-2000, 0, 800, 600)
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID())")
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID())")
 
     init() throws {
         mac.add(1, notes, notesPlace)

@@ -173,13 +173,13 @@ final class FakeDesk: Desk {
         let count = !isDryRun ? "\(lost.count)" : fault == .dryRunCountsWrongly ? "\(lost.count + 1)"
             : fault == .dryRunListsNoNumber ? title : "\(lost.count)"
         let space = isDryRun && fault == .dryRunListsAnotherNumberWithoutASpace ? "1" : " "
-        if isListed { lines += ["\(isDryRun ? "Would move" : "Moved"):", "  Omnipark Test Windows:\(space)\(count)"] }
+        if isListed { lines += ["\(isDryRun ? "Would move" : "Moved"):", "  Ospark Test Windows:\(space)\(count)"] }
         if let alsoWouldMove { lines.append("  \(alsoWouldMove): 1") }
         if fault == .printsATitle, !title.isEmpty { lines.append("Found \(title)") }
         if fault == .printsATitleAsAnApplication, !title.isEmpty { lines.append("  \(title): 1") }
-        if hasFrozen, fault != .hidesTheFrozenApplication { lines.append("Omnipark Test Frozen did not answer.") }
+        if hasFrozen, fault != .hidesTheFrozenApplication { lines.append("Ospark Test Frozen did not answer.") }
         if hasFrozen, fault == .printsTheTitleOfTheFrozenApplication {
-            lines.append("Omnipark Test Frozen: safe to close")
+            lines.append("Ospark Test Frozen: safe to close")
         }
         if let doesNotAnswer { lines.append("\(doesNotAnswer) did not answer, so its windows could not be checked.") }
         let countsNothing = !lost.isEmpty

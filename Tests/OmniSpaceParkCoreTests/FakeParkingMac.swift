@@ -108,7 +108,7 @@ final class FakeParkingMac: ParkingMac {
 
     // What macOS does. Each can be replaced.
     var createdDisplay: ConnectedDisplay? = display(
-        parkingID, "OmniWM Parking", CGRect(origin: CGPoint(x: 5052, y: 0), size: ParkingDisplay.size), vendor: ParkingDisplay.vendor,
+        parkingID, "OmniSpaceWM Parking", CGRect(origin: CGPoint(x: 5052, y: 0), size: ParkingDisplay.size), vendor: ParkingDisplay.vendor,
         product: ParkingDisplay.product, serial: ParkingDisplay.serial)
     var onCreate: () -> Void = {}
     /// Nil refuses the change. The argument counts the calls from 1.

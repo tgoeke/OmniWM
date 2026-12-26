@@ -12,7 +12,7 @@
         <line choice="gather-windows"/>
     </choices-outline>
     <choice id="gather-windows" title="gather-windows">
-        <pkg-ref id="com.summitcodeworks.omnispacewm.gather-windows"/>
+        <pkg-ref id="works.summitcode.omnispacewm.gather-windows"/>
     </choice>
-    <pkg-ref id="com.summitcodeworks.omnispacewm.gather-windows">gather-windows.pkg</pkg-ref>
+    <pkg-ref id="works.summitcode.omnispacewm.gather-windows">gather-windows.pkg</pkg-ref>
 </installer-gui-script>

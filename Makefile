@@ -17,6 +17,7 @@ check: build test apps live-check-build
 	./Scripts/check-parktest-options.sh
 	./Scripts/check-settings.sh
 	./Scripts/check-log.sh
+	./Scripts/check-folders.sh
 	./Scripts/check-skipped-list.sh
 	./Scripts/check-package.sh
 	./Scripts/check-release-scripts.sh

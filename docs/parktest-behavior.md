@@ -74,7 +74,7 @@ The comparison at the end is not final if the parking display is still there, if
 
 ## Awkward Applications
 
-`fights-back` and `reopens` use two of the [test applications](testing.md#test-applications), Omnipark Test Fighter and Omnipark Test Reopener. Each trial opens one test window in the middle of the main display, and moves only that one. None of your applications is quit or opened. But macOS can move your own windows when the parking display is added or removed, and these trials save no positions for them. So first put them wholly on one display each, as [Before You Start](parktest.md#before-you-start) says. The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
+`fights-back` and `reopens` use two of the [test applications](testing.md#test-applications), Ospark Test Fighter and Ospark Test Reopener. Each trial opens one test window in the middle of the main display, and moves only that one. None of your applications is quit or opened. But macOS can move your own windows when the parking display is added or removed, and these trials save no positions for them. So first put them wholly on one display each, as [Before You Start](parktest.md#before-you-start) says. The steps for the parking display, `--put-back` and every refusal are the same as for `apps`. Nothing starts either if the test application was not built with `make apps`, or is already running.
 
 **`fights-back`** moves the window to the parking display again each time it has moved back. It stops after ten moves or ten seconds, whichever comes first.
 

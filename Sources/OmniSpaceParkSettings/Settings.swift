@@ -78,7 +78,7 @@ public struct Settings: Equatable, Sendable {
 
     // MARK: Passing them on
 
-    static let environmentName = "OMNIPARK_SETTINGS"
+    static let environmentName = "OSPARK_SETTINGS"
 
     /// For every program that a tool starts, so that it uses the same settings, even if the file was changed
     /// meanwhile. `SettingsFile.fromStarter` reads them.

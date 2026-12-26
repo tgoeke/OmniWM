@@ -133,4 +133,4 @@ For `parktest restore`, use [its own table](#exit-status-of-restore). There, `0`
 - **Names:** the output has application and display names, never window titles.
 - **A window whose display changed during the test** goes where its display is now, or to the main display if its own is gone.
 - **If the display moves after the window is back,** for example when the parking display is removed, the window counts as returned if it is at its original position and its own display still shows all of it. The output then says that this can be another place on that display.
-- **The name of the parking display** is the one under which macOS listed it. If macOS gave none to `parktest`, look for **OmniWM Parking** in System Settings > Displays during the test.
+- **The name of the parking display** is the one under which macOS listed it. If macOS gave none to `parktest`, look for **OmniSpaceWM Parking** in System Settings > Displays during the test.

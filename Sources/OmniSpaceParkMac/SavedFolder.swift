@@ -1,12 +1,13 @@
 import Foundation
 import OmniSpaceParkCore
+import OmniSpaceParkSettings
 import Synchronization
 import TestAppCore
 
 /// Writes the saved positions, in a private folder. Only `LogFile` writes anything else. It replaces, moves and
 /// deletes only the file that it read or saved last.
 final class SavedFolder: Sendable {
-    static let standard = SavedFolder(path: URL.applicationSupportDirectory.path + "/omnipark")
+    static let standard = SavedFolder(path: Folders.savedPositions)
 
     let path: String
     /// The one that the files must belong to.
@@ -95,8 +96,10 @@ final class SavedFolder: Sendable {
         return (.failed, file)
     }
 
-    /// Refuses a link, and a folder of another account.
+    /// Refuses a link, and a folder of another account. The one above it is shared with other programs, so it is made
+    /// if it is missing, and stays as it is if it is there.
     private func makePrivate() -> Bool {
+        mkdir((path as NSString).deletingLastPathComponent, 0o700)
         guard mkdir(path, 0o700) == 0 || errno == EEXIST else { return false }
         var about = stat()
         return lstat(path, &about) == 0 && about.st_mode & S_IFMT == S_IFDIR && about.st_uid == geteuid()

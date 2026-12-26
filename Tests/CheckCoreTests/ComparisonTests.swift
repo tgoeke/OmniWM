@@ -67,12 +67,12 @@ import Testing
 
     @Test func testApplicationsAreListedSeparately() {
         let report = compare(
-            [window(1), window(2, "Omnipark Test Windows", isTest: true)],
-            [window(1), window(2, "Omnipark Test Windows", x: 0, isTest: true)])
+            [window(1), window(2, "Ospark Test Windows", isTest: true)],
+            [window(1), window(2, "Ospark Test Windows", x: 0, isTest: true)])
         #expect(report.lines == [
             "No window moved or changed size.",
             "Test applications:",
-            "  Omnipark Test Windows: 100,100 800 x 600 to 0,100 800 x 600",
+            "  Ospark Test Windows: 100,100 800 x 600 to 0,100 800 x 600",
         ])
         #expect(report.status == 0)
     }
@@ -120,7 +120,7 @@ import Testing
 
     // MARK: Saved positions
 
-    private let path = FileManager.default.temporaryDirectory.appending(path: "omnipark-\(UUID().uuidString)").path
+    private let path = FileManager.default.temporaryDirectory.appending(path: "ospark-\(UUID().uuidString)").path
 
     private var lockPath: String { "\(path).lock" }
 

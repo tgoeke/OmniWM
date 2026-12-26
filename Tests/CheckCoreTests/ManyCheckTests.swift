@@ -165,7 +165,7 @@ import Testing
     }
 
     @Test(arguments: [
-        ("Omnipark Test Windows did not answer, so its windows could not be checked.", "a test application that did not answer"),
+        ("Ospark Test Windows did not answer, so its windows could not be checked.", "a test application that did not answer"),
         ("macOS gave no complete window list, so some windows that applications do not report could not be checked.", "an incomplete window list from macOS"),
         ("The displays changed during this run, or macOS did not answer. Run this again, because what follows may be out of date.", "because of displays that changed"),
         ("Notes did not answer, so its windows could not be checked.", "a problem with Notes"),
@@ -190,7 +190,7 @@ import Testing
         desk.movesPerRun = 90
         let lines = try check(desk).lines
         let said = lines.filter { $0.hasPrefix("gather-windows said in run ") }
-        #expect(said.count == 2 && said.allSatisfy { $0.contains("\n    Omnipark Test Windows: 90\n") }, "\(lines)")
+        #expect(said.count == 2 && said.allSatisfy { $0.contains("\n    Ospark Test Windows: 90\n") }, "\(lines)")
         #expect(try !check(FakeCrowd()).lines.contains { $0.hasPrefix("gather-windows said") })
     }
 
@@ -203,7 +203,7 @@ import Testing
 
     /// With the real words of `gather-windows`.
     @Test func c2_countsWhatGatherWindowsSaysIsLeft() {
-        let name = "Omnipark Test Windows"
+        let name = "Ospark Test Windows"
         let output = """
             Moved 90 windows to the main display:
               \(name): 90
@@ -409,7 +409,7 @@ import Testing
 
     @Test func c3_aTestWindowMustReturn() throws {
         let desk = FakeCrowd()
-        moveItself(desk, 100, to: CGPoint(x: 500, y: 500), line: line("(500, 500), 300 x 200", of: "Omnipark Test Windows", window: 100))
+        moveItself(desk, 100, to: CGPoint(x: 500, y: 500), line: line("(500, 500), 300 x 200", of: "Ospark Test Windows", window: 100))
         let report = try check(desk)
         #expect(numbers("FAILED", in: report) == [3], "\(report.lines)")
     }
@@ -500,7 +500,7 @@ import Testing
         let desk = FakeCrowd()
         desk.fault = .returnsTwoPointsOff
         let report = try check(desk)
-        #expect(report.lines.contains { $0.contains("  Omnipark Test Windows, window 100 of process 100: 30,60 300 x 200 to 30,62 300 x 200") }, "\(report.lines)")
+        #expect(report.lines.contains { $0.contains("  Ospark Test Windows, window 100 of process 100: 30,60 300 x 200 to 30,62 300 x 200") }, "\(report.lines)")
         #expect(report.lines.contains { $0.contains("1 window did not return") })
     }
 
@@ -697,7 +697,7 @@ import Testing
         #expect(numbers("FAILED", in: report) == (missing == 0 ? [] : [4]), "\(report.lines)")
         #expect(report.status == (missing == 0 ? 0 : 1))
         #expect(report.lines[3].contains("\(200 - missing) of 200 test windows were in their places before Ctrl-C"), "\(report.lines)")
-        #expect(report.lines.contains("  Omnipark Test Windows, window 100 of process 100: 30,60 300 x 200 to 32,60 300 x 200") == (missing == 1))
+        #expect(report.lines.contains("  Ospark Test Windows, window 100 of process 100: 30,60 300 x 200 to 32,60 300 x 200") == (missing == 1))
         #expect(desk.said.last?.hasPrefix("The crash was seen") == true)
         #expect(desk.said.dropLast().last == "All 200 test windows are hidden. You can end parktest by force now.")
         #expect(desk.said.count { $0.hasPrefix("All 200") } == 1)

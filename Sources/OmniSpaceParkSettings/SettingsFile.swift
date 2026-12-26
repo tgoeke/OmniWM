@@ -1,11 +1,12 @@
 import Foundation
 import Synchronization
 
-/// The optional file with the changed settings. It is only read, never written.
+/// The optional file with the changed settings. It is only read, never written, and no other
+/// file in its folder is touched, because the folder is shared.
 public struct SettingsFile: Sendable {
     private struct Unreadable: Error { let reason: String }
 
-    public static var standardPath: String { URL.homeDirectory.path + "/.config/omnipark/settings.json" }
+    public static var standardPath: String { Folders.settingsFile }
 
     public let path: String
     /// All of the defaults if the file has any mistake.

@@ -1,6 +1,6 @@
 # Testing
 
-How to build and check the omnipark tools. You need an Apple silicon Mac with macOS 27, and Xcode 27.3.
+How to build and check the ospark tools. You need an Apple silicon Mac with macOS 27, and Xcode 27.3.
 
 - [Build and Test](#build-and-test): no window opens or moves
 - [What GitHub Checks](#what-github-checks): and what only your own Mac can check
@@ -224,10 +224,10 @@ Leaving out `--fullscreen` does not change the exit status. Window titles are ne
 
 | Application | What It Does | Its Own Options |
 | --- | --- | --- |
-| Omnipark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT`, `--count NUMBER` |
-| Omnipark Test Frozen | Opens a window, then stops responding | `--freeze SECONDS`, 1 to 60, required |
-| Omnipark Test Fighter | Moves its window back when something else moves it, and prints the count | None |
-| Omnipark Test Reopener | Opens its window where it was when it last quit | None |
+| Ospark Test Windows | Opens a window anywhere, in any state | `--state normal\|minimized\|hidden\|fullscreen`, `--title TEXT`, `--count NUMBER` |
+| Ospark Test Frozen | Opens a window, then stops responding | `--freeze SECONDS`, 1 to 60, required |
+| Ospark Test Fighter | Moves its window back when something else moves it, and prints the count | None |
+| Ospark Test Reopener | Opens its window where it was when it last quit | None |
 
 All four also accept:
 
@@ -237,13 +237,13 @@ All four also accept:
 Start the program inside the application, not with `open` or Finder. It closes itself when the program that started it ends, and refuses to start if it cannot tell which one that was.
 
 ```sh
-".build/test-apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows" --frame 200,200,400,300
-".build/test-apps/Omnipark Test Frozen.app/Contents/MacOS/omnipark-test-frozen" --freeze 10
-".build/test-apps/Omnipark Test Fighter.app/Contents/MacOS/omnipark-test-fighter"
-".build/test-apps/Omnipark Test Reopener.app/Contents/MacOS/omnipark-test-reopener"
+".build/test-apps/Ospark Test Windows.app/Contents/MacOS/ospark-test-windows" --frame 200,200,400,300
+".build/test-apps/Ospark Test Frozen.app/Contents/MacOS/ospark-test-frozen" --freeze 10
+".build/test-apps/Ospark Test Fighter.app/Contents/MacOS/ospark-test-fighter"
+".build/test-apps/Ospark Test Reopener.app/Contents/MacOS/ospark-test-reopener"
 ```
 
-Each opens one window. Only Omnipark Test Windows can open several, 1 to 100 with `--count`, each a little further than the one before. It does so only with `--state normal`. When the windows are ready, the application prints a line for each one, with the place where it really is:
+Each opens one window. Only Ospark Test Windows can open several, 1 to 100 with `--count`, each a little further than the one before. It does so only with `--state normal`. When the windows are ready, the application prints a line for each one, with the place where it really is:
 
 ```text
 opened pid=4242 window=981 frame=200,200,400,300 state=normal
@@ -254,7 +254,7 @@ A bad option is explained, opens no window and gives exit status `2`. Test Fight
 It is always safe to close, quit or force-quit a test application. Only Test Reopener saves anything: its window position. To forget it:
 
 ```sh
-defaults delete io.github.tgoeke.omnipark.test-reopener "NSWindow Frame OmniparkTestReopener"
+defaults delete works.summitcode.omnispacewm.test-reopener "NSWindow Frame OsparkTestReopener"
 ```
 
 ## Live Check
@@ -280,7 +280,7 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 
 | Part | What It Does |
 | --- | --- |
-| `OmniSpaceParkSettings` | Has the list of settings, and reads and checks the file |
+| `OmniSpaceParkSettings` | Has the list of settings, reads and checks the file, and names the folders of the tools |
 | `OmniSpaceParkCore` | Makes the decisions, and holds the order of the steps and the report |
 | `OmniSpaceParkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
 | `CVirtualDisplay` | The only code that touches the private display classes |
