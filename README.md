@@ -67,7 +67,10 @@ If something looked wrong, `parktest log` prints the [log](docs/parktest-logs.md
 
 ## Update
 
-1. Run `parktest restore` and read its output. Go on only when it ends with `0` (`echo $?` shows that) **and** `~/Library/Application Support/omnipark` has no file whose name begins with `parktest-positions`. Such a file can be the only record of where your windows were. See [Before You Update or Remove](docs/parktest-restore.md#before-you-update-or-remove).
+1. If a `parktest` is running, wait until it ends. Then look in `~/Library/Application Support/omnipark` for files whose names begin with `parktest-positions`:
+   - **None:** go on.
+   - **Only `parktest-positions.json`:** run `parktest restore; echo $?` once, and check your windows. If the last line is not `0`, the file is still there or a window is not back, see [When `parktest restore` Cannot Return a Window](docs/parktest-restore.md).
+   - **Any other:** do not run `restore`. See [If the Saved File Cannot Be Used](docs/parktest-restore.md#if-the-saved-file-cannot-be-used).
 2. In the `omnipark` folder that you cloned, run `git pull`. Then run the last three commands of [Install](#install).
 
 ## Remove
