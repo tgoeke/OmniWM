@@ -37,7 +37,9 @@ stderr. Never read `kCGWindowName`. Error messages use fixed text plus exit code
   osrec: log it and use the maximum backoff.
 - Find the CLI from the running app: bundle ID `works.summitcode.omnispacewm`, then `Contents/MacOS/osctl`. Never look for the
   original OmniWM. `OSREC_OSCTL` overrides the path, and works without a running app (used by tests). It is refused
-  if it leads to `omniwmctl`. `OMNIWM_SOCKET` is not passed on, because it could lead `osctl` to the original app.
+  if it leads to `omniwmctl`. `OMNIWM_SOCKET` is passed on to the app's own `osctl`, which adds `.omnispacewm` to it and so
+  never reaches the original app. With `OSREC_OSCTL` it is not passed on, because another program may not add that.
+- `mark` falls back to the Core Graphics list, without the windows of the original OmniWM.
 - Events are hints. Debounce 250 ms, at most one event-driven snapshot per second, plus one every 60 seconds.
 - While the evaluator reports `pending`, take a follow-up about every second until it is empty.
 - After a suppressed snapshot, look again without waiting for an event, because OmniSpaceWM may send none: when the settle time
@@ -57,7 +59,8 @@ owned by the user, not a symbolic link. Its permissions are never changed, and i
 
 `schema` is the version of the recording format, now 2. Version 1 had other field names and codes for the app. Lines of any
 other version are skipped, counted separately in `status` and in the notes of `doctor`, and left as they are. A folder with
-a version 1 record is never written to, because rotation would replace the older file. The shared folder itself and the
+a version 1 record is never written to, because rotation would replace the older file. This is checked at the start, at
+each rotation, and whenever the journal has changed since this writer's last append. The shared folder itself and the
 old recorder's own folder are refused by their paths, before they are opened.
 
 Full snapshots are written at start, after a gap, at a mark, every 30 minutes, and first in a rotated file. Everything

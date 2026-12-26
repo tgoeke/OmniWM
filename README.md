@@ -76,7 +76,11 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 | `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
 
 `mark` works when the recorder or OmniSpaceWM is stopped, and says what evidence is missing. `--source` text is stored in the journal
-(up to 64 characters), so do not put anything private in it.
+(up to 64 characters), so do not put anything private in it. Without an answer from OmniSpaceWM, the snapshot holds all ordinary
+windows, except those of the original OmniWM.
+
+If you start OmniSpaceWM with `OMNIWM_SOCKET`, set the same value for `osrec`. The LaunchAgent ignores that variable, so
+recording at login works only without it.
 
 | Exit status | Meaning |
 | --- | --- |
