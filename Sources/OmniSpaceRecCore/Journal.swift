@@ -79,9 +79,11 @@ public final class Journal: Sendable {
             var file = try Self.openFile(Self.currentName, in: dir, flags: O_RDWR | O_CREAT | O_APPEND)
             var position = try Self.position(file)
             let foreignWrite = last.map { $0 != position } ?? false
+            // The old recorder may have written since this instance was created or last wrote.
+            if last != position { try Self.refuseOldFormat(in: directory) }
 
             if position.size > 0, !records.isEmpty, Int(position.size) + total > maxBytes {
-                // The old recorder may have written since this instance was created, and this replaces the previous file.
+                // This replaces the previous file, which the old recorder may have written meanwhile.
                 try Self.refuseOldFormat(in: directory)
                 try Self.terminateLastLine(file, size: position.size)
                 guard renameat(dir.raw, Self.currentName, dir.raw, Self.previousName) == 0

@@ -182,6 +182,17 @@ import Testing
         #expect(try files.contentsOfDirectory(atPath: folder.journal.path).sorted() == before)
     }
 
+    /// Far below the size at which the journal is rotated. The last line is cut off, and must not be completed either.
+    @Test(arguments: [false, true])
+    func refusesToAppendToAnOldRecording(hasWritten: Bool) throws {
+        let folder = try TemporaryFolder(), journal = try Journal(directory: folder.journal)
+        if hasWritten { _ = try journal.append([Synthetic.mark(1)]) }
+        let old = Data("{\"kind\":\"mark\",\"schema\":1,\"t\":1000}\n{\"kind\":".utf8)
+        try old.write(to: folder.current)
+        for _ in 0 ..< 2 { #expect(throws: JournalError.oldFormat) { try journal.append([Synthetic.mark(2)]) } }
+        #expect(try Data(contentsOf: folder.current) == old)
+    }
+
     @Test func textThatLooksLikeTheOldFormatIsHarmless() throws {
         let folder = try TemporaryFolder()
         _ = try Journal(directory: folder.journal).append([Synthetic.mark(1, source: #""schema":1,"#)])
