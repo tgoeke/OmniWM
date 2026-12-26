@@ -58,6 +58,7 @@ final class SavedFolder: Sendable {
             unlink(newFile)
             return .replaced
         }
+        let isFirst = if case .absent = SavedPlace(of: file) { true } else { false }
         guard rename(newFile, file) == 0 else {
             unlink(newFile)
             return .failed
@@ -68,9 +69,9 @@ final class SavedFolder: Sendable {
         known.withLock { $0 = identity }
         let folder = open(path, O_RDONLY | O_CLOEXEC)
         defer { close(folder) }
-        // The new file is in place even if this fails. It only matters if the Mac crashes, and then no window is left.
-        fsync(folder)
-        return .done
+        // Without it, the disk may not keep the new name. The first save comes before any window is hidden, so it fails.
+        // A later one is in place, and the windows it leaves out are back.
+        return fsync(folder) == 0 || !isFirst ? .done : .failed
     }
 
     func delete() -> SavedChange {
