@@ -1,4 +1,5 @@
 import CoreGraphics
+import OmniSpaceParkSettings
 
 /// One run of the command that is being checked.
 public struct Run: Sendable {
@@ -28,7 +29,7 @@ public enum TestWindow: String, Sendable {
 
 /// What the rescue check needs from the Mac. Tests use one with invented windows.
 @MainActor public protocol Desk {
-    var omniWMIsRunning: Bool { get }
+    var windowManagers: [WindowManager] { get }
     /// Whether the terminal may control at least one other application.
     var isTrusted: Bool { get }
     var testApplicationIsRunning: Bool { get }

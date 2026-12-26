@@ -7,7 +7,8 @@ let package = Package(
     name: "ospark",
     platforms: [.macOS("27.0")],
     targets: [
-        // Every wait and timeout, and nothing else, because the check command uses it too.
+        // Every wait and timeout, the folders, and the window managers that the tools refuse to run beside. Nothing else,
+        // because the check command uses it too.
         .target(name: "OmniSpaceParkSettings", swiftSettings: strict),
         .testTarget(name: "OmniSpaceParkSettingsTests", dependencies: ["OmniSpaceParkSettings"], swiftSettings: strict),
         // Decisions only. It makes no macOS calls.

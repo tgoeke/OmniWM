@@ -172,7 +172,7 @@ enum ManyCriterion: Int, Judged {
     /// Before each step that moves windows.
     private func confirmStillReady() throws(CannotCheck) {
         try confirmNotStopped()
-        try desk.confirmNoOmniWM()
+        try desk.confirmNoWindowManager()
         try confirmSameDisplays()
         let windows = try desk.allWindows()
         try desk.confirmNoneIsLost(windows)

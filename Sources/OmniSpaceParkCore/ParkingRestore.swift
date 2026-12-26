@@ -71,7 +71,7 @@ public struct ParkingRestore {
         }
 
         var problems = mac.accessProblems
-        if mac.applications.contains(where: \.isOmniWM) { problems.append(.omniWMIsRunning) }
+        problems += mac.applications.windowManagers.map(String.isRunning)
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
         guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }

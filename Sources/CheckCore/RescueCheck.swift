@@ -222,7 +222,7 @@ import TestAppCore
     }
 
     private mutating func run(_ arguments: [String], mayMove: [Int] = []) throws(CannotCheck) -> Run {
-        try desk.confirmNoOmniWM()
+        try desk.confirmNoWindowManager()
         let before = try windows()
         try confirmSameDisplays()
         try desk.confirmNoneIsLost(before)

@@ -37,7 +37,7 @@ final class FakeDesk: Desk {
 
     var fault: Fault?
     var isTrusted = true
-    var omniWMIsRunning = false
+    var windowManagers: [WindowManager] = []
     var testApplicationIsRunning = false
     var screens = [main, right]
     var displayFrames: [CGRect] { screens.map(\.frame) }

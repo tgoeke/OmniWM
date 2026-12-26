@@ -23,7 +23,7 @@ enum CrowdFault: CaseIterable, Sendable {
 
     let settings: Settings
     var fault: CrowdFault?
-    var omniWMIsRunning = false
+    var windowManagers: [WindowManager] = []
     var isTrusted = true
     var parktestHasSavedPositions: Bool? = false
     let restoreCommand = "'/my tools/parktest' restore"

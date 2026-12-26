@@ -11,8 +11,8 @@ fail() {
     exit 1
 }
 
-# The project, the parking display and the domain, in any spelling. The brackets keep this line from finding itself.
-old='omni[-_ .]?park|omniwm[ ]parking|summit[-_ ]?code[-_ ]?works'
+# The project, the parking display, our app and the domain, in any spelling. The brackets keep this line from finding itself.
+old='omni[-_ .]?park|omniwm[ ](parking|dev([^e]|$))|summit[-_ ]?code[-_ ]?works'
 
 # The files that Git has or would add. Each name ends with a zero byte, because Git changes unusual names otherwise.
 files() { git ls-files -z -co --exclude-standard; }
@@ -29,7 +29,7 @@ search() {
 
 # First, whether it would find one.
 file="$folder/file"
-for name in omni{,-,_,' ',.}park{,-check,Core} Omni{,-}Park OMNI{,_}PARK_SETTINGS "OmniWM"" Parking" com.summitcode{,-}works.x; do
+for name in omni{,-,_,' ',.}park{,-check,Core} Omni{,-}Park OMNI{,_}PARK_SETTINGS "OmniWM"" Parking" "OmniWM"" Dev" com.summitcode{,-}works.x; do
     echo "a $name b" > "$file"
     [[ -n "$(printf '%s\0' "$file" | search)" ]] || fail "not found: $name"
 done
@@ -44,7 +44,7 @@ found="$(
     files | search
 )"
 [[ "$found" == *"Résumé 日本.md:1:"* && "$found" == *"The name of é-"* ]] || fail "not found in a file with an unusual name: $found"
-for name in OmniSpaceParkCore ospark OmniWM "OmniSpaceWM Parking" works.summitcode.omnispacewm "OmniWM parks"; do
+for name in OmniSpaceParkCore ospark OmniWM "OmniSpaceWM Parking" works.summitcode.omnispacewm "OmniWM parks" "OmniWM developers"; do
     echo "a $name b" > "$file"
     [[ -z "$(printf '%s\0' "$file" | search)" ]] || fail "refused: $name"
 done

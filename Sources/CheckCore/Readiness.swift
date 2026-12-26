@@ -1,3 +1,4 @@
+import OmniSpaceParkSettings
 import TestAppCore
 
 /// Why a check could not start or go on.
@@ -19,7 +20,7 @@ extension Desk {
     }
 
     func confirmReady() throws(CannotCheck) -> Screen {
-        try confirmNoOmniWM()
+        try confirmNoWindowManager()
         guard isTrusted else {
             throw CannotCheck(
                 reason: "The terminal needs permission to control other applications. Allow it in System Settings > "
@@ -36,8 +37,10 @@ extension Desk {
         return main
     }
 
-    func confirmNoOmniWM() throws(CannotCheck) {
-        if omniWMIsRunning { throw CannotCheck(reason: "OmniWM is running. Quit it first.") }
+    func confirmNoWindowManager() throws(CannotCheck) {
+        if let manager = windowManagers.first {
+            throw CannotCheck(reason: "\(manager.rawValue) is running. Quit it first.")
+        }
     }
 
     func confirmNoneIsLost(_ windows: [Window]) throws(CannotCheck) {

@@ -315,7 +315,7 @@ public final class ParkingTest {
                 }
             }
         }
-        if mac.applications.contains(where: \.isOmniWM) { reasons.append(.omniWMIsRunning) }
+        reasons += mac.applications.windowManagers.map(String.isRunning)
         if mac.gatherWindows == nil {
             reasons.append("gather-windows was not found beside parktest. It is needed if a window does not return.")
         }

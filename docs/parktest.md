@@ -36,7 +36,7 @@ If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-
 
 ## Before You Start
 
-1. Save your work and quit OmniWM.
+1. Save your work, and quit OmniSpaceWM or OmniWM.
 2. Put your windows wholly on one display each, above all those of the terminal application. When the parking display is added or removed, macOS can move **any** window that lies across two displays or reaches past an edge.
 3. Do not touch the displays or the windows during a test. The screens may blink.
 4. Pause between tests: creating many virtual displays in a short time came before a macOS crash on an earlier version.
@@ -107,7 +107,7 @@ Read the result before you start the other one. If a display moved, first follow
 
 **No test starts if:**
 
-- OmniWM or another `parktest` is running
+- OmniSpaceWM, OmniWM or another `parktest` is running
 - the windows of an earlier `apps` have not been restored, or its saved file [cannot be used](parktest-restore.md#if-the-saved-file-cannot-be-used) and is still in its place
 - the positions cannot be saved, or the settings file has a mistake
 - `gather-windows` is not in the same folder

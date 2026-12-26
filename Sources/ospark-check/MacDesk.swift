@@ -49,7 +49,7 @@ final class MacDesk: Desk {
 
     var isTrusted: Bool { AXIsProcessTrusted() }
     var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
-    var omniWMIsRunning: Bool { isRunning(["com.barut.OmniWM", "com.barut.OmniWM.dev"]) }
+    var windowManagers: [WindowManager] { WindowManager.allCases.filter { isRunning($0.bundleIDs) } }
     var testApplicationIsRunning: Bool { isRunning(TestAppKind.allCases.map(\.bundleID)) }
 
     private func isRunning(_ bundleIDs: [String]) -> Bool {

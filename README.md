@@ -14,7 +14,7 @@
 | `parktest` | Tries hiding windows on a display that exists only in software. A trial, not for daily use | [Parking test](docs/parktest.md) |
 | `ospark-check` | Measures what the other two really do, with test windows | [Testing](docs/testing.md) |
 
-The tools work without OmniWM, and belong to an [unofficial remix](https://github.com/tgoeke/OmniWM) of it. [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md) says what was tried, and on which Mac and displays.
+The tools work without OmniSpaceWM, the [unofficial remix](https://github.com/tgoeke/OmniWM) of OmniWM that they belong to. [Tested Configurations](https://github.com/tgoeke/OmniWM/blob/omni-docs/tested-configurations.md) says what was tried, and on which Mac and displays.
 
 ## Bring Lost Windows Back
 

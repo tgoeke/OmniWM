@@ -38,7 +38,7 @@ import Testing
             }
         }
         #expect(unknown(Report.noPermission(terminal: "Notes").lines + Report.noPermission(terminal: nil).lines) == [])
-        #expect(unknown(Report.omniWMIsRunning.lines + Report.noDisplay.lines) == [])
+        #expect(unknown(Report.areRunning(WindowManager.allCases).lines + Report.noDisplay.lines) == [])
     }
 
     private func display(_ name: String, _ x: CGFloat, rate: Double = 59.95) -> ConnectedDisplay {
@@ -169,7 +169,7 @@ import Testing
             "The place of each window that is not back is still saved. Run parktest restore to try again.",
             "The log of this run is not complete: /saved.json/20261225T101112.123Z-parktest-4242.log",
         ]) == [])
-        #expect(unknown(ParkingReport.refused([.noPlace, .omniWMIsRunning]).lines) == [])
+        #expect(unknown(ParkingReport.refused([.noPlace] + WindowManager.allCases.map(String.isRunning)).lines) == [])
         #expect(unknown([String.numbersTaken(by: display("Main", 0))]) == [])
         for reason in [
             "it is not an ordinary file", "it belongs to another account", "it is larger than 1000000 bytes",

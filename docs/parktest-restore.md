@@ -27,7 +27,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 
 ## If No Window Moves at All
 
-- **The permission is missing, or OmniWM or another `parktest` is running.** The file is kept. Correct that, and run `parktest restore` again.
+- **The permission is missing, or OmniSpaceWM, OmniWM or another `parktest` is running.** The file is kept. Correct that, and run `parktest restore` again.
 - **The displays are not steady in time,** or macOS gives no window list or does not say when it started. The file is kept. Run `parktest restore` again.
 - **The file cannot be used.** The output names it and the reason. See the next section.
 

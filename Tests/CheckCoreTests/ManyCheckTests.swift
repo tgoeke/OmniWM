@@ -953,7 +953,8 @@ import Testing
     @Test func c5_opensNothingIfItCannotRun() throws {
         let long = try Settings(json: Data(#"{ "parking.timeHidden": 3600 }"#.utf8))
         let reasons: [(String, Settings, (FakeCrowd) -> Void)] = [
-            ("OmniWM is running", Settings(), { $0.omniWMIsRunning = true }),
+            ("OmniWM is running", Settings(), { $0.windowManagers = [.omniWM] }),
+            ("OmniSpaceWM is running", Settings(), { $0.windowManagers = [.omniSpaceWM] }),
             ("needs permission to control other applications", Settings(), { $0.isTrusted = false }),
             ("already running", Settings(), { $0.alreadyRuns = true }),
             ("no window list", Settings(), { $0.list = nil }),

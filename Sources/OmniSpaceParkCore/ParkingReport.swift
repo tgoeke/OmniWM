@@ -185,7 +185,9 @@ extension TestedWindow {
 }
 
 extension String {
-    static let omniWMIsRunning = "OmniWM is running, and it would move the windows. Quit OmniWM first."
+    static func isRunning(_ manager: WindowManager) -> String {
+        "\(manager.rawValue) is running, and it would move the windows. Quit \(manager.rawValue) first."
+    }
 
     static func savedNotDeleted(_ path: String) -> String { "The saved positions could not be deleted. Delete this file: \(path)" }
 

@@ -1,4 +1,5 @@
 import CoreGraphics
+import OmniSpaceParkSettings
 import Synchronization
 
 public struct Application: Hashable, Sendable {
@@ -17,8 +18,15 @@ public struct Application: Hashable, Sendable {
         self.isBackground = isBackground
     }
 
-    /// The release and our own OmniWM Dev.
-    public var isOmniWM: Bool { bundleID == "com.barut.OmniWM" || bundleID == "com.barut.OmniWM.dev" }
+}
+
+extension [Application] {
+    /// Those that run, each once.
+    var windowManagers: [WindowManager] {
+        WindowManager.allCases.filter { manager in
+            contains { $0.bundleID.map(manager.bundleIDs.contains) == true }
+        }
+    }
 }
 
 /// A window that its application reports through Accessibility.

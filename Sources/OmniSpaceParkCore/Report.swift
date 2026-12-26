@@ -1,3 +1,5 @@
+import OmniSpaceParkSettings
+
 /// What a run found and did. An application is listed once for each of its windows.
 struct Findings: Sendable {
     var lost = 0
@@ -34,10 +36,11 @@ public struct Report: Equatable, Sendable {
         ])
     }
 
-    static let omniWMIsRunning = Report(cannotRun: [
-        "OmniWM is running, and it would move the windows again.",
-        "Quit OmniWM first, or use --force.",
-    ])
+    static func areRunning(_ managers: [WindowManager]) -> Report {
+        Report(cannotRun: managers.flatMap {
+            ["\($0.rawValue) is running, and it would move the windows again.", "Quit \($0.rawValue) first, or use --force."]
+        })
+    }
 
     static let noDisplay = Report(cannotRun: ["No visible display was found."])
 

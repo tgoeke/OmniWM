@@ -186,17 +186,32 @@ import Testing
         #expect(report.status == 0)
     }
 
-    @Test(arguments: ["com.barut.OmniWM", "com.barut.OmniWM.dev"]) func c10_doesNotFightOmniWM(id: String) throws {
-        let mac = FakeMac(applications: [notes, app(9, "OmniWM", id: id, background: true)])
+    @Test(arguments: [
+        ("OmniSpaceWM", "works.summitcode.omnispacewm"), ("OmniWM", "com.barut.OmniWM"), ("OmniWM", "com.barut.OmniWM.dev"),
+    ])
+    func c10_doesNotFightAWindowManager(name: String, id: String) throws {
+        // The name comes from the identifier, not from what the application calls itself.
+        let mac = FakeMac(applications: [notes, app(9, "Another name", id: id, background: true)])
         mac.add(notes, lost)
         for arguments in [[], ["--all"], ["--dry-run"]] {
             let report = try gather(arguments, on: mac)
             #expect(report.status == 2)
-            #expect(report.text.contains("Quit OmniWM") && report.text.contains("--force"))
+            #expect(report.lines == [
+                "\(name) is running, and it would move the windows again.", "Quit \(name) first, or use --force.", "Nothing was moved.",
+            ])
         }
         #expect(mac.requests.isEmpty)
         #expect(try gather(["--force"], on: mac).status == 0)
         #expect(mac.frames == [rect(0, 30, 800, 600)])
+    }
+
+    @Test func c10_namesBothWindowManagers() throws {
+        let managers = WindowManager.allCases.map { app(9, "x", id: $0.bundleIDs[0]) }
+        let report = try gather(on: FakeMac(applications: [notes] + managers))
+        #expect(report.lines.filter { $0.contains("is running") }.map { $0.prefix(8) } == ["OmniSpac", "OmniWM i"])
+        // Something that only begins like one of them.
+        let others = ["works.summitcode.omnispacewm.test-windows", "com.barut.OmniWMx"].map { app(9, "OmniWM", id: $0) }
+        #expect(try gather(on: FakeMac(applications: others)).status == 0)
     }
 
     @Test(arguments: [FakeMac.Behavior.frozen, .neverAnswers])

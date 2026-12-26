@@ -42,7 +42,8 @@ public struct Gather: Sendable {
 
     public func run(on mac: any Mac) -> Report {
         guard mac.isTrusted else { return .noPermission(terminal: mac.terminalName) }
-        if !options.force, mac.applications.contains(where: \.isOmniWM) { return .omniWMIsRunning }
+        let managers = mac.applications.windowManagers
+        if !options.force, !managers.isEmpty { return .areRunning(managers) }
         guard let target = mac.displays.target else { return .noDisplay }
 
         var (findings, moves, seen) = look(at: mac, target: target)

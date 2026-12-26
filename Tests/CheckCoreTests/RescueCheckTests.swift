@@ -116,7 +116,8 @@ import Testing
 
     @Test func c8_stopsBeforeOpeningAnything() {
         let reasons: [(String, (FakeDesk) -> Void)] = [
-            ("OmniWM is running", { $0.omniWMIsRunning = true }),
+            ("OmniWM is running", { $0.windowManagers = [.omniWM] }),
+            ("OmniSpaceWM is running", { $0.windowManagers = [.omniSpaceWM] }),
             ("needs permission to control other applications", { $0.isTrusted = false }),
             ("already running", { $0.testApplicationIsRunning = true }),
             ("no window list", { $0.list = nil }),
@@ -429,9 +430,9 @@ import Testing
         }
     }
 
-    @Test func c8_stopsIfOmniWMStarts() {
+    @Test(arguments: WindowManager.allCases) func c8_stopsIfAWindowManagerStarts(_ manager: WindowManager) {
         let desk = FakeDesk()
-        desk.beforeRun = { desk, _ in if desk.everOpened > 6 { desk.omniWMIsRunning = true } }
+        desk.beforeRun = { desk, _ in if desk.everOpened > 6 { desk.windowManagers = [manager] } }
         let report = check(desk)
         #expect(report.status == 2)
         #expect(numbers("not run", in: report) == Set(1...7))

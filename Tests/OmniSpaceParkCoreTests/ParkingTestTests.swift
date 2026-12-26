@@ -1426,14 +1426,15 @@ import Testing
 
     @Test func c11_refusesWhenThereIsNoWayBack() throws {
         addAppWindows()
-        mac.applications.append(app(8, "OmniWM Dev", id: "com.barut.OmniWM.dev", background: true))
+        mac.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM.dev", background: true))
+        mac.applications.append(app(9, "OmniSpaceWM", id: "works.summitcode.omnispacewm", background: true))
         mac.gatherWindows = nil
         mac.missingDisplayParts = ["CGVirtualDisplay"]
         mac.canNumberWindows = false
         mac.isTrusted = false
         let report = try runApps("Notes")
         #expect(report.status == 2)
-        let words = ["OmniWM is running", "gather-windows was not found", "Missing: CGVirtualDisplay",
+        let words = ["OmniSpaceWM is running", "OmniWM is running", "gather-windows was not found", "Missing: CGVirtualDisplay",
             "_AXUIElementGetWindow", "Warp needs permission to control other applications", "No window was moved"]
         #expect(report.lines.count == words.count)
         for (line, word) in zip(report.lines, words) { #expect(line.contains(word)) }

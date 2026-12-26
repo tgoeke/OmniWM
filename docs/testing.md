@@ -89,7 +89,7 @@ xcrun swift build -c release
 
 **It opens nothing** and gives exit status `2` if:
 
-- OmniWM, OmniWM Dev or a test application is running
+- OmniSpaceWM, OmniWM or a test application is running
 - the terminal has no [permission](gather-windows.md#the-permission) to control other applications, or `gather-windows --dry-run` names one that it may not control
 - one of your own windows is out of reach, because the rescue would move it. This is checked again before each rescue, both in the macOS window list and with `gather-windows --dry-run`
 - one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Closed and minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. The check asks macOS whether a window is open, with a private function that only reads. It does not matter which Space the window is on. If you cannot find such a window, quit its application and open it again
@@ -170,7 +170,7 @@ If nothing changes any more, run `pkill -9 -x parktest` in another window of the
 
 About ten minutes in all. Do not use the Mac during a run. The screens may blink.
 
-1. If a `parktest` is running, wait until it ends. Save your work, quit OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
+1. If a `parktest` is running, wait until it ends. Save your work, quit OmniSpaceWM or OmniWM, connect all displays, and leave fullscreen on each of them. Quit applications that often stop answering. Put every window of the terminal application wholly on one display: macOS can move one that lies across two or reaches past an edge, and `parktest` does not return it. The check refuses to start otherwise. Do the same with dialogs and floating panels of other applications, which `parktest` does not hide either. The check refuses to hide anything if one is not wholly on one display, and names it. Ordinary windows of other applications can stay as they are.
 2. In the main folder of this repository, [build everything](#build-the-tools-for-live-checks).
 3. Do step 1 of [Update](../README.md#update), with `.build/release/parktest` for `parktest`. Go on when `parktest-positions.json` is not there any more.
 4. Run `.build/release/ospark-check many --windows 50`. Small windows appear on every display, gather on the main display, spread out again and disappear with yours. After 20 seconds, all return, and the test windows close.
@@ -280,7 +280,7 @@ Add `--fullscreen` at the end for the fullscreen window. The exit status is `0` 
 
 | Part | What It Does |
 | --- | --- |
-| `OmniSpaceParkSettings` | Has the list of settings, reads and checks the file, and names the folders of the tools |
+| `OmniSpaceParkSettings` | Has the list of settings, reads and checks the file, and names the folders of the tools and the two window managers that they refuse to run beside |
 | `OmniSpaceParkCore` | Makes the decisions, and holds the order of the steps and the report |
 | `OmniSpaceParkMac` | Reads and changes the Mac. Only `SavedFolder` writes the saved positions, and only `LogFile` and `LogFolder` write and delete logs |
 | `CVirtualDisplay` | The only code that touches the private display classes |

@@ -1,6 +1,6 @@
 # Bring Lost Windows Back with `gather-windows`
 
-`gather-windows` brings windows that are out of reach back to the main display. If the main display is itself only for parking, they go to the largest visible one, and the output says so. The command works without OmniWM and runs once. It saves nothing but its [log](parktest-logs.md).
+`gather-windows` brings windows that are out of reach back to the main display. If the main display is itself only for parking, they go to the largest visible one, and the output says so. The command works without OmniSpaceWM and runs once. It saves nothing but its [log](parktest-logs.md).
 
 **Did the window disappear during or after a `parktest` run?** Then start with [`parktest restore`](parktest.md#if-a-window-is-missing-after-a-test).
 
@@ -32,7 +32,7 @@ Run it without `--dry-run`, as `.build/release/gather-windows`, to move the wind
 | None | Moves the windows that are out of reach |
 | `--all` | Moves every ordinary window that is not already wholly on the main display. If there is no room left, one window can completely cover another |
 | `--dry-run` | Lists how many windows of each application would move, and moves nothing |
-| `--force` | Runs even if OmniWM or OmniWM Dev is running |
+| `--force` | Runs even if OmniSpaceWM or OmniWM is running |
 | `--version` | Prints the version and the source commit, and does nothing else. It also says if the program was built with uncommitted changes, or if the commit is unknown |
 
 | Exit Status | Meaning |
@@ -40,7 +40,7 @@ Run it without `--dry-run`, as `.build/release/gather-windows`, to move the wind
 | `0` | No window was found out of reach, or every one was moved and is wholly in view. Also after `--version` |
 | `1`, with `--dry-run` | A window, dialog or panel is out of reach, the displays changed, or something could not be checked, such as an application that the terminal may not control |
 | `1`, without it | A window, dialog or panel is still out of reach, a window did not move or does not fit, the displays changed, or something could not be checked, such as an application that the terminal may not control |
-| `2` | The command could not run: a bad option, no [permission](#the-permission) at all, no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
+| `2` | The command could not run: a bad option, no [permission](#the-permission) at all, no visible display, or OmniSpaceWM or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
 
 The output has application names and counts only, never window titles.
 
