@@ -193,6 +193,22 @@ import Testing
         }
     }
 
+    /// In a process of its own, because it changes the environment.
+    @Test func passesTheSocketToTheAppsOwnCommand() async {
+        await #expect(processExitsWith: .success) {
+            setenv("OMNIWM_SOCKET", "/Synthetic/socket", 1)
+            func inherits() -> Bool {
+                ChildProcessRunner().run("/bin/sh", ["-c", "[ \"$OMNIWM_SOCKET\" = /Synthetic/socket ]"], timeoutMs: 10_000, cancel: nil).end == .exited(0)
+            }
+            for replacement in [nil, ""] {
+                if let replacement { setenv("OSREC_OSCTL", replacement, 1) } else { unsetenv("OSREC_OSCTL") }
+                guard inherits() else { exit(1) }
+            }
+            setenv("OSREC_OSCTL", "/Synthetic/osctl", 1)
+            exit(inherits() ? 1 : 0)
+        }
+    }
+
     @Test func marksWithEverythingStopped() throws {
         defer { try? FileManager.default.removeItem(at: logs) }
         let result = try run(["mark"], cli: try FakeCLI(mode: "down"))
@@ -266,6 +282,19 @@ import Testing
         let result = try Marker.mark(source: nil, snapshots: partial, journal: journal)
         #expect(result.snapshotAvailable && journal.kinds == [.mark, .snapshot])
         #expect(journal.records[1].snapshot?.windows.map(\.bundleId) == ["com.example.501"], "only ordinary windows, layer 0")
+    }
+
+    @Test(arguments: ["com.barut.OmniWM", "com.barut.OmniWM.dev"])
+    func neverMarksTheWindowsOfTheOriginalApp(original: String) throws {
+        var windows = try #require(FixedWindowServer.synthetic.result).windows
+        var ordinary = try #require(windows.values.first { $0.pid == 501 && $0.state.layer == 0 })
+        ordinary.pid = 777
+        windows[7001] = ordinary
+        let snapshots = Snapshotter(locator: NothingRunning(), client: OmniSpaceClient(timeoutMs: 10),
+                                    windowServer: FixedWindowServer(result: WindowServerCapture(windows: windows, missionControl: false)),
+                                    conditions: FixedConditions(), recordsUnmanagedWindows: true,
+                                    bundleId: { $0 == 777 ? original : "com.example.\($0)" })
+        #expect(snapshots.take().windows.map(\.bundleId) == ["com.example.501"])
     }
 
     @Test func statusReportsWhatIsWrong() throws {

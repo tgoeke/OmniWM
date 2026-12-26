@@ -58,8 +58,10 @@ public struct Snapshotter: SnapshotTaking {
         if let capture {
             for index in windows.indices { windows[index].cg = capture.windows[windows[index].windowId]?.state }
             if answers.windows == nil, recordsUnmanagedWindows {
-                windows = capture.windows.filter { $0.value.state.layer == 0 }.sorted { $0.key < $1.key }.map {
-                    WindowState(windowId: $0.key, pid: $0.value.pid, bundleId: bundleId($0.value.pid), isVisible: false, cg: $0.value.state)
+                windows = capture.windows.filter { $0.value.state.layer == 0 }.sorted { $0.key < $1.key }.compactMap {
+                    let bundleId = bundleId($0.value.pid)
+                    if let bundleId, RunningAppLocator.originalBundleIds.contains(bundleId) { return nil }
+                    return WindowState(windowId: $0.key, pid: $0.value.pid, bundleId: bundleId, isVisible: false, cg: $0.value.state)
                 }
             }
         }

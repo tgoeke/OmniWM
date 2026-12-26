@@ -19,6 +19,8 @@ public protocol OmniSpaceLocating: Sendable {
 public struct RunningAppLocator: OmniSpaceLocating {
     /// The only app that is recorded. The original OmniWM has other identifiers and is never contacted.
     public static let bundleId = "works.summitcode.omnispacewm"
+    /// The release and the developer build of the original OmniWM. Their own windows are never recorded.
+    static let originalBundleIds: Set = ["com.barut.OmniWM", "com.barut.OmniWM.dev"]
 
     struct RunningApp {
         var url: URL?

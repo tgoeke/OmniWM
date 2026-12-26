@@ -128,7 +128,7 @@ do {
         let agent = LaunchAgent(folder: LaunchAgent.defaultFolder())
         try agent.install(executable: path)
         print("Installed \(agent.plist.path)\nIt runs \(path). Moving or deleting that file stops recording.")
-        for name in ["OSREC_LOG_DIR", "OSREC_OSCTL"] where ProcessInfo.processInfo.environment[name] != nil {
+        for name in ["OSREC_LOG_DIR", "OSREC_OSCTL", "OMNIWM_SOCKET"] where ProcessInfo.processInfo.environment[name] != nil {
             print("Note: \(name) is set here, but the agent does not use it.")
         }
     case "uninstall":

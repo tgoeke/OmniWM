@@ -140,6 +140,12 @@ public struct ChildProcessRunner: ProcessRunning {
         return end
     }
 
+    /// The `osctl` inside the app needs `OMNIWM_SOCKET` to find an app that was started with it. It never opens the original
+    /// OmniWM's socket, because it adds its own ending to the path. A program from `OSREC_OSCTL` may not, so it gets no path.
+    static func environment(from own: [String: String]) -> [String: String] {
+        own["OSREC_OSCTL"]?.isEmpty ?? true ? own : own.filter { $0.key != "OMNIWM_SOCKET" }
+    }
+
     private static func spawn(_ path: String, _ arguments: [String]) -> (pid: pid_t, output: Int32)? {
         var ends: [Int32] = [-1, -1]
         guard pipe(&ends) == 0 else { return nil }
@@ -167,8 +173,7 @@ public struct ChildProcessRunner: ProcessRunning {
         var argv: [UnsafeMutablePointer<CChar>?] = ([path] + arguments).map { strdup($0) }
         argv.append(nil)
         defer { argv.forEach { free($0) } }
-        // An inherited socket path could lead `osctl` to the original OmniWM.
-        var environment = ProcessInfo.processInfo.environment.filter { $0.key != "OMNIWM_SOCKET" }.map { strdup("\($0.key)=\($0.value)") }
+        var environment = environment(from: ProcessInfo.processInfo.environment).map { strdup("\($0.key)=\($0.value)") }
         environment.append(nil)
         defer { environment.forEach { free($0) } }
         var pid: pid_t = 0
