@@ -55,7 +55,8 @@ judge "no log" 1 "did not run to the end"
 
 # A single cancelled case leaves nothing in the log, and another condition could skip a test on your own Mac.
 # So everything is refused after @Test and @Suite that is not one of these forms.
-allowed='source\.cancel\(\)|@(Test|Suite)( *$| +[^ (]|\(arguments:|\(\.timeLimit\(\.minutes\([0-9]+\)\)(\)|, arguments:)|\(\.disabled\(if: isGitHubRunner\(\), "[^"]+"\)\))'
+# The loop is for signal sources. It cannot cancel a test, because that needs `try` inside the braces.
+allowed='for source in sources \{ source\.cancel\(\) \}|@(Test|Suite)( *$| +[^ (]|\(arguments:|\(\.timeLimit\(\.minutes\([0-9]+\)\)(\)|, arguments:)|\(\.disabled\(if: isGitHubRunner\(\), "[^"]+"\)\))'
 # Whole words, wherever they are, because Swift can divide a call over several lines.
 refused='@ *([A-Za-z]+\.)?(Test|Suite)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(cancel|disabled|enabled|XCTSkip[A-Za-z]*|ConditionTrait)([^A-Za-z0-9_]|$)'
 other_ways() {
@@ -68,7 +69,9 @@ for code in 'try Test.cancel("x")' 'try Test.Case.cancel("x")' 'throw XCTSkip("x
     '@Suite(.disabled { true }) struct A {}' '@Test(.timeLimit(.minutes(1)), .disabled { true }) func a() {}' \
     '@Test(only) func a() {}' '@Test("A name", only) func a() {}' '@Testing.Test(only) func a() {}' '@Test(' \
     'let only = ConditionTrait.disabled { true }' $'try Test\n    .cancel("x")' $'try Test.\n    cancel("x")' \
-    $'@Test(\n    .disabled { true })' $'@Test\nfunc a() throws { try Test.cancel() }'; do
+    $'@Test(\n    .disabled { true })' $'@Test\nfunc a() throws { try Test.cancel() }' \
+    $'let source = Test.self\nif n == 2 { try source.cancel() }' 'source.cancel()' \
+    'for source in sources { try source.cancel() }' $'try\n    source.cancel()'; do
     echo "$code" > "$folder/code.swift"
     [[ -n "$(other_ways "$folder")" ]] || fail "not refused: $code"
 done
