@@ -182,11 +182,14 @@ reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
 
+canary="a secret of the developer $$"
+export UNRELATED_TOKEN="$canary"
 echo "- Apple's answers, a wait that is too short and a cancelled run leave no key"
 cat > "$folder/bin/notary" <<'NOTARY'
 #!/bin/bash
 echo "$*" >> "$FAKE/notary-calls"
-env >> "$FAKE/notary-environment"
+# Only whether the key is there: the rest of the environment is that of the developer, and stays out of every file.
+! env | grep "secret line" > /dev/null || echo "$1" >> "$FAKE/key-in-environment"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --key) cat "$2" > "$FAKE/key" ;;
@@ -222,7 +225,7 @@ echo Accepted > "$FAKE/status"
 no_key accepted
 grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/output" || fail "the remarks of Apple are missing"
 [[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
-! grep -q "secret line" "$FAKE/notary-calls" "$FAKE/notary-environment" "$folder/output" ||
+! grep -q "secret line" "$FAKE/notary-calls" "$folder/output" && [[ ! -e "$FAKE/key-in-environment" ]] ||
     fail "the key was in a command, its environment or the log"
 grep -q -- "--timeout 1800s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
 rm "$FAKE/staple-calls"
@@ -274,7 +277,14 @@ mkdir "$folder/mine"
 stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sign-package.sh clean
 [[ -e "$folder/mine" ]] || fail "it deleted another folder"
 
-echo "- What macOS trusts and its list of keychains change only on GitHub's machine, and only if the list could be read"
+! grep -rqF "$canary" "$folder" || fail "the environment of the developer was written to a file"
+unset UNRELATED_TOKEN
+
+echo "- The list of keychains changes only on GitHub's machine, and only if it could be read"
+# Whatever the environment claims, no script may do these. Only check.yml does.
+! grep -rnE --exclude=check-release-scripts.sh --exclude=check-workflows.rb --exclude=check-gather-options.sh \
+    '^[^#]*(sudo|add-trusted-cert|security (add-certificates|trust-settings-import))' Scripts Makefile ||
+    fail "a script changes what macOS trusts, or uses sudo"
 source Scripts/keychain-list.sh
 # Both stop before they do anything, also if this check is broken: the package and the keys are missing.
 for machine in "" self-hosted; do
