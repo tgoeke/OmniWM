@@ -154,6 +154,34 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         XCTAssertTrue(draft.hasWorkspaceCoverage(in: monitors))
     }
 
+    func testMonitorSetupCoverageFollowsARankingChangedWhileItIsOpen() {
+        let monitors = (0 ..< 4).map { makeMonitor(index: $0, x: CGFloat($0 * 600)) }
+        let ranking = monitors.map(OutputId.init(from:))
+        var draft = MonitorSetupDraft(
+            monitors: monitors,
+            routingMode: .macOS,
+            arrangements: [],
+            mouseWarpEnabled: false,
+            workspaceConfigurations: monitors.prefix(3).enumerated().map { index, monitor in
+                WorkspaceConfiguration(
+                    name: String(index + 1),
+                    monitorAssignment: .specificDisplay(OutputId(from: monitor)),
+                    layoutType: .niri
+                )
+            },
+            monitorRanking: ranking
+        )
+        draft.addWorkspace(for: monitors[3], in: monitors)
+        XCTAssertEqual(draft.workspaceConfigurations.last?.monitorAssignment, .rank(4))
+        XCTAssertTrue(draft.hasWorkspaceCoverage(in: monitors))
+        XCTAssertFalse(draft.adoptRanking(ranking))
+
+        XCTAssertTrue(draft.adoptRanking([ranking[3], ranking[1], ranking[2], ranking[0]]))
+
+        XCTAssertEqual(draft.uncoveredMonitors(in: monitors).map(\.id), [monitors[3].id])
+        XCTAssertFalse(draft.hasWorkspaceCoverage(in: monitors))
+    }
+
     private func makeMonitors() -> [Monitor] {
         (0 ..< 3).map { makeMonitor(index: $0, x: CGFloat($0 * 600)) }
     }

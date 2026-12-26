@@ -112,6 +112,9 @@ struct MonitorSetupGuide: View {
             identificationOverlayController.hide()
             headingFocused = true
         }
+        .onChange(of: settings.monitors.ranking) { _, _ in
+            adoptSavedRanking()
+        }
         .onReceive(
             NotificationCenter.default
                 .publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -256,8 +259,16 @@ struct MonitorSetupGuide: View {
         identificationOverlayController.hide()
     }
 
+    @discardableResult
+    private func adoptSavedRanking() -> Bool {
+        guard draft.adoptRanking(settings.monitors.ranking) else { return false }
+        if step == .mouseWarp { step = .workspaceHomes }
+        return true
+    }
+
     private func finish() {
-        guard routingReadiness == .ready,
+        guard !adoptSavedRanking(),
+              routingReadiness == .ready,
               hasWorkspaceCoverage,
               let routingSettings = draft.routingSettings(monitors: liveMonitors)
         else { return }

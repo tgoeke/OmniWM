@@ -35,7 +35,7 @@ struct MonitorSetupDraft {
     var mouseWarpEnabled: Bool
     private(set) var workspaceConfigurations: [WorkspaceConfiguration]
     private let monitorIdentities: Set<OutputId>
-    let monitorRanking: [OutputId]
+    private(set) var monitorRanking: [OutputId]
     private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
 
     init(
@@ -137,6 +137,12 @@ struct MonitorSetupDraft {
             monitors: monitors,
             cells: routingCells
         )
+    }
+
+    mutating func adoptRanking(_ ranking: [OutputId]) -> Bool {
+        guard ranking != monitorRanking else { return false }
+        monitorRanking = ranking
+        return true
     }
 
     func uncoveredMonitors(in monitors: [Monitor]) -> [Monitor] {
