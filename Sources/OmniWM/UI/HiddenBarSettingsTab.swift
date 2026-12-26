@@ -89,7 +89,7 @@ struct HiddenBarSettingsTab: View {
                     )
                 } else {
                     SettingsCaption(
-                        "Hidden Bar requires macOS 27 or later and Full Disk Access. After turning on OmniWM in Full Disk Access, quit and reopen OmniWM."
+                        "Hidden Bar requires macOS 27 or later and Full Disk Access. After turning on OmniSpaceWM in Full Disk Access, quit and reopen OmniSpaceWM."
                     )
                     Button("Open Full Disk Access Settings", action: HiddenBarSettingsEdits.openFullDiskAccessSettings)
                         .id("Open Full Disk Access Settings")
@@ -137,7 +137,7 @@ struct HiddenBarSettingsTab: View {
                     .settingsField(.hiddenBarHiddenBundleIDs, row: row.bundleID)
                     if settings.hiddenBar.hiddenBundleIDs.contains(row.bundleID) {
                         Picker("Left Click", selection: nativeMenuBinding(for: row.bundleID)) {
-                            Text("OmniWM Menu").tag(false)
+                            Text("OmniSpaceWM Menu").tag(false)
                             Text("Native Menu").tag(true)
                         }
                         .settingsField(.hiddenBarNativeMenuBundleIDs, row: row.bundleID)
@@ -151,7 +151,7 @@ struct HiddenBarSettingsTab: View {
     private var panelSection: some View {
         Section("Hidden Icons Bar") {
             SettingsCaption(
-                "Right-click or Option-click the OmniWM menu-bar icon to show the hidden icons below the workspace bar. Click an icon to open its menu."
+                "Right-click or Option-click the OmniSpaceWM menu-bar icon to show the hidden icons below the workspace bar. Click an icon to open its menu."
             )
             SettingsSliderRow(
                 label: "Rehide Delay",

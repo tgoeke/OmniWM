@@ -116,7 +116,7 @@ enum ShellLyricsClient {
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url)
-        request.setValue("OmniWM (https://github.com/OmniNull/OmniWM)", forHTTPHeaderField: "User-Agent")
+        request.setValue("OmniSpaceWM (https://github.com/tgoeke/OmniSpaceWM)", forHTTPHeaderField: "User-Agent")
         return request
     }
 

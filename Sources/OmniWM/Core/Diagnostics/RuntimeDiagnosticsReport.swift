@@ -263,7 +263,7 @@ enum RuntimeDiagnosticsReport {
             "accessibilityGranted=\(controller.accessibilityPermissionGranted)",
             "enabled=\(controller.isEnabled)"
         ]
-        return section("OmniWM Diagnostics", lines.joined(separator: "\n"))
+        return section("OmniSpaceWM Diagnostics", lines.joined(separator: "\n"))
     }
 
     private static func monitorSection() -> String {

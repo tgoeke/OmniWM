@@ -25,7 +25,7 @@ enum WorkspaceConfigurationDeletePolicy {
         workspaceManager: WorkspaceManager
     ) -> String {
         if settings.workspaces.configurations.count <= 1 {
-            return "OmniWM requires at least one configured workspace"
+            return "OmniSpaceWM requires at least one configured workspace"
         }
         guard let workspaceId = workspaceManager.workspaceId(named: config.name) else {
             return "Delete workspace"
@@ -90,7 +90,7 @@ struct WorkspacesSettingsTab: View {
                 )
                 .settingsField(.generalWorkspaceAutoBackAndForth)
                 SettingsCaption(
-                    "A workspace shortcut or command palette entry for the workspace you are on returns to the previous workspace instead. omniwmctl is not affected."
+                    "A workspace shortcut or command palette entry for the workspace you are on returns to the previous workspace instead. osctl is not affected."
                 )
             }
 
@@ -102,7 +102,7 @@ struct WorkspacesSettingsTab: View {
                 .id("Restore Windows of Reopened Apps")
                 .settingsField(.generalRestoreReopenedAppWindows)
                 SettingsCaption(
-                    "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniWM or your Mac restarts, an app’s only window also comes back when its title changed."
+                    "When an app quits and opens again within two minutes, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. After OmniSpaceWM or your Mac restarts, an app’s only window also comes back when its title changed."
                 )
             }
 

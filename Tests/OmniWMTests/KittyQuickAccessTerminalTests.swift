@@ -239,7 +239,7 @@ final class KittyQuickAccessTerminalTests: XCTestCase {
         let (terminal, fake) = makeTerminal()
         await terminal.toggle().value
         XCTAssertEqual(fake.starts, [[
-            "quick-access-terminal", "--instance-group=omniwm-quake",
+            "quick-access-terminal", "--instance-group=omnispacewm-quake",
             "-o", "start_as_hidden=yes", "-o", "kitty_override=allow_remote_control=socket-only",
             "-o", "kitty_override=dynamic_background_opacity=yes", "--", "--listen-on=unix:\(terminal.socketPath)"
         ]])
@@ -280,7 +280,7 @@ final class KittyQuickAccessTerminalTests: XCTestCase {
             await terminal.toggle().value
             XCTAssertEqual(fake.controls.count, 1)
             XCTAssertEqual(fake.commands, [terminal.probeArguments])
-            XCTAssertEqual(fake.queriedGroups, ["panel-omniwm-quake"])
+            XCTAssertEqual(fake.queriedGroups, ["panel-omnispacewm-quake"])
             XCTAssertEqual(terminal.problem, existingInstance ? .commandRejected : .starting)
             XCTAssertEqual(fake.starts.count, existingInstance ? 0 : 1)
             XCTAssertEqual(FileManager.default.fileExists(atPath: terminal.socketPath), existingInstance)
@@ -295,7 +295,7 @@ final class KittyQuickAccessTerminalTests: XCTestCase {
         await terminal.hide().value
         XCTAssertEqual(fake.eventCount, 0)
         XCTAssertEqual(terminal.problem, .commandRejected)
-        XCTAssertEqual(fake.queriedGroups, ["panel-omniwm-quake", "panel-omniwm-quake"])
+        XCTAssertEqual(fake.queriedGroups, ["panel-omnispacewm-quake", "panel-omnispacewm-quake"])
     }
 
     func testFailedSpawnIsReportedVisibly() async {

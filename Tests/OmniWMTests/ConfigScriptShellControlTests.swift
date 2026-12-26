@@ -159,7 +159,7 @@ final class ConfigScriptShellControlTests: XCTestCase {
         ] {
             controller.isEnabled = true
             let source = try await invoke([call], in: fixture) { controller.isEnabled = false }
-            try assertDiagnostic("shell \(action): OmniWM is disabled.", at: call, in: source, fixture: fixture)
+            try assertDiagnostic("shell \(action): OmniSpaceWM is disabled.", at: call, in: source, fixture: fixture)
         }
         mailbox.finish()
         let received = await triggers(in: messages)

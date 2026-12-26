@@ -23,15 +23,15 @@ final class KittyQuickAccessTerminal {
             case .starting:
                 "Kitty is starting. Press the Quake Terminal shortcut again in a moment."
             case .launchFailed:
-                "OmniWM could not start Kitty's quick-access terminal."
+                "OmniSpaceWM could not start Kitty's quick-access terminal."
             case .socketUnavailable:
-                "OmniWM could not prepare Kitty's remote control socket."
+                "OmniSpaceWM could not prepare Kitty's remote control socket."
             case .commandRejected:
                 "Kitty did not accept the Quake Terminal command."
             case .controlsUnavailable:
-                "OmniWM could not prepare Kitty's panel controls."
+                "OmniSpaceWM could not prepare Kitty's panel controls."
             case .opacityNeedsRestart:
-                "Live opacity needs a new Kitty Quake session. Close the Kitty panel when ready, then reopen it; OmniWM will not restart its shells."
+                "Live opacity needs a new Kitty Quake session. Close the Kitty panel when ready, then reopen it; OmniSpaceWM will not restart its shells."
             case let .instanceExited(status):
                 "Kitty's quick-access terminal exited with status \(status)."
             }
@@ -61,7 +61,7 @@ final class KittyQuickAccessTerminal {
     }
 
     static let bundleIdentifier = "net.kovidgoyal.kitty"
-    static let instanceGroup = "omniwm-quake"
+    static let instanceGroup = "omnispacewm-quake"
 
     private(set) var problem: Problem?
     @ObservationIgnored var onToggleFailure: (@MainActor (Problem) -> Void)?

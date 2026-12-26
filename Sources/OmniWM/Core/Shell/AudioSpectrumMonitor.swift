@@ -211,7 +211,7 @@ final class AudioSpectrumTap: AudioSpectrumSource {
         }
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         description.isPrivate = true
-        description.name = "OmniWM Spectrum"
+        description.name = "OmniSpaceWM Spectrum"
         session = try AudioTapSession(
             description,
             output: output,

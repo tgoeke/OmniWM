@@ -310,7 +310,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     private func fetch(_ url: URL, missingAllowed: Bool = false) async throws -> Data {
         var configuredRequest = URLRequest(url: url)
         configuredRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        configuredRequest.setValue("OmniWM", forHTTPHeaderField: "User-Agent")
+        configuredRequest.setValue("OmniSpaceWM", forHTTPHeaderField: "User-Agent")
         let request = configuredRequest
         let (data, response) = if let budget, url.host == "api.github.com" {
             try await budget.perform { try await session.data(for: request) }

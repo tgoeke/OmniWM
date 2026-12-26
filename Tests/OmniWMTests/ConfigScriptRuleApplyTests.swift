@@ -215,7 +215,7 @@ final class ConfigScriptRuleApplyTests: XCTestCase {
                     other, in: scene.origin, onMonitor: self.display.id, activateWorkspaceOnMonitor: false
                 )
             },
-            refused(apply(windowArgument(focused, in: scene)), "OmniWM is disabled") {
+            refused(apply(windowArgument(focused, in: scene)), "OmniSpaceWM is disabled") {
                 scene.controller.isEnabled = false
             },
             refused(apply(windowArgument(focused, in: scene)), "the callback belongs to an earlier session") {
@@ -275,7 +275,7 @@ final class ConfigScriptRuleApplyTests: XCTestCase {
             gate.resume()
             await queue.waitUntilParked()
             let diagnostic = try XCTUnwrap(scene.fixture.script.diagnostic)
-            XCTAssertTrue(diagnostic.contains("rule apply: OmniWM is disabled."), diagnostic)
+            XCTAssertTrue(diagnostic.contains("rule apply: OmniSpaceWM is disabled."), diagnostic)
         }
         XCTAssertTrue(scene.evidence.evaluated.isEmpty)
         XCTAssertNil(scene.controller.axEventHandler.admissionRetryStateByWindowId[UInt32(token.windowId)])

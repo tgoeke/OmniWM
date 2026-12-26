@@ -181,7 +181,7 @@ extension ShellWidgetHost {
             guard let action = ShellAction(request.text) else {
                 report(state, ShellScriptFailure(
                     kind: .runtime,
-                    message: "omniwm.run command is not an omniwmctl, shell or volume command"
+                    message: "omniwm.run command is not an osctl, shell or volume command"
                 ))
                 continue
             }

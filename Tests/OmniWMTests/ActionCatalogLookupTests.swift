@@ -82,7 +82,7 @@ final class ActionCatalogLookupTests: XCTestCase {
             ),
             (.monitorFocus(.previous), "Focus Previous Monitor in Order"),
             (.monitorFocus(.last), "Focus Last Active Monitor"),
-            (.fullscreen(.managed), "Toggle OmniWM Fullscreen"),
+            (.fullscreen(.managed), "Toggle OmniSpaceWM Fullscreen"),
             (.column(.toggleTabbed), "Toggle Tabbed Mode for Focused Column"),
             (.workspace(.moveTo(1)), "Move Focused Window to Workspace 2")
         ]

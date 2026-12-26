@@ -24,7 +24,7 @@ enum DiagnosticsFileScanner {
         )) ?? []
         return contents
             .compactMap { url -> DiagnosticsFile? in
-                guard url.lastPathComponent.hasPrefix("omniwm-") else { return nil }
+                guard url.lastPathComponent.hasPrefix("omnispacewm-") else { return nil }
                 let values = try? url.resourceValues(forKeys: keySet)
                 guard values?.isRegularFile == true else { return nil }
                 return DiagnosticsFile(

@@ -29,7 +29,7 @@ struct AppThemePalettePreview: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(dark ? Text("Dark palette preview") : Text("Light palette preview"))
         } else {
-            SettingsCaption("Waiting for OmniWM’s palette.")
+            SettingsCaption("Waiting for OmniSpaceWM’s palette.")
         }
     }
 
@@ -171,7 +171,7 @@ struct AppThemingPlaceholderHelp: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: "{{colors.<name>.<variant>.<format>}}").font(.caption.monospaced())
                     SettingsCaption(
-                        "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
+                        "Names: every OmniSpaceWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
                     )
                     SettingsCaption(
                         "Variants: default follows macOS light and dark; light and dark pick one."

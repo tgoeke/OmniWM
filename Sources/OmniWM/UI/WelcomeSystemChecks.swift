@@ -16,7 +16,7 @@ struct WelcomeSystemChecks: View {
             }
             row(
                 "Displays have separate Spaces",
-                detail: "Turn this on under Mission Control so OmniWM can manage windows. After changing it, log out of macOS and back in.",
+                detail: "Turn this on under Mission Control so OmniSpaceWM can manage windows. After changing it, log out of macOS and back in.",
                 status: spaces == .unavailable ? nil : spaces == .enabled,
                 destination: desktopSettingsURL
             )

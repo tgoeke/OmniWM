@@ -14,7 +14,7 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .changedOutsideOmniWM(paths):
-            "\(paths.joined(separator: ", ")) has changes OmniWM didn’t make. Review and replace it to continue."
+            "\(paths.joined(separator: ", ")) has changes OmniSpaceWM didn’t make. Review and replace it to continue."
         case let .unreadableTemplate(path):
             "The template \(path) can’t be read"
         case let .notText(path):
@@ -24,7 +24,7 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
         case let .unreadable(path, reason):
             "\(path) can’t be read: \(reason)"
         case let .blockedGhosttySelection(paths):
-            "\(paths.joined(separator: ", ")) sets a theme but is outside the folders OmniWM writes. Comment that line out yourself."
+            "\(paths.joined(separator: ", ")) sets a theme but is outside the folders OmniSpaceWM writes. Comment that line out yourself."
         }
     }
 }

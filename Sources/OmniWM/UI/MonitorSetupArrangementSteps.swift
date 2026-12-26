@@ -27,7 +27,7 @@ struct MonitorSetupMacOSArrangementStep: View {
         VStack(alignment: .leading, spacing: 20) {
             MonitorSetupExplanation(
                 title: "First, make a technical staircase",
-                text: "This macOS arrangement is intentionally different from your desk. It keeps OmniWM’s hidden windows from appearing on another display."
+                text: "This macOS arrangement is intentionally different from your desk. It keeps OmniSpaceWM’s hidden windows from appearing on another display."
             )
 
             MonitorSetupStaircaseIllustration(
@@ -38,7 +38,7 @@ struct MonitorSetupMacOSArrangementStep: View {
             MonitorSetupInstructionRow(
                 number: 1,
                 title: "Put your physically largest or widest display at the bottom",
-                detail: "OmniWM cannot measure physical screen size, so choose the display yourself."
+                detail: "OmniSpaceWM cannot measure physical screen size, so choose the display yourself."
             )
             MonitorSetupInstructionRow(
                 number: 2,
@@ -89,7 +89,7 @@ struct MonitorSetupMacOSArrangementStep: View {
                     Text("I arranged the displays like the staircase above")
                 }
                 .disabled(liveMonitors.count < 2)
-                .accessibilityHint("Confirms the physical size and corner placement that OmniWM cannot verify.")
+                .accessibilityHint("Confirms the physical size and corner placement that OmniSpaceWM cannot verify.")
             }
         }
     }
@@ -139,8 +139,8 @@ struct MonitorSetupPhysicalArrangementStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             MonitorSetupExplanation(
-                title: "Now show OmniWM where the displays really are",
-                text: "macOS keeps the technical staircase. In OmniWM, arrange the numbered tiles to match which display is left, right, above, or below on your desk."
+                title: "Now show OmniSpaceWM where the displays really are",
+                text: "macOS keeps the technical staircase. In OmniSpaceWM, arrange the numbered tiles to match which display is left, right, above, or below on your desk."
             )
 
             HStack(spacing: 12) {
@@ -154,7 +154,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
                     .accessibilityHidden(true)
                 MonitorSetupMapLabel(
                     icon: "display.2",
-                    title: "OmniWM",
+                    title: "OmniSpaceWM",
                     detail: "Your real desk"
                 )
             }
@@ -163,7 +163,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
             MonitorSetupCard {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("OmniWM routing arrangement")
+                        Text("OmniSpaceWM routing arrangement")
                             .font(.headline)
                         Text("Drag tiles, or use the arrow buttons below.")
                             .font(.caption)

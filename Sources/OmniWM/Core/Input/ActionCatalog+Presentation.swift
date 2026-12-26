@@ -116,7 +116,7 @@ extension ActionCatalog {
     }
 
     static var openWelcomeTitle: String {
-        "Welcome to OmniWM"
+        "Welcome to OmniSpaceWM"
     }
 
     private static var openCommunityActionSpec: ActionSpec {

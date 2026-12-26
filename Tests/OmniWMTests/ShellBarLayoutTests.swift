@@ -115,7 +115,7 @@ final class ShellBarLayoutTests: XCTestCase {
         XCTAssertNil(ShellConfig.resolve(shellDirectory: shell).barLane(of: "mine"))
         XCTAssertEqual(ShellBarLayout.title(of: "system-stats"), "System Stats")
         XCTAssertEqual(ShellBarLayout.title(of: "fx-lab"), "FX Lab")
-        XCTAssertEqual(ShellBarLayout.title(of: "omniwm"), "OmniWM")
+        XCTAssertEqual(ShellBarLayout.title(of: "omniwm"), "OmniSpaceWM")
     }
 
     func testOnlyMenuBarItemsStayAddableOnceTheyAreOnTheBar() throws {

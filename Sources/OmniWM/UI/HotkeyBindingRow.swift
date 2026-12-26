@@ -181,11 +181,11 @@ struct HotkeyBindingRow: View {
     private func failureMessage(for reason: HotkeyRegistrationFailureReason) -> String {
         switch reason {
         case .duplicateBinding:
-            return "Failed to register: this key combination is already assigned to another OmniWM command"
+            return "Failed to register: this key combination is already assigned to another OmniSpaceWM command"
         case .systemReserved:
             return "Failed to register: this key combination may be reserved by the system"
         case .eventTapUnavailable:
-            return "OmniWM could not capture input. If this continues, open Diagnostics to retry."
+            return "OmniSpaceWM could not capture input. If this continues, open Diagnostics to retry."
         }
     }
 

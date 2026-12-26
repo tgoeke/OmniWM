@@ -27,7 +27,7 @@ final class HostedSettingsTestWindow: NSWindow {
 
 @MainActor
 final class HostedSettingsWindowFixture {
-    let title = "OmniWM Settings"
+    let title = "OmniSpaceWM Settings"
     let minimumSize = CGSize(width: 760, height: 588)
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
     let controller: WMController

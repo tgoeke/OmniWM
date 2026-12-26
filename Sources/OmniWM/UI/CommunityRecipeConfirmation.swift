@@ -41,7 +41,7 @@ struct CommunityRecipeConfirmation: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 260)
-            Text("Its callbacks can change windows, run OmniWM actions and launch programs.")
+            Text("Its callbacks can change windows, run OmniSpaceWM actions and launch programs.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             HStack {

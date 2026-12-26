@@ -48,13 +48,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
             Presentation(
                 "Appearance",
                 "paintpalette",
-                "Choose how OmniWM looks and moves."
+                "Choose how OmniSpaceWM looks and moves."
             )
         case .appTheming:
             Presentation(
                 "App Theming",
                 "paintbrush.pointed",
-                "Apps update the moment OmniWM’s palette or macOS light and dark changes."
+                "Apps update the moment OmniSpaceWM’s palette or macOS light and dark changes."
             )
         case .styles:
             Presentation(
@@ -66,7 +66,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
             Presentation(
                 "Menu Bar",
                 "menubar.arrow.up.rectangle",
-                "Manage OmniWM’s status item and hidden menu-bar apps."
+                "Manage OmniSpaceWM’s status item and hidden menu-bar apps."
             )
         case .network:
             Presentation(

@@ -33,10 +33,10 @@ final class DiagnosticsRetentionTests: XCTestCase {
         let dir = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        _ = try write("omniwm-trace-1.log", in: dir)
-        _ = try write("omniwm-diagnostics-1.log", in: dir)
-        _ = try write("omniwm-crash-1.log", in: dir)
-        _ = try write("omniwm-performance-1.log", in: dir)
+        _ = try write("omnispacewm-trace-1.log", in: dir)
+        _ = try write("omnispacewm-diagnostics-1.log", in: dir)
+        _ = try write("omnispacewm-crash-1.log", in: dir)
+        _ = try write("omnispacewm-performance-1.log", in: dir)
         _ = try write("keep.txt", in: dir)
 
         DiagnosticsRetention.wipe(directory: dir)
@@ -48,13 +48,13 @@ final class DiagnosticsRetentionTests: XCTestCase {
         let dir = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        _ = try write("omniwm-trace-1.log", in: dir)
-        _ = try write("omniwm-diagnostics-1.log", in: dir)
-        _ = try write("omniwm-crash-1.log", in: dir)
+        _ = try write("omnispacewm-trace-1.log", in: dir)
+        _ = try write("omnispacewm-diagnostics-1.log", in: dir)
+        _ = try write("omnispacewm-crash-1.log", in: dir)
 
-        DiagnosticsRetention.wipe(directory: dir, prefixes: ["omniwm-diagnostics-", "omniwm-crash-"])
+        DiagnosticsRetention.wipe(directory: dir, prefixes: ["omnispacewm-diagnostics-", "omnispacewm-crash-"])
 
-        XCTAssertEqual(names(in: dir), ["omniwm-trace-1.log"])
+        XCTAssertEqual(names(in: dir), ["omnispacewm-trace-1.log"])
     }
 
     func testWipeKeepingNewestRetainsMostRecentCaptures() throws {
@@ -62,7 +62,7 @@ final class DiagnosticsRetentionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         var urls: [URL] = []
         for index in 0 ..< 8 {
-            let url = try write("omniwm-performance-\(index).log", in: dir)
+            let url = try write("omnispacewm-performance-\(index).log", in: dir)
             try FileManager.default.setAttributes(
                 [.modificationDate: Date(timeIntervalSince1970: 1000 + Double(index))],
                 ofItemAtPath: url.path
@@ -72,13 +72,13 @@ final class DiagnosticsRetentionTests: XCTestCase {
 
         DiagnosticsRetention.wipe(
             directory: dir,
-            prefixes: ["omniwm-performance-"],
+            prefixes: ["omnispacewm-performance-"],
             keepingNewest: 3
         )
 
         XCTAssertEqual(
             names(in: dir),
-            ["omniwm-performance-5.log", "omniwm-performance-6.log", "omniwm-performance-7.log"]
+            ["omnispacewm-performance-5.log", "omnispacewm-performance-6.log", "omnispacewm-performance-7.log"]
         )
     }
 
@@ -86,12 +86,12 @@ final class DiagnosticsRetentionTests: XCTestCase {
         let dir = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        _ = try write("omniwm-diagnostics-old.log", in: dir)
-        let keep = try write("omniwm-diagnostics-new.log", in: dir)
+        _ = try write("omnispacewm-diagnostics-old.log", in: dir)
+        let keep = try write("omnispacewm-diagnostics-new.log", in: dir)
 
-        DiagnosticsRetention.wipe(directory: dir, prefixes: ["omniwm-diagnostics-"], except: [keep])
+        DiagnosticsRetention.wipe(directory: dir, prefixes: ["omnispacewm-diagnostics-"], except: [keep])
 
-        XCTAssertEqual(names(in: dir), ["omniwm-diagnostics-new.log"])
+        XCTAssertEqual(names(in: dir), ["omnispacewm-diagnostics-new.log"])
     }
 
     func testStaleTemporaryCleanupIsNarrowAndAgeBounded() throws {
@@ -99,11 +99,11 @@ final class DiagnosticsRetentionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let now = Date()
         let lifetime = DiagnosticsRetention.temporaryLifetime
-        let staleTrace = try write(".omniwm-trace-old.tmp", in: dir)
-        let stalePerformance = try write(".omniwm-performance-old.tmp", in: dir)
-        let recentTrace = try write(".omniwm-trace-recent.tmp", in: dir)
+        let staleTrace = try write(".omnispacewm-trace-old.tmp", in: dir)
+        let stalePerformance = try write(".omnispacewm-performance-old.tmp", in: dir)
+        let recentTrace = try write(".omnispacewm-trace-recent.tmp", in: dir)
         let unrelatedHidden = try write(".omniwm-other-old.tmp", in: dir)
-        let visibleTemporary = try write("omniwm-trace-old.tmp", in: dir)
+        let visibleTemporary = try write("omnispacewm-trace-old.tmp", in: dir)
         for url in [staleTrace, stalePerformance, unrelatedHidden, visibleTemporary] {
             try setModified(now.addingTimeInterval(-2 * lifetime), for: url)
         }
@@ -114,9 +114,9 @@ final class DiagnosticsRetentionTests: XCTestCase {
         XCTAssertEqual(
             names(in: dir),
             [
+                ".omnispacewm-trace-recent.tmp",
                 ".omniwm-other-old.tmp",
-                ".omniwm-trace-recent.tmp",
-                "omniwm-trace-old.tmp"
+                "omnispacewm-trace-old.tmp"
             ]
         )
     }

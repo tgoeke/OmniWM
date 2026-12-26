@@ -139,7 +139,7 @@ enum SystemAPIProbes {
         var assertionID: IOPMAssertionID = 0
         let createResult = IOPMAssertionCreateWithDescription(
             kIOPMAssertPreventUserIdleDisplaySleep as CFString,
-            "OmniWM probe" as CFString,
+            "OmniSpaceWM probe" as CFString,
             nil, nil, nil, 1, nil,
             &assertionID
         )

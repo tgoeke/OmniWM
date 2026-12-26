@@ -141,7 +141,7 @@ actor TraceCaptureFileWriter {
         let url = try writePartial(session: session, recorders: recorders)
         DiagnosticsRetention.wipe(
             directory: diagnosticsDirectory,
-            prefixes: ["omniwm-trace-"],
+            prefixes: ["omnispacewm-trace-"],
             except: [url]
         )
         return url
@@ -173,7 +173,7 @@ actor TraceCaptureFileWriter {
         automaticEvidence: String,
         endReport: String
     ) throws -> URL {
-        let filename = "omniwm-trace-\(milliseconds(session.startedAt))-\(milliseconds(endedAt)).log"
+        let filename = "omnispacewm-trace-\(milliseconds(session.startedAt))-\(milliseconds(endedAt)).log"
         let url = diagnosticsDirectory.appendingPathComponent(filename, isDirectory: false)
         try writeAtomically(to: url) { sink in
             try writeCapture(
@@ -202,14 +202,14 @@ actor TraceCaptureFileWriter {
         processResourceDelta: ProcessResourceDelta?,
         endReport: String
     ) throws -> URL {
-        let filename = "omniwm-performance-\(milliseconds(session.startedAt))-\(milliseconds(endedAt)).log"
+        let filename = "omnispacewm-performance-\(milliseconds(session.startedAt))-\(milliseconds(endedAt)).log"
         let url = diagnosticsDirectory.appendingPathComponent(filename, isDirectory: false)
-        try writeAtomically(to: url, temporaryPrefix: ".omniwm-performance-") { sink in
+        try writeAtomically(to: url, temporaryPrefix: ".omnispacewm-performance-") { sink in
             let writer = BoundedTraceWriter(sink: sink, reservedTailBytes: 0)
-            _ = writer.appendLine("== OmniWM Performance Capture ==")
+            _ = writer.appendLine("== OmniSpaceWM Performance Capture ==")
             _ = writer.appendLine("startedAt=\(session.startedAt.ISO8601Format())")
             _ = writer.appendLine("endedAt=\(endedAt.ISO8601Format())")
-            _ = writer.appendLine("scope=OmniWM process CPU; WindowServer and GPU require external profiling")
+            _ = writer.appendLine("scope=OmniSpaceWM process CPU; WindowServer and GPU require external profiling")
             _ = writer.appendLine("detailedRecorders=disabled partialWrites=disabled automaticAXEvidence=disabled")
             _ = writer.appendLine("")
             _ = writer.appendLine("== Process Resource Delta ==")
@@ -234,7 +234,7 @@ actor TraceCaptureFileWriter {
         }
         DiagnosticsRetention.wipe(
             directory: diagnosticsDirectory,
-            prefixes: ["omniwm-performance-"],
+            prefixes: ["omnispacewm-performance-"],
             except: [url],
             keepingNewest: Self.retainedPerformanceCaptures
         )
@@ -280,7 +280,7 @@ actor TraceCaptureFileWriter {
             }
         }
 
-        _ = append("== OmniWM Trace Capture ==")
+        _ = append("== OmniSpaceWM Trace Capture ==")
         _ = append("startedAt=\(session.startedAt.ISO8601Format())")
         _ = append(finalReport.map { "endedAt=\($0.endedAt.ISO8601Format())" } ?? "status=in-progress (partial)")
         _ = append("")
@@ -302,7 +302,7 @@ actor TraceCaptureFileWriter {
 
     private func writeAtomically(
         to destination: URL,
-        temporaryPrefix: String = ".omniwm-trace-",
+        temporaryPrefix: String = ".omnispacewm-trace-",
         body: (TraceByteSink) throws -> Void
     ) throws {
         let fileManager = FileManager.default
@@ -335,7 +335,7 @@ actor TraceCaptureFileWriter {
     }
 
     private func partialFilename(startedAt: Date) -> String {
-        "omniwm-trace-\(milliseconds(startedAt)).partial.log"
+        "omnispacewm-trace-\(milliseconds(startedAt)).partial.log"
     }
 
     private func milliseconds(_ date: Date) -> Int {

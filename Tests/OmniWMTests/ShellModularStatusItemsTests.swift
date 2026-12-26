@@ -115,7 +115,7 @@ final class ShellModularStatusItemsTests: XCTestCase {
         XCTAssertEqual(ShellRequest(words: action + ["menu"]), styled)
         XCTAssertNil(ShellRequest(words: action + ["auto"]))
         XCTAssertNil(ShellRequest(words: action + ["unknown"]))
-        XCTAssertEqual(ShellWidgetSettingsModel.title("menu", for: "clickMode"), "OmniWM")
+        XCTAssertEqual(ShellWidgetSettingsModel.title("menu", for: "clickMode"), "OmniSpaceWM")
         XCTAssertEqual(ShellWidgetSettingsModel.title("native", for: "clickMode"), "Native")
         XCTAssertEqual(ShellWidgetSettingsModel.title("menu"), "Menu")
     }

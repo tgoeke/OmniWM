@@ -13,7 +13,7 @@ final class PayloadlessCommandDomainTests: XCTestCase {
         try assertSpec(
             command: .fullscreen(.managed),
             id: "toggleFullscreen",
-            title: "Toggle OmniWM Fullscreen",
+            title: "Toggle OmniSpaceWM Fullscreen",
             binding: KeyBinding(keyCode: UInt32(kVK_Return), modifiers: UInt32(optionKey)),
             ipcName: .fullscreen(.managed)
         )

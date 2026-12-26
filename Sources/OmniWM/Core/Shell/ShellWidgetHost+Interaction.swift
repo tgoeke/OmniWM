@@ -101,7 +101,7 @@ extension ShellWidgetHost {
                 state,
                 ShellScriptFailure(
                     kind: .runtime,
-                    message: "onClick command is not an omniwmctl, shell or volume command"
+                    message: "onClick command is not an osctl, shell or volume command"
                 )
             )
             return

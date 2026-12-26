@@ -17,7 +17,7 @@ enum ConfigScriptWidgetCommandAdmission: Equatable {
         switch self {
         case .accepted: nil
         case .paused: "OmniShell is paused"
-        case .disabled: "OmniWM is disabled"
+        case .disabled: "OmniSpaceWM is disabled"
         case .overview: "Overview is open"
         case .unavailable: "Flex is unavailable"
         case .notExported: "the command is not exported to widgets"

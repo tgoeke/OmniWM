@@ -49,7 +49,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
 
         presenter.present(
-            title: "OmniWM Settings",
+            title: "OmniSpaceWM Settings",
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             contentSize: NSSize(width: 1040, height: 792),
             minSize: NSSize(width: 760, height: 560),

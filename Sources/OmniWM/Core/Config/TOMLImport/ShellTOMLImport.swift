@@ -67,7 +67,7 @@ enum ShellTOMLImport {
             let files = tomlFiles(in: widget).map(\.lastPathComponent)
             guard !files.isEmpty else { continue }
             found.append(
-                "Widget \(widget.lastPathComponent) still has \(files.joined(separator: ", ")), which OmniWM no longer reads."
+                "Widget \(widget.lastPathComponent) still has \(files.joined(separator: ", ")), which OmniSpaceWM no longer reads."
             )
         }
         return found

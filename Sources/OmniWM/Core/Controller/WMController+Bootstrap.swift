@@ -207,7 +207,7 @@ extension WMController {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = "Enable “Displays have separate Spaces”"
-            alert.informativeText = "OmniWM requires the macOS setting “Displays have separate Spaces.” Turn it on in System Settings > Desktop & Dock > Mission Control, then log out and back in. Window management stays paused until it is enabled."
+            alert.informativeText = "OmniSpaceWM requires the macOS setting “Displays have separate Spaces.” Turn it on in System Settings > Desktop & Dock > Mission Control, then log out and back in. Window management stays paused until it is enabled."
             alert.addButton(withTitle: "OK")
             _ = alert.runModal()
         }

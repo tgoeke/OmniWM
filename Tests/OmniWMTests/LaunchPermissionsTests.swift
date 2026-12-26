@@ -83,7 +83,7 @@ final class LaunchPermissionsTests: XCTestCase {
 
         state.screenRecordingGranted = true
         model.refresh()
-        XCTAssertEqual(model.primaryActionTitle, "Start OmniWM")
+        XCTAssertEqual(model.primaryActionTitle, "Start OmniSpaceWM")
     }
 
     func testConfirmStartPersistsDeclineOnlyOnceRequiredPermissionsAreGranted() {

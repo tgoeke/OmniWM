@@ -40,7 +40,7 @@ final class DiagnosticsCaptureTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         for index in 1 ... 7 {
-            let url = directory.appendingPathComponent("omniwm-crash-\(index).log", isDirectory: false)
+            let url = directory.appendingPathComponent("omnispacewm-crash-\(index).log", isDirectory: false)
             try "kind=fatal\nreason=boom\(index)\n".write(to: url, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes(
                 [.modificationDate: Date(timeIntervalSince1970: Double(1000 + index))],
@@ -50,7 +50,7 @@ final class DiagnosticsCaptureTests: XCTestCase {
 
         let pending = FatalCapture.consumePending(directory: directory)
         XCTAssertEqual(pending?.reason, "boom7")
-        XCTAssertEqual(pending?.url.lastPathComponent, "omniwm-crash-7.log")
+        XCTAssertEqual(pending?.url.lastPathComponent, "omnispacewm-crash-7.log")
         XCTAssertTrue(FileManager.default.fileExists(atPath: pending?.url.path ?? ""))
 
         let remaining = try FileManager.default

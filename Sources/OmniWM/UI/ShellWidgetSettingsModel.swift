@@ -48,7 +48,7 @@ enum ShellWidgetSettingsModel {
 
     static func title(_ value: String, for option: String? = nil) -> String {
         if option == "clickMode", let mode = StatusItemClickMode(rawValue: value) {
-            return mode == .menu ? "OmniWM" : "Native"
+            return mode == .menu ? "OmniSpaceWM" : "Native"
         }
         return titles[value] ?? ShellBarLayout.widgetTitle(value)
     }

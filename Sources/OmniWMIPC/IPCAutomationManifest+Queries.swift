@@ -81,7 +81,7 @@ extension IPCAutomationManifest {
         ),
         IPCQueryDescriptor(
             name: .apps,
-            summary: "Return the managed app summary used by OmniWM surfaces."
+            summary: "Return the managed app summary used by OmniSpaceWM surfaces."
         ),
         IPCQueryDescriptor(
             name: .metrics,
@@ -93,7 +93,7 @@ extension IPCAutomationManifest {
         ),
         IPCQueryDescriptor(
             name: .windows,
-            summary: "Return managed OmniWM windows only.",
+            summary: "Return managed OmniSpaceWM windows only.",
             selectors: [
                 .init(name: .window, summary: "Filter by a session-scoped opaque window id."),
                 .init(name: .workspace, summary: "Filter by workspace raw name, display name, or id."),

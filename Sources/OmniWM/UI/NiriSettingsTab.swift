@@ -456,7 +456,7 @@ private struct NiriKeptSizesSettingsSection: View {
                 .settingsField(.niriKeepExistingWindowWidth)
 
             SettingsCaption(
-                "A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip."
+                "A window already open when OmniSpaceWM first tiles it keeps its width in a horizontal strip or height in a vertical strip."
             )
 
             Toggle("Keep Size When Pulling Out or Gathering", isOn: Bindable(settings.niri).keepSizeOnUnstack)

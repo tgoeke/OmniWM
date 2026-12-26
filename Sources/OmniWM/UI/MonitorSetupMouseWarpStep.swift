@@ -12,7 +12,7 @@ struct MonitorSetupMouseWarpStep: View {
         VStack(alignment: .leading, spacing: 20) {
             MonitorSetupExplanation(
                 title: "Let the pointer follow your real desk",
-                text: "The macOS staircase leaves only corner contact between displays. Mouse Warp uses your OmniWM arrangement to move the pointer across the matching display edge."
+                text: "The macOS staircase leaves only corner contact between displays. Mouse Warp uses your OmniSpaceWM arrangement to move the pointer across the matching display edge."
             )
 
             MonitorSetupMouseWarpIllustration(
@@ -29,7 +29,7 @@ struct MonitorSetupMouseWarpStep: View {
                 .settingsField(.mouseWarpEnabled)
 
                 Text(
-                    "When the pointer reaches a display edge, OmniWM moves it to the matching edge of the neighboring display."
+                    "When the pointer reaches a display edge, OmniSpaceWM moves it to the matching edge of the neighboring display."
                 )
                 .font(.callout)
                 .foregroundStyle(.secondary)

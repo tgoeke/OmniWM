@@ -152,7 +152,7 @@ extension IPCAutomationManifest {
         ),
         .init(
             flag: "--scratchpad",
-            summary: "Join matching windows to a scratchpad slot from 1 to 10 when OmniWM starts managing them. Cannot be combined with --assign-to-workspace or --layout tile.",
+            summary: "Join matching windows to a scratchpad slot from 1 to 10 when OmniSpaceWM starts managing them. Cannot be combined with --assign-to-workspace or --layout tile.",
             valuePlaceholder: "<1-10>"
         ),
         .init(

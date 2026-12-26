@@ -42,7 +42,7 @@ extension WMController {
             throw .init(row: 1, reason: "the request belongs to an earlier session")
         }
         if let automationRefusal {
-            let reason = automationRefusal == .ignoredOverview ? "Overview is open" : "OmniWM is disabled"
+            let reason = automationRefusal == .ignoredOverview ? "Overview is open" : "OmniSpaceWM is disabled"
             throw .init(row: 1, reason: reason)
         }
         guard let engine = niriEngine else { throw .init(row: 1, reason: "a Niri layout is required") }

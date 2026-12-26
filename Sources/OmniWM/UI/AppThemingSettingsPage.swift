@@ -50,7 +50,7 @@ struct AppThemingSettingsPage: View {
                 )
                 HStack {
                     SettingsCaption(
-                        "Apps update the moment OmniWM’s palette or macOS light and dark changes."
+                        "Apps update the moment OmniSpaceWM’s palette or macOS light and dark changes."
                     )
                     Spacer()
                     if service?.isRunning == true { ProgressView().controlSize(.small) }
@@ -68,7 +68,7 @@ struct AppThemingSettingsPage: View {
                 Text("Apps")
             } footer: {
                 SettingsCaption(
-                    "Nothing is on until you turn it on. OmniWM only writes the files listed here, and asks before it changes an app’s own settings file."
+                    "Nothing is on until you turn it on. OmniSpaceWM only writes the files listed here, and asks before it changes an app’s own settings file."
                 )
             }
             AppThemingCustomSection(
@@ -203,7 +203,7 @@ struct AppThemingSettingsPage: View {
         case let .unreadable(path):
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("OmniWM can’t read this Ghostty config, so it can’t tell which theme Ghostty uses")
+                    Text("OmniSpaceWM can’t read this Ghostty config, so it can’t tell which theme Ghostty uses")
                         .font(.caption)
                     Text(verbatim: path).font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
@@ -254,9 +254,9 @@ struct AppThemingSettingsPage: View {
                 }
             }
             SettingsCaption(
-                "Add the base16-nvim plugin to your plugin list and the setup line to your init.lua. OmniWM never edits your Neovim config; it signals running Neovim instances to reload the module."
+                "Add the base16-nvim plugin to your plugin list and the setup line to your init.lua. OmniSpaceWM never edits your Neovim config; it signals running Neovim instances to reload the module."
             )
-            Link("App Theming guide", destination: AppThemeNeovim.guideURL)
+            Link("OmniWM’s App Theming guide", destination: AppThemeNeovim.guideURL)
                 .font(.caption)
         }
     }
@@ -281,7 +281,7 @@ extension AppThemingSettingsPage {
                 }
                 review = AppThemingReview(
                     title: "Turn On \(app.name)",
-                    message: "OmniWM will change these existing files and keep them updated when the palette changes.",
+                    message: "OmniSpaceWM will change these existing files and keep them updated when the palette changes.",
                     confirmTitle: "Back Up and Turn On",
                     changes: changes
                 ) { [controller] in controller.turnOnAppTheme(app, approving: changes) }
@@ -297,7 +297,7 @@ extension AppThemingSettingsPage {
                 let changes = try result.get()
                 review = AppThemingReview(
                     title: "Replace Changed Files",
-                    message: "These files have changes OmniWM didn’t make. Replacing them keeps a backup of each.",
+                    message: "These files have changes OmniSpaceWM didn’t make. Replacing them keeps a backup of each.",
                     confirmTitle: "Back Up and Replace",
                     changes: changes
                 ) { [service] in service?.confirm(changes, reloading: target.id) }
@@ -325,8 +325,8 @@ extension AppThemingSettingsPage {
                     return
                 }
                 review = AppThemingReview(
-                    title: "Select the OmniWM Themes in Ghostty",
-                    message: "Ghostty reads each of these files in turn, and the last theme line wins. OmniWM will select its themes and comment out every other theme line.",
+                    title: "Select the OmniSpaceWM Themes in Ghostty",
+                    message: "Ghostty reads each of these files in turn, and the last theme line wins. OmniSpaceWM will select its themes and comment out every other theme line.",
                     confirmTitle: "Back Up and Change",
                     changes: changes
                 ) { [service] in service?.applyGhosttySelection(changes) }

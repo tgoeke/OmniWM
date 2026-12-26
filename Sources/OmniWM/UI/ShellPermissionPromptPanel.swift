@@ -50,7 +50,7 @@ final class ShellPermissionPromptPanel {
             answer(allowed)
         }
         let content = NSHostingView(rootView: view)
-        panel.title = "OmniWM"
+        panel.title = "OmniSpaceWM"
         panel.contentView = content
         panel.setContentSize(content.fittingSize)
         panel.isReleasedWhenClosed = false
@@ -86,7 +86,7 @@ struct ShellPermissionPromptView: View {
                 }
             }
             SettingsCaption(
-                "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
+                "OmniSpaceWM remembers your choice. You can change it in Settings › Network & Permissions."
             )
             HStack {
                 Spacer()

@@ -113,7 +113,10 @@ final class LyricsControllerTests: XCTestCase {
             URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery,
             "track_name=Rock%20%26%20Roll%20%2B%20You&artist_name=A%3DB&duration=201"
         )
-        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "OmniWM (https://github.com/OmniNull/OmniWM)")
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "User-Agent"),
+            "OmniSpaceWM (https://github.com/tgoeke/OmniSpaceWM)"
+        )
 
         var media = ShellMedia()
         XCTAssertNil(ShellLyricsTrack(media))

@@ -36,7 +36,7 @@ import XCTest
                     ),
                     (
                         .tour, [
-                            "Try OmniWM",
+                            "Try OmniSpaceWM",
                             WelcomeFeature.quakeTerminal.title,
                             WelcomeFeature.barMenus.actionTitle,
                             HotkeySettingsDisplayModel.displayString(for: configuredTrigger)

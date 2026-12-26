@@ -44,7 +44,7 @@ extension WMController {
         }
         switch automationRefusal {
         case .ignoredOverview: return ConfigScriptDispatchRefusal(reason: "Overview is open")
-        case .some: return ConfigScriptDispatchRefusal(reason: "OmniWM is disabled")
+        case .some: return ConfigScriptDispatchRefusal(reason: "OmniSpaceWM is disabled")
         case nil: return nil
         }
     }

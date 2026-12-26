@@ -23,11 +23,11 @@ final class FootQuickAccessTerminal {
             case .notInstalled:
                 "foot for macOS is not installed or is incomplete. Install foot 1.28.0-macos.8 or newer, or choose another terminal."
             case .socketPathTooLong:
-                "The socket path for foot's server is longer than 103 bytes. Set OMNIWM_SOCKET to a shorter path and restart OmniWM."
+                "The socket path for foot's server is longer than 103 bytes. Set OMNIWM_SOCKET to a shorter path and restart OmniSpaceWM."
             case .socketUnavailable:
-                "OmniWM could not prepare a private socket for foot's server."
+                "OmniSpaceWM could not prepare a private socket for foot's server."
             case .launchFailed:
-                "OmniWM could not start foot's server."
+                "OmniSpaceWM could not start foot's server."
             case .starting:
                 "foot's server is starting. Press the Quake Terminal shortcut again in a moment."
             case .serverUnavailable:
@@ -35,9 +35,9 @@ final class FootQuickAccessTerminal {
             case .commandRejected:
                 "foot did not accept the Quake Terminal command. Update foot for macOS to 1.28.0-macos.8 or newer."
             case .noReply:
-                "foot's server did not reply. OmniWM left it running."
+                "foot's server did not reply. OmniSpaceWM left it running."
             case .displayUnavailable:
-                "OmniWM could not find a display area for foot's Quake terminal."
+                "OmniSpaceWM could not find a display area for foot's Quake terminal."
             case let .serverExited(status):
                 "foot's server exited with status \(status)."
             }

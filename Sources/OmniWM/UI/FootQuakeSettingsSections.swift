@@ -19,7 +19,7 @@ struct FootQuakeSettingsSections: View {
                 SettingsCaption("Changes apply the next time foot is shown.")
 
                 SettingsCaption(
-                    "Turning an override off returns that setting to foot.ini as loaded when OmniWM started foot's server."
+                    "Turning an override off returns that setting to foot.ini as loaded when OmniSpaceWM started foot's server."
                 )
             }
             .id("foot Placement")

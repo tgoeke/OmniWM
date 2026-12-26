@@ -161,7 +161,7 @@ final class SettingsFilePersistenceTests: XCTestCase {
         XCTAssertEqual(
             reason,
             "The settings symlink at \(linkURL.path) points to a missing file; "
-                + "create its target or replace the symlink, then restart OmniWM."
+                + "create its target or replace the symlink, then restart OmniSpaceWM."
         )
         XCTAssertEqual(outcome.export, SettingsExport.defaults())
         XCTAssertTrue(persistence.settingsWritesBlocked)

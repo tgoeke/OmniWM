@@ -1030,7 +1030,7 @@ private final class StatusMenuPanelFixture {
         host.submenuScrollView?.documentView?.layoutSubtreeIfNeeded()
     }
 
-    static let footerRowsLeftByShowOnlyBranchRows = ["Quit OmniWM"]
+    static let footerRowsLeftByShowOnlyBranchRows = ["Quit OmniSpaceWM"]
 
     func showOnlyBranchRows() {
         model.settings.statusMenu.showControls = false

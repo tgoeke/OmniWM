@@ -60,14 +60,17 @@ struct ShellStyleManifest: Equatable, Sendable {
         let format = try Self.integer(table["format"], key: "format")
         guard format == Self.format else {
             throw Self
-                .failure(format > Self.format ? "needs a newer version of OmniWM" : "format must be \(Self.format)")
+                .failure(
+                    format > Self
+                        .format ? "needs a newer version of OmniSpaceWM" : "format must be \(Self.format)"
+                )
         }
         if let key = table.keys.sorted().first(where: { !Self.keys.contains($0) }) {
             throw Self.failure("unknown key \(key)")
         }
         let api = try Self.integer(table["api"], key: "api")
         guard api == Self.api else {
-            throw Self.failure("was made for style API \(api); this OmniWM supports style API \(Self.api)")
+            throw Self.failure("was made for style API \(api); this OmniSpaceWM supports style API \(Self.api)")
         }
         name = try Self.string(table["name"], key: "name")
         guard ShellConfig.isName(name) else { throw Self.failure("name must be a folder name") }

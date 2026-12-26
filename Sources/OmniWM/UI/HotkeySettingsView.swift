@@ -259,7 +259,7 @@ struct HotkeySettingsView: View {
             Button("Cancel", role: .cancel) {}
                 .id("Cancel")
         } message: {
-            Text("All hotkey bindings will be restored to OmniWM defaults.")
+            Text("All hotkey bindings will be restored to OmniSpaceWM defaults.")
         }
     }
 

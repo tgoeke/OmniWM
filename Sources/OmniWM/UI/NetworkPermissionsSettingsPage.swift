@@ -82,7 +82,7 @@ struct NetworkPermissionsSettingsPage: View {
         let names = keys.map(\.rawValue).formatted(.list(type: .and))
         return Section {
             Label(
-                "Your organization’s policy for OmniWM has invalid values for \(names). OmniWM applies the most restrictive setting until the policy is fixed.",
+                "Your organization’s policy for OmniSpaceWM has invalid values for \(names). OmniSpaceWM applies the most restrictive setting until the policy is fixed.",
                 systemImage: "exclamationmark.triangle.fill"
             )
             .foregroundStyle(.red)
@@ -97,7 +97,7 @@ struct NetworkPermissionsSettingsPage: View {
                 SettingsCaption("No installed widget declares a network server.")
             } else {
                 SettingsCaption(
-                    "Widgets can reach only the servers they declare. OmniWM asks the first time a widget connects to a server you haven’t decided on. Changes take effect on the widget’s next request."
+                    "Widgets can reach only the servers they declare. OmniSpaceWM asks the first time a widget connects to a server you haven’t decided on. Changes take effect on the widget’s next request."
                 )
             }
         } header: {
@@ -126,7 +126,7 @@ struct NetworkPermissionsSettingsPage: View {
                 ManagedSettingLabel()
             }
             SettingsCaption(
-                "A program runs as you, with full access to your files and network. OmniWM asks before it first runs and again whenever it changes."
+                "A program runs as you, with full access to your files and network. OmniSpaceWM asks before it first runs and again whenever it changes."
             )
         }
         .id(NetworkPermissionsPage.programsAnchor)
@@ -138,7 +138,7 @@ struct NetworkPermissionsSettingsPage: View {
                 NetworkPermissionsLinkRow(row: row, permissions: settings.shellPermissions)
             }
             SettingsCaption(
-                "Widgets and styles from Community or GitHub open web pages and app links when you click them. OmniWM asks before one opens a link any other way."
+                "Widgets and styles from Community or GitHub open web pages and app links when you click them. OmniSpaceWM asks before one opens a link any other way."
             )
         }
     }

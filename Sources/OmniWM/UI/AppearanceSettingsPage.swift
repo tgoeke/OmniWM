@@ -79,7 +79,7 @@ struct AppearanceSettingsPage: View {
                 SettingsCaption(
                     controller.motionPolicy.systemReducesMotion
                         ? "Off while macOS Reduce Motion is on."
-                        : "Turns OmniWM-authored animations on or off live without relaunching."
+                        : "Turns OmniSpaceWM-authored animations on or off live without relaunching."
                 )
 
                 Toggle("Slide Workspace Switches", isOn: $settings.slideWorkspaceSwitches)
@@ -87,7 +87,7 @@ struct AppearanceSettingsPage: View {
                     .disabled(!controller.motionPolicy.animationsEnabled)
                     .settingsField(.generalSlideWorkspaceSwitches)
                 SettingsCaption(
-                    "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
+                    "Workspace switches from shortcuts, the command palette and osctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
                 Picker("Slide Direction", selection: $settings.workspaceSlideDirection) {

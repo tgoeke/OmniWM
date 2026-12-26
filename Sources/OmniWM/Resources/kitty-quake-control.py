@@ -29,63 +29,63 @@ def reject(message):
 
 def number(value, name):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        reject("Invalid OmniWM Kitty " + name)
+        reject("Invalid OmniSpaceWM Kitty " + name)
     return float(value)
 
 
 def rectangle(value, name):
     if not isinstance(value, dict) or set(value) != {"x", "y", "width", "height"}:
-        reject("Invalid OmniWM Kitty " + name)
+        reject("Invalid OmniSpaceWM Kitty " + name)
     result = {key: number(value[key], name + "." + key) for key in value}
     if result["width"] <= 0 or result["height"] <= 0:
-        reject("Empty OmniWM Kitty " + name)
+        reject("Empty OmniSpaceWM Kitty " + name)
     return result
 
 
 def request_for(args):
     if len(args) != 2:
-        reject("Expected one OmniWM Kitty control request")
+        reject("Expected one OmniSpaceWM Kitty control request")
     try:
         request = json.loads(args[1])
     except (TypeError, ValueError):
-        reject("Invalid OmniWM Kitty control JSON")
+        reject("Invalid OmniSpaceWM Kitty control JSON")
     if not isinstance(request, dict) or not {"operation", "settings", "screen"} <= set(request) or set(request) - {
         "operation", "settings", "screen", "barBottom"
     }:
-        reject("Invalid OmniWM Kitty control request")
+        reject("Invalid OmniSpaceWM Kitty control request")
     request.setdefault("barBottom", None)
     if request["operation"] not in ("toggle", "apply"):
-        reject("Invalid OmniWM Kitty operation")
+        reject("Invalid OmniSpaceWM Kitty operation")
     settings = request["settings"]
     if not isinstance(settings, dict) or set(settings) - {"autoHide", "opacity", "placement"}:
-        reject("Invalid OmniWM Kitty settings")
+        reject("Invalid OmniSpaceWM Kitty settings")
     for key in ("autoHide", "opacity", "placement"):
         settings.setdefault(key, None)
     if settings["autoHide"] is not None and not isinstance(settings["autoHide"], bool):
-        reject("Invalid OmniWM Kitty auto-hide value")
+        reject("Invalid OmniSpaceWM Kitty auto-hide value")
     if settings["opacity"] is not None:
         opacity = number(settings["opacity"], "opacity")
         if not 0 <= opacity <= 1:
-            reject("OmniWM Kitty opacity must be between zero and one")
+            reject("OmniSpaceWM Kitty opacity must be between zero and one")
         settings["opacity"] = opacity
     placement = settings["placement"]
     if placement is not None:
         if not isinstance(placement, dict) or set(placement) != {"position", "widthPercent", "heightPercent"}:
-            reject("Invalid OmniWM Kitty placement")
+            reject("Invalid OmniSpaceWM Kitty placement")
         if placement["position"] not in ("top", "bottom", "left", "right", "center"):
-            reject("Invalid OmniWM Kitty position")
+            reject("Invalid OmniSpaceWM Kitty position")
         for key in ("widthPercent", "heightPercent"):
             placement[key] = number(placement[key], key)
             if not 0 < placement[key] <= 100:
-                reject("OmniWM Kitty dimensions must be above zero and at most one hundred percent")
+                reject("OmniSpaceWM Kitty dimensions must be above zero and at most one hundred percent")
     screen = request["screen"]
     if not isinstance(screen, dict) or set(screen) != {"frame", "visibleFrame", "scale"}:
-        reject("Invalid OmniWM Kitty screen")
+        reject("Invalid OmniSpaceWM Kitty screen")
     screen["frame"] = rectangle(screen["frame"], "screen frame")
     screen["visibleFrame"] = rectangle(screen["visibleFrame"], "visible frame")
     screen["scale"] = number(screen["scale"], "screen scale")
     if not 0 < screen["scale"] < 24:
-        reject("Invalid OmniWM Kitty screen scale")
+        reject("Invalid OmniSpaceWM Kitty screen scale")
     if request["barBottom"] is not None:
         request["barBottom"] = number(request["barBottom"], "bar bottom")
     return request
@@ -101,13 +101,13 @@ def select_panel(boss):
                 reject("Kitty's Quake panel has no native configuration")
             panels.append((window_id, metrics, dict(config)))
     if len(panels) != 1:
-        reject("Expected exactly one OmniWM Kitty Quake panel")
+        reject("Expected exactly one OmniSpaceWM Kitty Quake panel")
     return panels[0]
 
 
 def integer(value):
     if not math.isfinite(value) or not -(2**31) <= value <= 2**31 - 1:
-        reject("OmniWM Kitty geometry is outside native integer bounds")
+        reject("OmniSpaceWM Kitty geometry is outside native integer bounds")
     return int(value)
 
 

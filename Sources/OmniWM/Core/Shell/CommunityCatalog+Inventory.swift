@@ -102,7 +102,7 @@ extension CommunityCatalog {
         case let .catalog(package):
             let supported = package.kind == .style ? ShellStyleManifest.api : CatalogPackage.defaultAPI
             if package.api != supported {
-                return "Made for package API \(package.api); this OmniWM supports \(supported)"
+                return "Made for package API \(package.api); this OmniSpaceWM supports \(supported)"
             }
             minimum = package.minOmniWM
         case let .style(offer):

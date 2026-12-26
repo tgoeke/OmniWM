@@ -21,7 +21,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertTrue(fixture.reloadedRuntimeState().welcomePresented)
         XCTAssertEqual(try fixture.view().reason, .firstRun)
         XCTAssertEqual(WelcomeReason.firstRun.primaryActionTitle, "Get Started")
-        XCTAssertEqual(window.title, "Welcome to OmniWM")
+        XCTAssertEqual(window.title, "Welcome to OmniSpaceWM")
         XCTAssertEqual(window.styleMask, [.titled, .closable, .resizable])
         XCTAssertEqual(window.collectionBehavior, [.moveToActiveSpace])
         XCTAssertEqual(window.contentMinSize, WelcomeView.minimumSize)
@@ -359,7 +359,7 @@ final class WelcomePresentationTests: XCTestCase {
             content(.commandPalette, bindings),
             WelcomeFeatureContent(
                 shortcut: .assigned(palette),
-                detail: "Search windows, apps, files, the clipboard, app menus and OmniWM commands. Press \(palette) to try it now."
+                detail: "Search windows, apps, files, the clipboard, app menus and OmniSpaceWM commands. Press \(palette) to try it now."
             )
         )
         XCTAssertEqual(
@@ -398,7 +398,7 @@ final class WelcomePresentationTests: XCTestCase {
                 content(.commandPalette, bindings),
                 WelcomeFeatureContent(
                     shortcut: .unassigned(unassigned),
-                    detail: "Search windows, apps, files, the clipboard, app menus and OmniWM commands."
+                    detail: "Search windows, apps, files, the clipboard, app menus and OmniSpaceWM commands."
                 )
             )
             XCTAssertEqual(

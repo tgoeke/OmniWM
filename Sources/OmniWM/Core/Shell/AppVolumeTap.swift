@@ -14,7 +14,7 @@ final class AppVolumeTap {
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
         description.isPrivate = true
         description.muteBehavior = .mutedWhenTapped
-        description.name = "OmniWM App Volume"
+        description.name = "OmniSpaceWM App Volume"
         session = try AudioTapSession(
             description,
             output: output,

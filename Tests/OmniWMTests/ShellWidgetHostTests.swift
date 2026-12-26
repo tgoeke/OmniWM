@@ -4087,7 +4087,7 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(harness.sink.origins.first?.command, "switch-workspace 3")
         XCTAssertEqual(
             harness.slot?.failure?.message,
-            "omniwm.run command is not an omniwmctl, shell or volume command"
+            "omniwm.run command is not an osctl, shell or volume command"
         )
     }
 
@@ -4107,7 +4107,7 @@ final class ShellWidgetClickTests: XCTestCase {
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
         try await layoutChanges.change()
         for (point, source) in [(CGPoint(x: 5, y: 5), "omniwm.run"), (CGPoint(x: 15, y: 5), "onClick")] {
-            let message = "\(source) command is not an omniwmctl, shell or volume command"
+            let message = "\(source) command is not an osctl, shell or volume command"
             click(try harness.barSurface(), at: point)
             while harness.slot?.failure?.message != message {
                 try await layoutChanges.change()

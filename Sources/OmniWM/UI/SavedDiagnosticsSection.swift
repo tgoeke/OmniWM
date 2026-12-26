@@ -78,18 +78,18 @@ struct SavedDiagnosticsSection: View {
 
     private func artifactType(_ file: DiagnosticsFile) -> String {
         let name = file.name
-        if name.hasPrefix("omniwm-trace-") {
+        if name.hasPrefix("omnispacewm-trace-") {
             return name.hasSuffix(".partial.log")
                 ? "Trace (incomplete)"
                 : "Trace"
         }
-        if name.hasPrefix("omniwm-performance-") {
+        if name.hasPrefix("omnispacewm-performance-") {
             return "Performance"
         }
-        if name.hasPrefix("omniwm-crash-") {
+        if name.hasPrefix("omnispacewm-crash-") {
             return "Crash"
         }
-        if name.hasPrefix("omniwm-diagnostics-") {
+        if name.hasPrefix("omnispacewm-diagnostics-") {
             return "Diagnostics"
         }
         return name

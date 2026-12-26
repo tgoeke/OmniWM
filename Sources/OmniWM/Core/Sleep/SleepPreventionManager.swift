@@ -146,7 +146,7 @@ final class SleepPreventionManager {
 
     private static func createAssertion() -> IOPMAssertionID? {
         var assertionID: IOPMAssertionID = 0
-        let reason = "OmniWM prevents sleep" as CFString
+        let reason = "OmniSpaceWM prevents sleep" as CFString
         let result = IOPMAssertionCreateWithDescription(
             kIOPMAssertPreventUserIdleDisplaySleep as CFString,
             reason,

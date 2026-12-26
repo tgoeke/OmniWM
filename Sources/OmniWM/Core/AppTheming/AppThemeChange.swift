@@ -88,7 +88,7 @@ enum AppThemeGhosttySelection {
         let after: String
     }
 
-    static let marker = "# Added by OmniWM app theming: follow OmniWM’s palette in light and dark"
+    static let marker = "# Added by OmniSpaceWM app theming: follow OmniSpaceWM’s palette in light and dark"
     private static let includeDepth = 10
 
     static func candidates(configHome: URL, home: URL) -> [URL] {

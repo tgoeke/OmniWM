@@ -36,7 +36,7 @@ struct AdvancedSettingsPage: View {
                 HStack {
                     Button("Open Shell Folder…") { NSWorkspace.shared.open(configuration.shellDirectory) }
                     if let documentation = URL(string: "https://omniwm.app/features/luau-shell/") {
-                        Link("Shell Documentation", destination: documentation)
+                        Link("OmniWM’s Shell Documentation", destination: documentation)
                     }
                 }
                 let widgets =
@@ -72,7 +72,7 @@ struct AdvancedSettingsPage: View {
                 Section("Automation") {
                     Toggle("Enable IPC", isOn: $settings.ipcEnabled)
                         .settingsField(.generalIpcEnabled)
-                    SettingsCaption("Allows local commands and scripts to control OmniWM.")
+                    SettingsCaption("Allows local commands and scripts to control OmniSpaceWM.")
                 }
                 .id("Automation")
                 Section("Command-Line Tools") {
@@ -84,7 +84,7 @@ struct AdvancedSettingsPage: View {
                             LabeledContent("Installed CLI", value: url.path)
                             if !onPath {
                                 SettingsCaption(
-                                    "Add the CLI directory to your PATH to use omniwmctl in Terminal."
+                                    "Add the CLI directory to your PATH to use osctl in Terminal."
                                 )
                             }
                             Button("Remove CLI from PATH…") { menu.removeCLI() }

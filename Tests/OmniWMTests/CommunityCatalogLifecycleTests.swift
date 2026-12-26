@@ -308,7 +308,7 @@ extension CommunityCatalogTests {
         XCTAssertEqual(catalog.updateCount, 0)
         XCTAssertEqual(
             catalog.blockedUpdate(of: .catalog(second)),
-            "Made for package API \(api); this OmniWM supports \(CatalogPackage.defaultAPI)"
+            "Made for package API \(api); this OmniSpaceWM supports \(CatalogPackage.defaultAPI)"
         )
         catalog.onlyInstalled = true
         XCTAssertEqual(catalog.results, [.catalog(second)])

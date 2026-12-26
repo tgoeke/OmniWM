@@ -10,15 +10,15 @@ local function metrics(style: BarStyle, size: number)
     end
     local label, help
     if mode == "paused" then
-        label, help = "Paused", "OmniWM shortcuts are paused."
+        label, help = "Paused", "OmniSpaceWM shortcuts are paused."
     elseif mode == "prefix" then
-        label, help = "Prefix", "Prefix: the next key runs an OmniWM command. Escape cancels."
+        label, help = "Prefix", "Prefix: the next key runs an OmniSpaceWM command. Escape cancels."
     elseif mode == "named" then
         label = "Key Mode"
         help = "Key mode: its keys run their commands until you press Escape."
     else
         label = "Window Mode"
-        help = "Window mode: keys run OmniWM commands until you press Escape."
+        help = "Window mode: keys run OmniSpaceWM commands until you press Escape."
     end
     return {
         tint = if mode == "paused" then "warning" else "success",

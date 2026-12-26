@@ -24,11 +24,11 @@ enum FatalCapture {
 
     static func consumePending(directory: URL = OmniWMStoragePaths.live.diagnosticsDirectory) -> PendingCrashReport? {
         let crashLogs = DiagnosticsFileScanner.scan(directory).filter {
-            $0.name.hasPrefix("omniwm-crash-") && $0.url.pathExtension == "log"
+            $0.name.hasPrefix("omnispacewm-crash-") && $0.url.pathExtension == "log"
         }
         guard let newest = crashLogs.first else { return nil }
         let keep = Set(crashLogs.prefix(retentionLimit).map(\.url))
-        DiagnosticsRetention.wipe(directory: directory, prefixes: ["omniwm-crash-"], except: keep)
+        DiagnosticsRetention.wipe(directory: directory, prefixes: ["omnispacewm-crash-"], except: keep)
         return PendingCrashReport(
             url: newest.url,
             reason: reason(in: newest.url),
@@ -51,7 +51,7 @@ enum CrashReportBody {
     static func fatal(reason: String, coordinate: String, stack: String, report: String?) -> String {
         var sections = [
             [
-                "== OmniWM Crash ==",
+                "== OmniSpaceWM Crash ==",
                 "kind=fatal",
                 "reason=\(reason)",
                 "coordinate=\(coordinate)",
@@ -82,7 +82,7 @@ func fatal(
         writeCrashReport(reason: reason, coordinate: coordinate, report: report, to: url)
     }
     Log.diagnostics.fault("FATAL \(reason) @ \(coordinate)")
-    fatalError("OmniWM fatal: \(reason) @ \(coordinate)")
+    fatalError("OmniSpaceWM fatal: \(reason) @ \(coordinate)")
 }
 
 func fatalOffMain(
@@ -94,14 +94,14 @@ func fatalOffMain(
     let coordinate = "\(file):\(line) \(function)"
     writeCrashReport(reason: reason, coordinate: coordinate, report: nil, to: crashReportURL())
     Log.diagnostics.fault("FATAL \(reason) @ \(coordinate)")
-    fatalError("OmniWM fatal: \(reason) @ \(coordinate)")
+    fatalError("OmniSpaceWM fatal: \(reason) @ \(coordinate)")
 }
 
 private func crashReportURL() -> URL {
     let directory = FatalCapture.directory
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory.appendingPathComponent(
-        "omniwm-crash-\(Int(Date().timeIntervalSince1970 * 1000)).log",
+        "omnispacewm-crash-\(Int(Date().timeIntervalSince1970 * 1000)).log",
         isDirectory: false
     )
 }

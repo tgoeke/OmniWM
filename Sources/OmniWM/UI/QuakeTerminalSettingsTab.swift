@@ -36,11 +36,11 @@ struct QuakeTerminalSettingsTab: View {
 
                 if settings.quakeTerminal.provider == .kitty {
                     SettingsCaption(
-                        "Kitty's quick-access-terminal.conf controls tabs, splits, fonts and anything not overridden below. Overrides apply only to OmniWM's Kitty Quake panel."
+                        "Kitty's quick-access-terminal.conf controls tabs, splits, fonts and anything not overridden below. Overrides apply only to OmniSpaceWM's Kitty Quake panel."
                     )
                     if settings.quakeTerminal.kitty.placement == nil {
                         SettingsCaption(
-                            "OmniWM reserves space for the OmniShell top bar. Increase Kitty's configured lines for more terminal rows."
+                            "OmniSpaceWM reserves space for the OmniShell top bar. Increase Kitty's configured lines for more terminal rows."
                         )
                     }
                     if let problem = controller.kittyQuickAccessTerminal.problem, problem != .opacityNeedsRestart {
@@ -49,7 +49,7 @@ struct QuakeTerminalSettingsTab: View {
                 }
                 if settings.quakeTerminal.provider == .foot {
                     SettingsCaption(
-                        "foot's own configuration controls fonts, colors and anything not overridden below. OmniWM runs a dedicated foot server for this panel. Tabs and splits are not available with foot."
+                        "foot's own configuration controls fonts, colors and anything not overridden below. OmniSpaceWM runs a dedicated foot server for this panel. Tabs and splits are not available with foot."
                     )
                     SettingsCaption(
                         "When the regular foot app is running, its own Option + ` (backtick) hotkey can clash with this shortcut. Change one of them, or set macos-quake-hotkey=none in foot.ini and restart foot."
@@ -208,7 +208,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     if settings.quakeTerminal.provider == .ghostty {
                         SettingsCaption(
-                            "Customize terminal tab and pane shortcuts in ~/.config/ghostty/config.ghostty. Reload with Cmd + Shift + , or relaunch OmniWM."
+                            "Customize terminal tab and pane shortcuts in ~/.config/ghostty/config.ghostty. Reload with Cmd + Shift + , or relaunch OmniSpaceWM."
                         )
                     }
 

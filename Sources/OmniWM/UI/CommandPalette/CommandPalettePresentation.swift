@@ -21,7 +21,7 @@ enum CommandPalettePresentation {
         case .windows: "Search windows..."
         case .menu: "Search menu items..."
         case .clipboard: "Search clipboard history..."
-        case .commands: "Search OmniWM commands..."
+        case .commands: "Search OmniSpaceWM commands..."
         case .applications: "Search apps and saved entries..."
         case .files: "Search files..."
         }

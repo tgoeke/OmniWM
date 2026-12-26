@@ -72,7 +72,7 @@ private struct InputTapNoticeView: View {
                     .buttonStyle(.borderless)
             }
             Text(failure.message)
-            Text(failedToRestart ? "Quit OmniWM and open it again." : failure.remediation)
+            Text(failedToRestart ? "Quit OmniSpaceWM and open it again." : failure.remediation)
                 .foregroundStyle(.secondary)
             HStack {
                 Button("Try Again", action: retry)
@@ -80,7 +80,7 @@ private struct InputTapNoticeView: View {
                 if let url = failure.missingPermission?.settingsURL {
                     Button("Open Settings") { NSWorkspace.shared.open(url) }
                 } else {
-                    Button("Restart OmniWM") {
+                    Button("Restart OmniSpaceWM") {
                         do { try AppSelfUpdater().relaunch() } catch { failedToRestart = true }
                     }
                 }

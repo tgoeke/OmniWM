@@ -48,7 +48,7 @@ final class ShellWidgetMenuTests: XCTestCase {
         XCTAssertEqual(WorkspaceBarManager.widgetMenuItems(
             for: "omniwm", layout: layout, vertical: false, permissions: true
         ), [
-            .header("OmniWM"),
+            .header("OmniSpaceWM"),
             .action("Move Left", .editShellWidget("omniwm", .earlier), isEnabled: false),
             .action("Move Right", .editShellWidget("omniwm", .later), isEnabled: true),
             .action(

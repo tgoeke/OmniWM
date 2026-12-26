@@ -68,7 +68,7 @@ struct WorkspaceBarIconOverridesSection: View {
         Section("App Icon Overrides — All Monitors") {
             SettingsCaption("Shared by all styles")
             SettingsCaption(
-                "Choose an icon packaged inside an app, or select an image file. Runtime-generated Dock icons may not be available. Other OmniWM surfaces keep the standard icon."
+                "Choose an icon packaged inside an app, or select an image file. Runtime-generated Dock icons may not be available. Other OmniSpaceWM surfaces keep the standard icon."
             )
 
             if candidates.isEmpty {
