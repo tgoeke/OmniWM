@@ -16,7 +16,7 @@ OmniWM uses two display maps that do different work — the macOS arrangement ha
 
 ## The Monitor Setup assistant
 
-The setup assistant opens automatically when OmniWM first sees multiple displays. To review or redo it later, choose **Run Monitor Setup…** in **Settings > Displays**. The assistant's **Show Numbers on Screens** action helps match each physical display to its tile. Routing, workspace-home, and Mouse Warp changes remain drafts until you finish the assistant. If the display ranking in your settings changes meanwhile, the assistant returns to the workspace homes, so that you can check them again.
+The setup assistant opens automatically when OmniWM first sees multiple displays. To review or redo it later, choose **Run Monitor Setup…** in **Settings > Displays**. The assistant's **Show Numbers on Screens** action helps match each physical display to its tile. Routing, workspace-home, and Mouse Warp changes remain drafts until you finish the assistant. If the display ranking or the workspaces in your settings change meanwhile, the assistant uses the changed ones, and the last step returns to the workspace homes, so that you can check them again. Workspace changes that you made in the assistant are discarded if the saved workspaces changed.
 
 ## Remembered arrangements
 

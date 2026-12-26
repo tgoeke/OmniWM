@@ -36,6 +36,7 @@ struct MonitorSetupDraft {
     private(set) var workspaceConfigurations: [WorkspaceConfiguration]
     private let monitorIdentities: Set<OutputId>
     private(set) var monitorRanking: [OutputId]
+    private var savedWorkspaceConfigurations: [WorkspaceConfiguration]
     private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
 
     init(
@@ -50,9 +51,8 @@ struct MonitorSetupDraft {
         monitorIdentities = Set(monitors.map(OutputId.init(from:)))
         self.monitorRanking = monitorRanking
         self.mouseWarpEnabled = mouseWarpEnabled
-        self.workspaceConfigurations = workspaceConfigurations.sorted {
-            WorkspaceIDPolicy.sortsBefore($0.name, $1.name)
-        }
+        savedWorkspaceConfigurations = workspaceConfigurations
+        self.workspaceConfigurations = Self.sorted(workspaceConfigurations)
         draftCreatedWorkspaceIDs = []
 
         let initialLayout: [MonitorRoutingSettings]
@@ -139,10 +139,26 @@ struct MonitorSetupDraft {
         )
     }
 
-    mutating func adoptRanking(_ ranking: [OutputId]) -> Bool {
-        guard ranking != monitorRanking else { return false }
-        monitorRanking = ranking
-        return true
+    mutating func adoptSaved(ranking: [OutputId], workspaceConfigurations saved: [WorkspaceConfiguration]) -> Bool {
+        var changed = false
+        if ranking != monitorRanking {
+            monitorRanking = ranking
+            changed = true
+        }
+        if saved != savedWorkspaceConfigurations {
+            savedWorkspaceConfigurations = saved
+            let configurations = Self.sorted(saved)
+            if configurations != workspaceConfigurations {
+                workspaceConfigurations = configurations
+                draftCreatedWorkspaceIDs = []
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    private static func sorted(_ configurations: [WorkspaceConfiguration]) -> [WorkspaceConfiguration] {
+        configurations.sorted { WorkspaceIDPolicy.sortsBefore($0.name, $1.name) }
     }
 
     func uncoveredMonitors(in monitors: [Monitor]) -> [Monitor] {

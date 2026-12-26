@@ -113,7 +113,10 @@ struct MonitorSetupGuide: View {
             headingFocused = true
         }
         .onChange(of: settings.monitors.ranking) { _, _ in
-            adoptSavedRanking()
+            adoptSavedSettings()
+        }
+        .onChange(of: settings.workspaces.configurations) { _, _ in
+            adoptSavedSettings()
         }
         .onReceive(
             NotificationCenter.default
@@ -234,12 +237,14 @@ struct MonitorSetupGuide: View {
         .padding(.vertical, 18)
     }
 
-    private func refreshLiveMonitors() {
+    @discardableResult
+    private func refreshLiveMonitors() -> [Monitor] {
         let monitors = MonitorSettingsTabModel.sortedMonitors(Monitor.current())
         liveMonitors = monitors
         if draft.readiness(for: monitors) == .monitorConfigurationChanged {
             identificationOverlayController.hide()
         }
+        return monitors
     }
 
     private func restartWithCurrentDisplays() {
@@ -260,23 +265,30 @@ struct MonitorSetupGuide: View {
     }
 
     @discardableResult
-    private func adoptSavedRanking() -> Bool {
-        guard draft.adoptRanking(settings.monitors.ranking) else { return false }
+    private func adoptSavedSettings() -> Bool {
+        guard draft.adoptSaved(
+            ranking: settings.monitors.ranking,
+            workspaceConfigurations: settings.workspaces.configurations
+        ) else { return false }
         if step == .mouseWarp { step = .workspaceHomes }
         return true
     }
 
     private func finish() {
-        guard !adoptSavedRanking(),
-              routingReadiness == .ready,
-              hasWorkspaceCoverage,
-              let routingSettings = draft.routingSettings(monitors: liveMonitors)
+        let monitors = refreshLiveMonitors()
+        guard !adoptSavedSettings(),
+              draft.readiness(for: monitors) == .ready,
+              let routingSettings = draft.routingSettings(monitors: monitors)
         else { return }
+        guard draft.hasWorkspaceCoverage(in: monitors) else {
+            step = .workspaceHomes
+            return
+        }
 
         let workspaceConfigurationsChanged = settings.workspaces.configurations != draft.workspaceConfigurations
         settings.applyMonitorSetup(
             routingSettings: routingSettings,
-            monitors: liveMonitors,
+            monitors: monitors,
             mouseWarpEnabled: draft.mouseWarpEnabled,
             workspaceConfigurations: draft.workspaceConfigurations
         )

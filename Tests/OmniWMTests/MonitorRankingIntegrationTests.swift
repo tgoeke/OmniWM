@@ -157,29 +157,56 @@ final class MonitorRankingIntegrationTests: XCTestCase {
     func testMonitorSetupCoverageFollowsARankingChangedWhileItIsOpen() {
         let monitors = (0 ..< 4).map { makeMonitor(index: $0, x: CGFloat($0 * 600)) }
         let ranking = monitors.map(OutputId.init(from:))
+        let saved = monitors.prefix(3).enumerated().map { index, monitor in
+            WorkspaceConfiguration(
+                name: String(index + 1),
+                monitorAssignment: .specificDisplay(OutputId(from: monitor)),
+                layoutType: .niri
+            )
+        }
         var draft = MonitorSetupDraft(
             monitors: monitors,
             routingMode: .macOS,
             arrangements: [],
             mouseWarpEnabled: false,
-            workspaceConfigurations: monitors.prefix(3).enumerated().map { index, monitor in
-                WorkspaceConfiguration(
-                    name: String(index + 1),
-                    monitorAssignment: .specificDisplay(OutputId(from: monitor)),
-                    layoutType: .niri
-                )
-            },
+            workspaceConfigurations: saved,
             monitorRanking: ranking
         )
         draft.addWorkspace(for: monitors[3], in: monitors)
         XCTAssertEqual(draft.workspaceConfigurations.last?.monitorAssignment, .rank(4))
         XCTAssertTrue(draft.hasWorkspaceCoverage(in: monitors))
-        XCTAssertFalse(draft.adoptRanking(ranking))
+        XCTAssertFalse(draft.adoptSaved(ranking: ranking, workspaceConfigurations: saved))
 
-        XCTAssertTrue(draft.adoptRanking([ranking[3], ranking[1], ranking[2], ranking[0]]))
+        let swapped = [ranking[3], ranking[1], ranking[2], ranking[0]]
+        XCTAssertTrue(draft.adoptSaved(ranking: swapped, workspaceConfigurations: saved))
 
         XCTAssertEqual(draft.uncoveredMonitors(in: monitors).map(\.id), [monitors[3].id])
         XCTAssertFalse(draft.hasWorkspaceCoverage(in: monitors))
+    }
+
+    func testMonitorSetupTakesOverWorkspacesSavedWhileItIsOpen() {
+        let monitors = makeMonitors()
+        let saved = [
+            WorkspaceConfiguration(name: "1", monitorAssignment: .main, layoutType: .niri),
+            WorkspaceConfiguration(name: "2", monitorAssignment: .secondary, layoutType: .niri)
+        ]
+        let added = WorkspaceConfiguration(name: "3", monitorAssignment: .tertiary, layoutType: .niri)
+        for isEdited in [false, true] {
+            var draft = MonitorSetupDraft(
+                monitors: monitors, routingMode: .macOS, arrangements: [], mouseWarpEnabled: false,
+                workspaceConfigurations: saved
+            )
+            if isEdited { draft.addWorkspace(for: monitors[2], in: monitors) }
+
+            XCTAssertTrue(draft.adoptSaved(ranking: [], workspaceConfigurations: saved + [added]))
+            XCTAssertEqual(draft.workspaceConfigurations, saved + [added])
+            XCTAssertFalse(draft.adoptSaved(ranking: [], workspaceConfigurations: saved + [added]))
+
+            draft.addWorkspace(for: monitors[2], in: monitors)
+            let finished = draft.workspaceConfigurations
+            XCTAssertFalse(draft.adoptSaved(ranking: [], workspaceConfigurations: finished))
+            XCTAssertEqual(draft.workspaceConfigurations, finished)
+        }
     }
 
     private func makeMonitors() -> [Monitor] {
