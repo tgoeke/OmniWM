@@ -88,6 +88,41 @@ import Testing
         #expect(mac.movedWindows.isEmpty)
     }
 
+    /// macOS gives the ID of the parking display to a monitor right before the first or the second placing. Every key and
+    /// place stays the same. The monitor must not go to the parking place.
+    @Test(arguments: [1, 2], ["other ID", "other serial number", "not listed"])
+    func c2_neverPlacesAMonitorWithTheOldID(_ placing: Int, _ change: String) throws {
+        /// `last` is the last look before the placing. Gives the number of looks until then.
+        func run(_ mac: FakeParkingMac, last: Int?) throws -> Int {
+            var (looks, before) = (0, 0)
+            mac.placing = { attempt, origins in
+                if attempt == placing { before = looks }
+                if attempt == 1, placing == 2 { mac.move(4, to: CGPoint(x: 3360, y: -1000)) }
+                return attempt == 1 ? origins.filter { $0.key != 4 } : origins
+            }
+            mac.onReadings = {
+                looks += 1
+                guard looks == last else { return }
+                switch change {
+                case "other ID":
+                    mac.change(FakeParkingMac.parkingID) { $0.id = 100 }
+                    mac.change(4) { $0.id = FakeParkingMac.parkingID }
+                case "other serial number": mac.change(FakeParkingMac.parkingID) { $0.serial += 1 }
+                default: mac.cannotListDisplays = true
+                }
+            }
+            _ = try #require(ParkingTest(.own(putBack: true), on: mac, settings: Settings())).run()
+            return before
+        }
+        let last = try run(FakeParkingMac(), last: nil)
+        try #require(last > 1)
+        _ = try run(mac, last: last)
+        let parkingIDs = mac.origins.flatMap { $0.filter { $0.value == parkingCorner }.map(\.key) }
+        #expect(parkingIDs == Array(repeating: FakeParkingMac.parkingID, count: placing - 1) + (change == "other ID" ? [100] : []))
+        #expect(mac.displays.first { $0.name == "LG Ultra HD" }?.frame.origin != parkingCorner)
+        #expect(change == "other ID" || mac.movedWindows.isEmpty)
+    }
+
     @Test func c2_stopsIfTheParkingDisplayIsAMirror() throws {
         mac.createdDisplay?.state.isMirror = true
         let report = try run()

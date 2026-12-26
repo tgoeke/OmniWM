@@ -598,12 +598,12 @@ public final class ParkingTest {
         // A display that moved is returned in the same change that places ours.
         var origins = try originsToPutBack()
         step = .placing
-        origins[id] = place.frame.origin
+        origins[try parkingID()] = place.frame.origin
         try apply(origins, orElse: .notPlaced)
 
         origins = try originsToPutBack()
         if !origins.isEmpty {
-            origins[id] = place.frame.origin
+            origins[try parkingID()] = place.frame.origin
             try apply(origins, orElse: .putBackFailed)
         }
         let displays = observe()
@@ -630,10 +630,19 @@ public final class ParkingTest {
         displays.first { isVerified ? $0.hasParkingNumbers : $0.id == newParkingID }
     }
 
+    /// From the last look, because macOS can give the ID that it had before to a physical display.
+    private func parkingID() throws(Stop) -> UInt32 {
+        guard let parking = parkingDisplay(in: last), parking.serial == ParkingDisplay.serial else { throw .parkingDisplayChanged }
+        return parking.id
+    }
+
     /// Empty if every physical display is in its place.
     private func originsToPutBack() throws(Stop) -> [UInt32: CGPoint] {
-        let physical = observe().physical
+        guard lookAgain(while: { !hasSlept && !mac.stopWasRequested }) else { throw .displaysNotListed }
         if hasSlept { throw .slept }
+        // An earlier list can have IDs that belong to other displays now.
+        guard isCurrent else { throw .requested }
+        let physical = last.physical
         guard physical.arrangement.isOnlyMoved(from: expected) else {
             // It is not certain any more which of the changes came from the owner.
             acceptChange(physical)
@@ -675,7 +684,7 @@ public final class ParkingTest {
         waitAfterSleep()
         let physical = observe().physical
         if physical.arrangement != expected {
-            if mayPutBack, !wasUsed, physical.arrangement.isOnlyMoved(from: expected) {
+            if isCurrent, mayPutBack, !wasUsed, physical.arrangement.isOnlyMoved(from: expected) {
                 try? apply(origins(for: physical), orElse: .putBackFailed) { $0.physical.arrangement == expected }
             } else {
                 _ = try? settle(within: limits.goingBack) { $0.physical.arrangement == expected }
