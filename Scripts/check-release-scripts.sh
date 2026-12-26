@@ -3,6 +3,7 @@
 # No key, no network, and nothing of this Mac changes. check-signing.sh tries the signing itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/plain-git.sh
 folder="$(mktemp -d)"
 trap 'rm -rf "${folder:?}"' EXIT
 export GITHUB_REPOSITORY=owner/tools FAKE="$folder/github"
@@ -273,7 +274,7 @@ broken() {
 }
 broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
 broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 2m/' "the signing step ends before its commands do"
-broken release 's/timeout-minutes: 80/timeout-minutes: 70/' "the job ends before its steps do"
+broken release 's/timeout-minutes: 95/timeout-minutes: 94/' "the job ends before its steps do"
 broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
 broken release 's/^  contents: read/  contents: write/' "the token can do more"
 broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
@@ -289,10 +290,22 @@ broken release '/check-signed-package.sh/d' "macOS is not asked"
 broken release 's/ref: .*/ref: omnipark/' "something else than the tested commit"
 broken release 's|path: signed/.*|path: .|' "another file is uploaded"
 broken release 's/retention-days: 1/retention-days: 90/' "kept longer"
+broken release '/timeout-minutes: 3$/d' "has no time limit"
+broken release 's/steps.signed.outputs/steps.other.outputs/' "is not that of the signed package"
+swapped="$(sed -n 's/^ *\(.*check-signed-package.sh.*\)/\1/p' .github/workflows/release.yml)"
+broken release "/check-signed-package.sh/d; s|^( +)(./Scripts/compare-packages.sh .*)|\\1$swapped; \\2|" "in another order"
 broken release 's/^    needs: \[check, sign\]/&\n    if: always()/' "go on after a failure"
 broken check 's/(upload-artifact@)[0-9a-f]+/\1v7/' "not fixed to a commit"
 broken check 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
 broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commit }}/' "the outputs come from other steps"
+broken check '/name: Install, update/s/$/\n        if: false/' "a check can be left out"
+broken check '/name: Try the signing/s/$/\n        if: github.ref_type == '"'branch'"'/' "a check can be left out"
+broken check 's/if: always\(\)/if: success()/' "a check can be left out"
+broken check 's/run: .*check-signing.sh/run: true/' "a check is missing"
+broken check 's/(check-signing.sh)/\1 || true/' "a failed command does not count"
+broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
+broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
+broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
 broken check 's/^( +)make package$/\1true/' "is not kept before it is installed"
 broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
@@ -306,7 +319,7 @@ done
 echo "- The commit of the push is the one that is tested, also behind an annotated tag"
 /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["check"]["steps"].find { |step| step["id"] == "source" }["run"]' \
     .github/workflows/check.yml > "$folder/source.sh"
-in_copy tag -a annotated -m "a tag"
+in_copy tag --no-sign -a annotated -m "a tag"
 source_step() { (cd "$copy" && GITHUB_SHA="$1" GITHUB_OUTPUT="$folder/step" bash -e "$folder/source.sh"); }
 for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do
     : > "$folder/step"

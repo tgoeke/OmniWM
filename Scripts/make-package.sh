@@ -18,8 +18,9 @@ version="${source%% *}"
 # From a new copy of the commit, because Git does not report every file here that a build would use.
 checkout=.build/package-source
 rm -rf "$checkout"
-git clone -q --no-checkout . "$checkout"
-git -C "$checkout" checkout -q --detach "$(git rev-parse HEAD)"
+# No hook of the developer may change the files.
+git -c core.hooksPath=/dev/null clone -q --no-checkout . "$checkout"
+git -C "$checkout" -c core.hooksPath=/dev/null checkout -q --detach "$(git rev-parse HEAD)"
 build=(xcrun swift build ${flags[@]+"${flags[@]}"} --package-path "$checkout" -c release --product gather-windows)
 "${build[@]}"
 program="$("${build[@]}" --show-bin-path)/gather-windows"

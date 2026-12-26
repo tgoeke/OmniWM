@@ -132,13 +132,23 @@ signed="$folder/signed.pkg"
 signs "$folder/both.p12" "$password" program "$tested" "$signed" || { cat "$folder/said" >&2; fail "the program was not signed"; }
 Scripts/compare-packages.sh "$tested" "$signed" "${source[@]}"
 
-# Usage: variant FROM TO COMMAND   Makes a package after COMMAND changed something in its folder.
+program=usr/local/bin/gather-windows
+content "$signed" "$folder/signed-content"
+cp "$folder/signed-content/gather-windows.pkg/Payload/$program" "$folder/signed-program"
+# Usage: variant FROM TO COMMAND [list]   Makes a package after COMMAND changed something in its folder. With `list`,
+# the list of the package gets the new checksum of the program too.
 variant() {
     local parts="$folder/variant/gather-windows.pkg"
     rm -rf "$folder/variant" "$folder/files"
     pkgutil --expand "$1" "$folder/variant"
     mkdir "$folder/files"
     (cd "$folder/files" && gunzip -c "$parts/Payload" | cpio -idm --quiet && eval "$3")
+    if [[ "${4:-}" == list ]]; then
+        lsbom "$parts/Bom" | awk -F '\t' -v OFS='\t' -v sum="$(cksum < "$folder/files/$program" | cut -d ' ' -f 1)" \
+            '$1 == "./usr/local/bin/gather-windows" { $5 = sum } { print }' > "$folder/list"
+        rm "$parts/Bom"
+        mkbom -i "$folder/list" "$parts/Bom"
+    fi
     (cd "$folder/files" && find . | sort | cpio -o --quiet --format odc -R 0:0 | gzip -9n) > "$parts/Payload"
     pkgutil --flatten "$folder/variant" "$2"
 }
@@ -154,7 +164,6 @@ signs "$folder/between.p12" "$password" program "$tested" "$folder/between.pkg" 
     { cat "$folder/said" >&2; fail "Apple's certificate in the file of the owner stopped the signing"; }
 
 echo "- The comparison sees every other change"
-program=usr/local/bin/gather-windows
 variant "$tested" "$folder/code.pkg" "printf X | dd of=$program bs=1 seek=500000 conv=notrunc 2> /dev/null"
 differs "$folder/code.pkg" "$signed" "the code changed"
 # The size in memory of another part, which is a number like the one that may differ. __DATA_CONST follows __TEXT.
@@ -162,6 +171,12 @@ offset="$(perl -e 'local $/; open(my $f, "<:raw", $ARGV[0]); my $all = <$f>; pri
     "$folder/content/gather-windows.pkg/Payload/$program")"
 variant "$tested" "$folder/memory.pkg" "printf '\\001' | dd of=$program bs=1 seek=$((offset + 1)) conv=notrunc 2> /dev/null"
 differs "$folder/memory.pkg" "$signed" "the code changed"
+# One page more for the signature than it needs. No number there changes but this one.
+page="$(perl -e 'local $/; open(my $f, "<:raw", $ARGV[0]); my $all = <$f>; my $place = index($all, "__LINKEDIT") + 24;
+    print $place, " ", unpack("Q<", substr($all, $place, 8)) + 0x4000' "$folder/signed-program")"
+variant "$signed" "$folder/page.pkg" \
+    "perl -e 'open(my \$f, \"+<:raw\", \$ARGV[0]); seek(\$f, ${page% *}, 0); print \$f pack(\"Q<\", ${page#* })' $program" list
+differs "$tested" "$folder/page.pkg" "bytes of memory, and the signature needs"
 variant "$tested" "$folder/text.pkg" "echo more >> usr/local/share/doc/gather-windows/LICENSE"
 differs "$folder/text.pkg" "$signed" "a document changed"
 variant "$tested" "$folder/mode.pkg" "chmod 700 $program"

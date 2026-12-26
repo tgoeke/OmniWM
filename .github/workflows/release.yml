@@ -28,8 +28,8 @@ jobs:
   sign:
     needs: check
     environment: release-signing
-    # In minutes. The limits of the two steps with keys, and 15 minutes for everything else.
-    timeout-minutes: 80
+    # In minutes. The limits of all steps together, with the one that deletes the keys, and 5 minutes for GitHub itself.
+    timeout-minutes: 95
     runs-on: xcode-27
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
@@ -48,22 +48,26 @@ jobs:
       PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 5
         with:
           ref: ${{ needs.check.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: tested-package
           path: tested
 
       - name: Is this the package that was tested?
+        timeout-minutes: 1
         env:
           CHECKSUM: ${{ needs.check.outputs.checksum }}
         run: echo "$CHECKSUM  tested/$PACKAGE" | shasum -a 256 -c -
 
       # Again, because the approval or a repeated job can come much later.
       - name: Is the tag still right, and still free?
+        timeout-minutes: 3
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -89,11 +93,13 @@ jobs:
 
       - name: Leave no key behind
         if: always()
+        timeout-minutes: 2
         run: |
           ./Scripts/sign-package.sh clean
           if security list-keychains | grep -F signing-keys; then echo "::error::The keychain is still listed."; exit 1; fi
 
       - name: Is it still the tested package, and does macOS accept it?
+        timeout-minutes: 5
         env:
           VERSION: ${{ needs.check.outputs.version }}
           COMMIT: ${{ needs.check.outputs.commit }}
@@ -103,9 +109,11 @@ jobs:
 
       - name: Name the signed package
         id: signed
+        timeout-minutes: 1
         run: echo "checksum=$(shasum -a 256 "signed/$PACKAGE" | cut -d ' ' -f 1)" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 5
         with:
           name: signed-package
           path: signed/${{ env.PACKAGE }}

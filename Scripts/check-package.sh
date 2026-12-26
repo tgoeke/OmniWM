@@ -30,6 +30,8 @@ git ls-files -co --exclude-standard | while IFS= read -r file; do
 done > "$folder/files"
 tar -cf - -T "$folder/files" | tar -xpf - -C "$copy"
 
+# From here on, Git works only on the copy. The list above still follows the ignored files of the developer.
+source Scripts/plain-git.sh
 source_version() { "$copy/Scripts/source-version.sh"; }
 version="$(< VERSION)"
 [[ "$(source_version)" == "$version (commit unknown)" ]] || fail "a copy without Git: $(source_version)"

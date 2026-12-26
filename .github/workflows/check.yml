@@ -120,7 +120,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          # So long can the approval take.
+          retention-days: 7
 
       # Only here, because it changes the Mac. No script in this repository installs anything.
       - name: Install, update and remove the package of gather-windows
