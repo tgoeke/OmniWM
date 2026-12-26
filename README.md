@@ -6,7 +6,7 @@ is not kept here, because OmniWM writes it; the changes to make in it are listed
 
 | Shortcut | Action |
 | --- | --- |
-| `Control + Option + Shift + W` | Record a layout problem with `omnirec mark` |
+| `Control + Option + Shift + W` | Record a layout problem with `osrec mark` |
 
 No default OmniWM shortcut uses this chord. Magnet and Raycast were not checked; look there if it does nothing. There are
 no app groups yet. Each one you add appears in the command palette as **Open Group: Name**, with a chord if you give it one.
@@ -190,7 +190,7 @@ The `rank` form matches the branches `main` and `omni-dev`. It has not been trie
 ## Not verified on the host
 
 Nothing here has run in the live app: real app launches, whether every app opens a window when launched in the background,
-focus while windows move between workspaces, the recorder hotkey with a real `omnirec`, and conflicts with other shortcut
+focus while windows move between workspaces, the recorder hotkey with a real `osrec`, and conflicts with other shortcut
 tools.
 
 ## License

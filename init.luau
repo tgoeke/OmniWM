@@ -30,7 +30,7 @@ local groups: { Group } = {
 -- 2. Other settings
 ---------------------------------------------------------------------------------------------------
 local RECORDER_CHORD = "Control+Option+Shift+W"
-local RECORDER_COMMAND = 'exec "$HOME/.local/bin/omnirec" mark --source hotkey'
+local RECORDER_COMMAND = 'exec "$HOME/.local/bin/osrec" mark --source hotkey'
 local DEADLINE_SECONDS = 30 -- stop waiting for windows this long after the last launch; at least 30, OmniWM's launch limit
 local LAUNCH_SECONDS = 3 -- open the next app after this long, even if the last launch has not reported back
 local SETTLE_SECONDS = 2 -- quiet time after a window opens before it may be moved; at least 1
@@ -301,14 +301,14 @@ wm.on("workspace.active", function(e: ConfigWorkspaceEvent)
 end, { reads = { "focusTarget" } })
 
 ---------------------------------------------------------------------------------------------------
--- Layout recorder: the shell expands $HOME, and exits 127 when omnirec is absent
+-- Layout recorder: the shell expands $HOME, and exits 127 when osrec is absent
 ---------------------------------------------------------------------------------------------------
 wm.keymap.set(RECORDER_CHORD, function()
     wm.launch({ "/bin/sh", "-c", RECORDER_COMMAND }, function(result: ConfigLaunchResult)
         if result.status == "exited" and result.code == 0 then
             wm.notify("Layout problem recorded")
         elseif result.status == "exited" and result.code == 127 then
-            wm.notify("Recorder unavailable: omnirec is not installed")
+            wm.notify("Recorder unavailable: osrec is not installed")
         else
             wm.notify(`Recorder failed: {result.status} {result.code or ""}`)
         end

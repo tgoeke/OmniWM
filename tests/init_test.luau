@@ -629,7 +629,7 @@ tests["recorder reports each outcome"] = function()
     local press = w.chords["Control+Option+Shift+W"]
     for _, result in { { status = "exited", code = 0 }, { status = "exited", code = 127 }, { status = "timed-out" } } do
         press()
-        list(w.launches[1].argv, { "/bin/sh", "-c", 'exec "$HOME/.local/bin/omnirec" mark --source hotkey' })
+        list(w.launches[1].argv, { "/bin/sh", "-c", 'exec "$HOME/.local/bin/osrec" mark --source hotkey' })
         w.finishLaunch(result)
     end
     equal(#w.notices, 3)

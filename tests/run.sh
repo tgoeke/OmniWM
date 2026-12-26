@@ -26,4 +26,14 @@ if [ ! -x "$build/runner" ] || [ "$here/runner.cpp" -nt "$build/runner" ]; then
         xargs -0 -P 8 -I{} sh -c 'out="$build/obj/$(basename "$1").o"; shift; clang++ "$@" -o "$out"' _ {} "${flags[@]}" -c {}
     clang++ "$build"/obj/*.o -o "$build/runner"
 fi
+echo "old names"
+old='omni[^[:alnum:]]?rec|summit[c]odeworks' # does not match itself
+cd "$here/.."
+names="$(git ls-files -co --exclude-standard)"
+found="$(grep -iE "$old" <<< "$names" || true; git ls-files -co --exclude-standard -z | xargs -0 grep -HniE "$old" || true)"
+if [ -n "$found" ]; then
+    echo "$found"
+    echo "The lines above contain an old name." >&2
+    exit 1
+fi
 "$build/runner" "$here/../init.luau" "$here/init_test.luau"
