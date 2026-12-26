@@ -64,11 +64,47 @@ function run(args) {
 JAVASCRIPT
 }
 
+exists() {
+  [ -e "$1" ] || [ -L "$1" ]
+}
+
 require_own_app() {
-  local identifier
-  [ -e "$DEV_APP" ] || [ -L "$DEV_APP" ] || return 0
-  identifier="$(plutil -extract CFBundleIdentifier raw "$DEV_APP/Contents/Info.plist" 2>/dev/null)" || identifier=""
+  local app="${1:-$DEV_APP}" identifier
+  exists "$app" || return 0
+  identifier="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" || identifier=""
   [ "$identifier" = "$DEV_BUNDLE_ID" ] || fail "$DEV_APP is not OmniSpaceWM; move it away or choose another name"
+}
+
+# Unlike mv, this fails if something is in the new place, and never moves into it.
+rename() {
+  python3 -c 'import os, sys; os.path.lexists(sys.argv[2]) and sys.exit("omniwm-dev: " + sys.argv[2] + " is in the way"); os.rename(*sys.argv[1:])' "$1" "$2"
+}
+
+undo_replacement() {
+  local status=$?
+  rm -rf "$STAGED_APP"
+  if exists "$PREVIOUS_APP" && ! rename "$PREVIOUS_APP" "$DEV_APP"; then
+    echo "omniwm-dev: the app that was installed before is now $PREVIOUS_APP" >&2
+  fi
+  exit "$status"
+}
+
+replace_app() {
+  STAGED_APP="$INSTALL_DIR/.$DEV_APP_NAME.new-$$"
+  PREVIOUS_APP="$INSTALL_DIR/.$DEV_APP_NAME.previous-$$"
+  mkdir -p "$INSTALL_DIR"
+  if exists "$STAGED_APP" || exists "$PREVIOUS_APP"; then
+    fail "$STAGED_APP or $PREVIOUS_APP is in the way; move it away and try again"
+  fi
+  trap undo_replacement EXIT
+  mv "$ROOT_DIR/dist/$DEV_APP_NAME.app" "$STAGED_APP"
+  if exists "$DEV_APP"; then
+    rename "$DEV_APP" "$PREVIOUS_APP"
+    require_own_app "$PREVIOUS_APP"
+  fi
+  rename "$STAGED_APP" "$DEV_APP"
+  trap - EXIT
+  rm -rf "$PREVIOUS_APP"
 }
 
 wait_for_no_other_omniwm() {
@@ -107,9 +143,7 @@ install_dev() {
   require_own_app
   quit_other_copies >/dev/null
   wait_for_no_other_omniwm
-  mkdir -p "$INSTALL_DIR"
-  rm -rf "$DEV_APP"
-  mv "$ROOT_DIR/dist/$DEV_APP_NAME.app" "$DEV_APP"
+  replace_app
   echo "omniwm-dev: installed $DEV_APP"
   open_copy "$DEV_APP"
 }

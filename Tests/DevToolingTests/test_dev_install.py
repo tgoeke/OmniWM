@@ -216,12 +216,63 @@ class DevInstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.root / "opened").exists())
 
+    def assert_only_installed(self, *names):
+        self.assertEqual(sorted(path.name for path in self.dev_app.parent.iterdir()), sorted(names))
+
+    def test_app_that_appears_while_quitting_is_put_back(self):
+        for identifier in (OFFICIAL, OWN):
+            with self.subTest(identifier=identifier):
+                shutil.rmtree(self.dev_app, ignore_errors=True)
+                self.make_app(self.dev_app, OWN)
+                other = self.root / "Other.app"
+                self.make_app(other, identifier)
+                (other / "other").touch()
+                self.write_command(
+                    self.root / "tools" / "pgrep",
+                    f'if [ -e "{other}" ]; then rm -rf "{self.dev_app}"; /bin/mv "{other}" "{self.dev_app}"; fi\nexit 1\n',
+                )
+                result = self.install()
+                self.assertEqual(result.returncode == 0, identifier == OWN, result.stderr)
+                self.assertEqual((self.dev_app / "other").exists(), identifier == OFFICIAL)
+                self.assertEqual("is not OmniSpaceWM" in result.stderr, identifier == OFFICIAL)
+                self.assertEqual((self.root / "opened").exists(), identifier == OWN)
+                self.assert_only_installed(self.dev_app.name)
+
+    def test_failed_replacement_restores_the_previous_app(self):
+        self.make_app(self.dev_app, OWN)
+        (self.dev_app / "previous-build").write_text("installed")
+        python = self.root / "tools" / "python3"
+        self.write_command(
+            python, f'case "${{3:-}}" in *.new-*) exit 1 ;; esac\nexec "{sys.executable}" "$@"\n'
+        )
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.dev_app / "previous-build").read_text(), "installed")
+        self.assertFalse((self.root / "opened").exists())
+        self.assert_only_installed(self.dev_app.name)
+
+        self.write_command(
+            python,
+            f'case "${{3:-}}" in *.new-*) mkdir "{self.dev_app}"; touch "{self.dev_app}/other" ;; esac\n'
+            f'exec "{sys.executable}" "$@"\n',
+        )
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual([path.name for path in self.dev_app.iterdir()], ["other"])
+        kept = next(self.dev_app.parent.glob(".*.previous-*"))
+        self.assertEqual((kept / "previous-build").read_text(), "installed")
+        self.assertIn(f"the app that was installed before is now {kept}", result.stderr)
+        self.assert_only_installed(self.dev_app.name, kept.name)
+
     def test_move_failure_stops_before_success_message_and_launch(self):
         self.write_command(self.root / "tools" / "mv", "exit 1\n")
+        self.make_app(self.dev_app, OWN)
 
         result = self.install()
 
         self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.dev_app / "Contents/Info.plist").exists())
+        self.assert_only_installed(self.dev_app.name)
         self.assertNotIn("omniwm-dev: installed", result.stdout)
         self.assertFalse((self.root / "opened").exists())
         self.assertEqual(
