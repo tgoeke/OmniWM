@@ -34,7 +34,7 @@ There are no downloads. You need an Apple silicon Mac with macOS 27, where **Dis
 1. Run `git clone https://github.com/tgoeke/OmniWM.git OmniWM-remix && cd OmniWM-remix`. Stay on `main`.
 2. Do step 1 of [CONTRIBUTING.md](CONTRIBUTING.md). Of its step 2, run only `swiftly install` and `swift --version`: the rest gets the original app.
 3. Save your work, and do steps 3 to 5, including the first-launch permissions. `make run` quits a running OmniWM and opens the remix, which rearranges your windows. Skip step 6.
-4. Use the new display ranks only in `~/.config/omniwm-dev/settings.luau` (or an absolute `$XDG_CONFIG_HOME`). OmniWM 0.9.6 rejects a file with them.
+4. Use the new display ranks only in `~/.config/omniwm-dev/settings.luau` (or an absolute `$XDG_CONFIG_HOME`). Official OmniWM releases reject a file with them.
 
 ## Branches
 
