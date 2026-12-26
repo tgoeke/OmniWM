@@ -29,7 +29,7 @@ As of December 25, 2026:
 
 ## Build the App
 
-There are no downloads. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniWM/blob/omni-docs/user-guide.md#before-you-start).
+There are no downloads. You need an Apple silicon Mac with macOS 27, where **Displays have separate Spaces** [is on](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/first-launch.md#before-you-start).
 
 1. Run `git clone https://github.com/tgoeke/OmniWM.git OmniWM-remix && cd OmniWM-remix`. Stay on `main`.
 2. Do step 1 of [CONTRIBUTING.md](CONTRIBUTING.md). Of its step 2, run only `swiftly install` and `swift --version`: the rest gets the original app.
@@ -43,7 +43,7 @@ There are no downloads. You need an Apple silicon Mac with macOS 27, where **Dis
 | `main` | The remix |
 | [`omni-dev`](https://github.com/tgoeke/OmniWM/tree/omni-dev) | App changes being built and tested |
 | [`orig`](https://github.com/tgoeke/OmniWM/tree/orig) | The untouched original, with its [README and credits](https://github.com/tgoeke/OmniWM/blob/orig/README.md) |
-| [`omni-docs`](https://github.com/tgoeke/OmniWM/tree/omni-docs) | Documents, with a [user guide](https://github.com/tgoeke/OmniWM/blob/omni-docs/user-guide.md) |
+| [`omni-docs`](https://github.com/tgoeke/OmniWM/tree/omni-docs) | Documents, with a [user guide](https://github.com/tgoeke/OmniWM/blob/omni-docs/guide/README.md) |
 | [`omnipark`](https://github.com/tgoeke/OmniWM/tree/omnipark) | `gather-windows`, `parktest` |
 | [`omnirec`](https://github.com/tgoeke/OmniWM/tree/omnirec) | The recorder |
 | [`omniwm-config`](https://github.com/tgoeke/OmniWM/tree/omniwm-config) | `init.luau` |
