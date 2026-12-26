@@ -85,13 +85,17 @@ public struct OffScreenWindow: Equatable, Sendable {
 
 /// The application did not answer in time, or refused to.
 public struct NoAnswer: Error {
-    public init() {}
+    /// macOS did not let this program ask. Somebody can allow a terminal to control only some applications.
+    public let isForbidden: Bool
+
+    public init(isForbidden: Bool = false) { self.isForbidden = isForbidden }
 }
 
 /// What can be read. `--dry-run` gets nothing else, so it cannot move a window.
 public protocol MacReader: Sendable {
+    /// Whether the terminal may control at least one application.
     var isTrusted: Bool { get }
-    /// The application that needs the Accessibility permission, if it can be found.
+    /// The application that needs the permission, if it can be found.
     var terminalName: String? { get }
     var displays: [Display] { get }
     var applications: [Application] { get }

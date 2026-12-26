@@ -117,7 +117,7 @@ import Testing
     @Test func c8_stopsBeforeOpeningAnything() {
         let reasons: [(String, (FakeDesk) -> Void)] = [
             ("OmniWM is running", { $0.omniWMIsRunning = true }),
-            ("Accessibility", { $0.isTrusted = false }),
+            ("needs permission to control other applications", { $0.isTrusted = false }),
             ("already running", { $0.testApplicationIsRunning = true }),
             ("no window list", { $0.list = nil }),
             ("main display", { $0.screens = [] }),
@@ -195,6 +195,7 @@ import Testing
             for (output, reason) in [
                 ("macOS did not answer. Nothing was moved.", "macOS did not answer gather-windows"),
                 ("No visible display was found.\nNothing was moved.", "gather-windows could not run"),
+                ("Warp may not control Mail, so its windows could not be checked.", "may control only some applications"),
             ] {
                 let desk = FakeDesk()
                 var looks = 0
@@ -550,7 +551,7 @@ import Testing
             try String(contentsOf: project.appending(path: "Sources/\(path).swift"), encoding: .utf8)
         }
         let wordings = [
-            ("OmniparkCore/Report", "CheckCore/Readiness", ["macOS did not answer", "macOS gave no complete window list"]),
+            ("OmniparkCore/Report", "CheckCore/Readiness", ["macOS did not answer", " may not control ", "macOS gave no complete window list"]),
             ("OmniparkCore/Report", "CheckCore/ManyCheck", ["Moved", "but not wholly", " did not answer", "macOS gave no complete window list", "The displays changed during this run"]),
             ("OmniparkCore/ParkingTest", "CheckCore/ManyCheck", ["Adding the parking display", "Hiding ", "Watching for windows"]),
             ("OmniparkCore/ParkingReport", "CheckCore/ManyCheck", ["1. ", "2. ", "3. ", "Parking display: ", "On the way back", ": yes"]),

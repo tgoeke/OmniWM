@@ -1236,7 +1236,7 @@ import Testing
         let crashed = try crash()
         crashed.isTrusted = false
         let report = restore(crashed)
-        #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs the Accessibility permission"))
+        #expect(report.isRefusal && report.lines[0].hasPrefix("Warp needs permission to control other applications"))
         #expect(report.lines.contains("The saved positions were kept."))
         #expect(crashed.actions.isEmpty && crashed.saved != nil)
     }

@@ -87,7 +87,7 @@ xcrun swift build -c release
 **It opens nothing** and gives exit status `2` if:
 
 - OmniWM, OmniWM Dev or a test application is running
-- the terminal does not have Accessibility
+- the terminal has no [permission](gather-windows.md#the-permission) to control other applications, or only for some of them
 - one of your own windows is out of reach, because the rescue would move it. This is checked again before each rescue, both in the macOS window list and with `gather-windows --dry-run`
 - one of your own windows is wholly outside every display, even if macOS does not list it as on screen. Closed and minimized windows, windows of hidden applications, windows of applications without a Dock icon, transparent windows and windows smaller than 100 by 50 points are left out. The check asks macOS whether a window is open, with a private function that only reads. It does not matter which Space the window is on. If you cannot find such a window, quit its application and open it again
 - `gather-windows --dry-run` names an application that did not answer, or that has a window it cannot move. Wait for that application or quit it first
@@ -260,7 +260,7 @@ Do not start a test application yourself meanwhile: a position that Test Reopene
 
 `make live-check LIVE_FLAGS=--fullscreen` also covers one display with a fullscreen window.
 
-Moving the Test Fighter window from outside and reading the titles of test windows need Accessibility for the terminal. Without it, those checks are listed as not run. So is the check for saved window state on a Mac without a `~/Library/Saved Application State` folder. The script never asks for a permission. The test applications themselves need none.
+Moving the Test Fighter window from outside and reading the titles of test windows need the [permission](gather-windows.md#the-permission) for the terminal to control other applications. Without it, those checks are listed as not run. So is the check for saved window state on a Mac without a `~/Library/Saved Application State` folder. The script never asks for a permission. The test applications themselves need none.
 
 The results at the end say what passed, failed or could not be checked. `make` itself ends with `2` for every failure. To get the exit status of the check, start it without `make`:
 

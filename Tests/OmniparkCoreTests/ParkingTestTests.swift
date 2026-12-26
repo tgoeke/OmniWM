@@ -1434,7 +1434,7 @@ import Testing
         let report = try runApps("Notes")
         #expect(report.status == 2)
         let words = ["OmniWM is running", "gather-windows was not found", "Missing: CGVirtualDisplay",
-            "_AXUIElementGetWindow", "Warp needs the Accessibility permission", "No window was moved"]
+            "_AXUIElementGetWindow", "Warp needs permission to control other applications", "No window was moved"]
         #expect(report.lines.count == words.count)
         for (line, word) in zip(report.lines, words) { #expect(line.contains(word)) }
         #expect(mac.actions.isEmpty)

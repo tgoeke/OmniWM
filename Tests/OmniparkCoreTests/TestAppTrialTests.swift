@@ -552,7 +552,7 @@ enum Course: CaseIterable {
         let report = try run(command)
         #expect(report.isRefusal)
         let words = ["OmniWM is running", "gather-windows was not found", "Missing: CGVirtualDisplay",
-            "make apps", "is already running", "_AXUIElementGetWindow", "Accessibility permission", "No window was moved"]
+            "make apps", "is already running", "_AXUIElementGetWindow", "permission to control other applications", "No window was moved"]
         #expect(report.lines.count == words.count)
         for (line, word) in zip(report.lines, words) { #expect(line.contains(word)) }
         #expect(mac.actions.isEmpty)

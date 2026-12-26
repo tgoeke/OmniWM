@@ -271,14 +271,42 @@ import Testing
         #expect(report.status == 1 && report.text.contains("Helper did not answer"))
     }
 
+    /// Somebody chose only some applications for the terminal.
+    @Test func c12_saysWhichApplicationsTheTerminalMayNotControl() throws {
+        let helper = app(3, "Helper", background: true)
+        for terminal in ["Warp", nil] {
+            let mac = FakeMac(
+                applications: [notes, safari, helper], behaviors: [2: .forbidden, 3: .forbidden], terminalName: terminal)
+            mac.add(notes, lost)
+            mac.add(safari, lost)
+            let report = try gather(on: mac)
+            #expect(report.status == 1 && report.lines.contains("  Notes: 1"))
+            let start = terminal ?? "The application that runs this command"
+            #expect(report.lines.contains("\(start) may not control Safari, so its windows could not be checked."))
+            #expect(!report.text.contains("did not answer") && !report.text.contains("Helper"), "\(report.text)")
+            #expect(mac.frames == [rect(0, 30, 800, 600), lost])
+            mac.add(helper, inView)
+            #expect(try gather(["--dry-run"], on: mac).text.contains("\(start) may not control Helper, so its"))
+        }
+    }
+
+    @Test func c12_tellsAForbiddenApplicationFromAFrozenOne() throws {
+        let report = try gather(on: FakeMac(behaviors: [1: .frozen, 2: .forbidden]))
+        #expect(report.status == 1)
+        #expect(report.lines.starts(with: [
+            "Notes did not answer, so its windows could not be checked.",
+            "Warp may not control Safari, so its windows could not be checked.",
+        ]), "\(report.text)")
+    }
+
     @Test(arguments: [[], ["--dry-run"], ["--force", "--all"]])
     func c12_explainsAMissingPermission(arguments: [String]) throws {
         let mac = FakeMac(isTrusted: false)
         mac.add(notes, lost)
         let report = try gather(arguments, on: mac)
         #expect(report.status == 2)
-        #expect(report.text.contains("Warp needs the Accessibility permission"))
-        #expect(report.text.contains("System Settings > Privacy & Security > Accessibility"))
+        #expect(report.text.contains("Warp needs permission to control other applications"))
+        #expect(report.text.contains("System Settings > Privacy & Security > System & App Protection Override"))
         #expect(mac.requests.isEmpty)
         #expect(try gather(on: FakeMac(isTrusted: false, terminalName: nil)).text.contains("application that runs"))
     }

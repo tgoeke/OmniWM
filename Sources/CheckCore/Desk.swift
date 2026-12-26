@@ -29,7 +29,7 @@ public enum TestWindow: String, Sendable {
 /// What the rescue check needs from the Mac. Tests use one with invented windows.
 @MainActor public protocol Desk {
     var omniWMIsRunning: Bool { get }
-    /// Whether the terminal has the Accessibility permission.
+    /// Whether the terminal may control at least one other application.
     var isTrusted: Bool { get }
     var testApplicationIsRunning: Bool { get }
     var screens: [Screen] { get }

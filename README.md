@@ -50,7 +50,7 @@ cp .build/release/gather-windows .build/release/parktest ~/.local/bin/
 
 `~/.local/bin` must be in your `PATH`. Keep both commands in the same folder, because `parktest` needs `gather-windows` beside it. Nothing starts at login or stays running.
 
-Your terminal needs the Accessibility permission. Without it, `gather-windows` says which application to turn on in System Settings > Privacy & Security > Accessibility.
+Your terminal needs a [permission](docs/gather-windows.md#the-permission) to control other applications. Without it, `gather-windows` says where to allow it.
 
 ## Try the Parking Display
 

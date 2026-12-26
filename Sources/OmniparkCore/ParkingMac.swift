@@ -154,9 +154,10 @@ extension ParkingMac {
         }
         if !isTrusted {
             problems.append(
-                "\(terminalName ?? "The application that runs this command") needs the Accessibility "
-                    + "permission to move windows. Turn it on in System Settings > Privacy & Security > "
-                    + "Accessibility, then run the command again.")
+                "\(terminalName ?? "The application that runs this command") needs permission to "
+                    + "control other applications. Allow it in System Settings > Privacy & Security > System & App "
+                    + "Protection Override, then run the command again. Before macOS 27.3, the list is called Device "
+                    + "Control and Data Access.")
         }
         return problems
     }

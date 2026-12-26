@@ -1,3 +1,4 @@
+import ApplicationServices
 import CVirtualDisplay
 import Dispatch
 import Foundation
@@ -14,6 +15,11 @@ import Testing
         #expect(CVirtualDisplayMissingParts() == [])
         #expect(canNumberAccessibilityWindows)
         #expect(OpenWindows() != nil)
+    }
+
+    @Test func onlyOneErrorMeansThatTheTerminalMayNotAsk() {
+        #expect(NoAnswer(.apiDisabled).isForbidden)
+        for error in [AXError.cannotComplete, .failure, .invalidUIElement] { #expect(!NoAnswer(error).isForbidden) }
     }
 
     @Test func aLockIsHeldOnceAndFreedWithItsFile() async throws {

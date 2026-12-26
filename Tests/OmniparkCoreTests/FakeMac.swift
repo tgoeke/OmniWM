@@ -12,6 +12,8 @@ final class FakeMac: Mac {
         case normal
         /// Answers after the time limit of a request, as macOS does for a frozen application.
         case frozen
+        /// The terminal may not control it.
+        case forbidden
         /// Does not answer until `thaw()`.
         case neverAnswers
         /// Answers questions, then gets stuck at the first move until `thaw()`.
@@ -184,6 +186,7 @@ final class FakeMac: Mac {
         if ended.contains(application.pid) { throw NoAnswer() }
         switch behaviors[application.pid] {
         case .frozen: throw NoAnswer()
+        case .forbidden: throw NoAnswer(isForbidden: true)
         case .neverAnswers: ice.wait()
         default: break
         }

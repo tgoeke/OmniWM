@@ -60,7 +60,7 @@ parktest plan
 parktest own
 ```
 
-| Command | What It Does | Needs Accessibility |
+| Command | What It Does | Needs the [Permission](gather-windows.md#the-permission) |
 | --- | --- | :---: |
 | `plan` | Lists the physical displays and says where the parking display would go. It creates and changes nothing | No |
 | `own` | Hides one test window of its own from each display | No |

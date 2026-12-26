@@ -40,9 +40,15 @@ Run it without `--dry-run`, as `.build/release/gather-windows`, to move the wind
 | `0` | No window was found out of reach, or every one was moved and is wholly in view. Also after `--version` |
 | `1`, with `--dry-run` | A window, dialog or panel is out of reach, the displays changed, or something could not be checked |
 | `1`, without it | A window, dialog or panel is still out of reach, a window did not move or does not fit, the displays changed, or something could not be checked |
-| `2` | The command could not run: a bad option, no Accessibility permission, no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
+| `2` | The command could not run: a bad option, no [permission](#the-permission), no visible display, or OmniWM is running. Or macOS itself did not answer in time (`rescue.macOSDoesNotAnswer`), and nothing was moved |
 
 The output has application names and counts only, never window titles.
+
+## The Permission
+
+Your terminal needs permission to control other applications, in **System Settings > Privacy & Security > System & App Protection Override**. Before macOS 27.3, the list is called **Device Control and Data Access**. The permission belongs to the terminal, so other programs that you run in it can use it too. [How to give it and take it back](../INSTALL.md#4-give-the-permission).
+
+If the terminal may control only some applications, the command rescues only their windows. It names each other one, says that the terminal may not control it, and ends with `1`. If macOS is set to ask first, an application may not answer in time.
 
 ## What It Moves
 

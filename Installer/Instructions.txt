@@ -5,38 +5,52 @@ Brings Mac windows that are out of reach back to the main display.
 This is an experimental personal project, without support or warranty. It moves
 the windows of your other applications, so save your work first.
 
+ALLOW IT
+
+gather-windows can move windows only if your terminal may control other
+applications. Other programs that you run in the terminal can use that too.
+
+Open System Settings > Privacy & Security > System & App Protection Override,
+click + and choose Terminal from Applications > Utilities. If you know which
+application's window is missing, click Choose Apps and choose it. Otherwise
+click Override System Protections, which gives full control of your Mac, and
+remove Terminal from the list afterwards.
+
+Before macOS 27.3, the list is called Device Control and Data Access. Turn on
+Terminal there.
+
 USE IT
 
-Open Terminal and look at what would move. This moves nothing:
+Press Command-Space, type Terminal and press Return. Look first at what would
+move. This moves nothing:
 
     gather-windows --dry-run
 
-Then move the windows that are out of reach:
+Save your work, because there is no undo. Then move the windows that are out of
+reach, and do not touch them until it ends, usually within about eight seconds:
 
     gather-windows
-
-Do not touch the windows until it ends, usually within about eight seconds.
-Your terminal needs the Accessibility permission. If it is missing,
-gather-windows says which application to turn on in System Settings.
-
-These print the version, and the way to the full documentation:
-
-    gather-windows --version
-    open https://github.com/tgoeke/OmniWM/blob/omnipark/docs/gather-windows.md
 
 UPDATE IT
 
 Install the newer package. It replaces this version and keeps your settings.
+This prints the version:
 
-If you once copied gather-windows to another folder, such as ~/.local/bin, that
-copy stays. This shows every copy, and the first one is used:
+    gather-windows --version
+
+If it is still the old one, an older copy is in another folder. This shows every
+copy, and the first one is used:
 
     which -a gather-windows
 
+The full instructions, with every message, are here:
+
+    https://github.com/tgoeke/OmniWM/blob/omnipark/INSTALL.md
+
 REMOVE IT
 
-Copy these four commands and paste them into Terminal. The first one asks for
-your password:
+Paste one command at a time into Terminal, and press Return after each. Terminal
+may ask for your password, but shows nothing while you type it:
 
     sudo rm /usr/local/bin/gather-windows
     sudo rm /usr/local/share/doc/gather-windows/{Instructions.txt,LICENSE}
@@ -46,5 +60,6 @@ your password:
 If you put a file of your own into that folder, the third command says that the
 folder is not empty, and leaves it there.
 
-If you like, also delete your settings in ~/.config/omnipark and the logs in
-~/Library/Logs/omnipark. The parktest command uses both folders too.
+Then remove Terminal from the list in System Settings. If you like, also delete
+the logs with -gather-windows- in their names in ~/Library/Logs/omnipark. The
+parktest command uses that folder too, and your settings in ~/.config/omnipark.

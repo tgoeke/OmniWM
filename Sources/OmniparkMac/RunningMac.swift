@@ -4,6 +4,12 @@ import OmniparkCore
 import OmniparkSettings
 import Synchronization
 
+extension NoAnswer {
+    /// `AXIsProcessTrusted` is true if the terminal may control only some applications. Every request to another one
+    /// then fails with this error.
+    init(_ error: AXError) { self.init(isForbidden: error == .apiDisabled) }
+}
+
 /// The Mac that this command runs on. Displays and applications are read once, at the start.
 public final class RunningMac: Mac {
     /// Accessibility elements can be used from any thread.
@@ -65,7 +71,7 @@ public final class RunningMac: Mac {
         switch AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) {
         case .success: return value as? [AXUIElement] ?? []
         case .noValue, .attributeUnsupported: return []
-        default: throw NoAnswer()
+        case let error: throw NoAnswer(error)
         }
     }
 
@@ -213,7 +219,7 @@ public final class RunningMac: Mac {
         switch AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values) {
         case .success: break
         case .invalidUIElement: return nil
-        default: throw NoAnswer()
+        case let error: throw NoAnswer(error)
         }
         guard let values = values as? [AnyObject], values.count == attributes.count else { throw NoAnswer() }
         let errors = values.compactMap(error)

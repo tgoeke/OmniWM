@@ -9,6 +9,9 @@ struct Findings: Sendable {
     /// Not known where they are, because there was no answer in time.
     var unconfirmed: [Application] = []
     var unchecked: [Application] = []
+    /// Those that the terminal may not control. Each one that matters is in `unchecked` too.
+    var forbidden: Set<Application> = []
+    var terminal: String?
     var leftBehind = LeftBehind()
     var minimized = 0
     var fullscreen = 0
@@ -25,8 +28,9 @@ public struct Report: Equatable, Sendable {
 
     static func noPermission(terminal: String?) -> Report {
         Report(cannotRun: [
-            "\(terminal ?? "The application that runs this command") needs the Accessibility permission to move windows.",
-            "Turn it on in System Settings > Privacy & Security > Accessibility, then run the command again.",
+            "\(terminalOrUnknown(terminal)) needs permission to control other applications.",
+            "Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command "
+                + "again. Before macOS 27.3, the list is called Device Control and Data Access.",
         ])
     }
 
@@ -73,8 +77,12 @@ public struct Report: Equatable, Sendable {
                     + "\(findings.unconfirmed.count == 1 ? "It" : "They") may have moved, or may still move:")
             lines += perApplication(findings.unconfirmed)
         }
-        for name in Set(findings.unchecked.map(\.name)).sorted() {
+        for name in Set(findings.unchecked.filter { !findings.forbidden.contains($0) }.map(\.name)).sorted() {
             lines.append("\(name) did not answer, so its windows could not be checked.")
+        }
+        for name in Set(findings.unchecked.filter(findings.forbidden.contains).map(\.name)).sorted() {
+            lines.append(
+                "\(terminalOrUnknown(findings.terminal)) may not control \(name), so its windows could not be checked.")
         }
         for (name, count) in counts(findings.leftBehind.unreported) {
             lines.append(
@@ -118,6 +126,8 @@ public struct Report: Equatable, Sendable {
         status = failed || options.dryRun && findings.lost > 0 ? 1 : 0
     }
 }
+
+private func terminalOrUnknown(_ name: String?) -> String { name ?? "The application that runs this command" }
 
 private func windows(_ count: Int) -> String { count == 1 ? "1 window" : "\(count) windows" }
 

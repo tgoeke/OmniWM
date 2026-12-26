@@ -25,6 +25,9 @@ import Testing
             (findings.leftBehind.unreported, findings.leftBehind.maybeSheets) = (applications, applications)
             (findings.leftBehind.dialogs, findings.leftBehind.lostMeanwhile) = (applications, applications)
             (findings.hasWindowList, findings.displaysChanged) = (false, true)
+            #expect(unknown(Report(findings, options: GatherOptions(), targetIsMain: true).lines) == [])
+            findings.forbidden = Set(applications)
+            findings.terminal = applications.count == 1 ? nil : "Notes"
             for isDryRun in [false, true] {
                 var options = GatherOptions()
                 options.dryRun = isDryRun

@@ -94,19 +94,24 @@ public struct Gather: Sendable {
         let applications = mac.applications
         // A slow application must not lose its windows because of their numbers.
         let numbersEnd = start + limits.reading - limits.request
-        let answers = runTogether(applications, until: start + limits.reading) { application -> [AppWindow]? in
-            guard var windows = try? mac.windows(of: application) else { return nil }
-            for index in windows.indices where .now < numbersEnd {
-                windows[index].number = mac.number(of: windows[index].id)
-            }
-            return windows
+        let answers = runTogether(applications, until: start + limits.reading) { application -> Result<[AppWindow], NoAnswer> in
+            do throws(NoAnswer) {
+                var windows = try mac.windows(of: application)
+                for index in windows.indices where .now < numbersEnd {
+                    windows[index].number = mac.number(of: windows[index].id)
+                }
+                return .success(windows)
+            } catch { return .failure(error) }
         }
-        let reported = answers.compactMapValues { $0 }
+        let reported = answers.compactMapValues { try? $0.get() }
         let answer = listedWindows(on: mac, until: lastAnswer)
         let listed = answer?.windows
 
         var findings = Findings()
         findings.hasWindowList = answer?.isComplete ?? false
+        findings.terminal = mac.terminalName
+        findings.forbidden = Set(
+            answers.compactMap { if case .failure(let error) = $1, error.isForbidden { $0 } else { nil } })
         findings.unchecked = applications.filter { application in
             guard reported[application] == nil, mac.isRunning(application) else { return false }
             // Many background helpers never answer, and have no window to lose.

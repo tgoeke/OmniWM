@@ -22,8 +22,9 @@ extension Desk {
         try confirmNoOmniWM()
         guard isTrusted else {
             throw CannotCheck(
-                reason: "The terminal needs the Accessibility permission. Turn it on in System Settings > "
-                    + "Privacy & Security > Accessibility, then run this again.")
+                reason: "The terminal needs permission to control other applications. Allow it in System Settings > "
+                    + "Privacy & Security > System & App Protection Override, then run this again. Before macOS 27.3, "
+                    + "the list is called Device Control and Data Access.")
         }
         guard !testApplicationIsRunning else {
             throw CannotCheck(reason: "A test application is already running. Close it first.")
@@ -70,6 +71,9 @@ extension Desk {
     func confirmAllWereChecked(by run: Run) throws(CannotCheck) {
         if run.output.contains("macOS did not answer") {
             throw CannotCheck(reason: "macOS did not answer gather-windows.")
+        }
+        if run.output.contains(" may not control ") {
+            throw CannotCheck(reason: "The terminal may control only some applications, and this check needs all of them.")
         }
         let others = run.applicationsWithProblems.subtracting(TestAppKind.allCases.map(\.name))
         if !others.isEmpty {

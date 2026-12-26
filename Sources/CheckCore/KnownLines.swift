@@ -48,6 +48,7 @@ struct KnownLines {
         "Could not move # window{|s}:",
         "Could not finish with # window{|s} in time. {It|They} may have moved, or may still move:",
         "@ did not answer, so its windows could not be checked.",
+        "{@|The application that runs this command} may not control @, so its windows could not be checked.",
         "@ does not report # window{|s} out of reach, so this command cannot move {it|them}. Quit @ and open it again.",
         "@ has # more window{|s} out of reach. {It may be a sheet, which follows its window. If it does"
             + "|They may be sheets, which follow their windows. If they do} not come back with the others, quit @ and "
@@ -58,8 +59,9 @@ struct KnownLines {
         "No window is out of reach.",
         "Skipped: # minimized, # fullscreen, # in hidden applications.",
         "Only the Spaces in view were checked. For a window on another Space, switch to it and run this again.",
-        "{@|The application that runs this command} needs the Accessibility permission to move windows.",
-        "Turn it on in System Settings > Privacy & Security > Accessibility, then run the command again.",
+        "{@|The application that runs this command} needs permission to control other applications.",
+        "Allow it in System Settings > Privacy & Security > System & App Protection Override, then run the command again. "
+            + "Before macOS 27.3, the list is called Device Control and Data Access.",
         "OmniWM is running, and it would move the windows again.",
         "Quit OmniWM first, or use --force.",
         "No visible display was found.",

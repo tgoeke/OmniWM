@@ -257,7 +257,7 @@ let signals = [SIGINT, SIGTERM, SIGHUP].map { number in
 }
 
 let trusted = AXIsProcessTrusted()
-let needsAccess = "the terminal does not have Accessibility"
+let needsAccess = "the terminal may not control other applications"
 guard let before = otherWindows() else {
     print("macOS gave no window list, so nothing was opened")
     exit(2)

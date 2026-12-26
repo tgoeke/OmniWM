@@ -954,7 +954,7 @@ import Testing
         let long = try Settings(json: Data(#"{ "parking.timeHidden": 3600 }"#.utf8))
         let reasons: [(String, Settings, (FakeCrowd) -> Void)] = [
             ("OmniWM is running", Settings(), { $0.omniWMIsRunning = true }),
-            ("Accessibility", Settings(), { $0.isTrusted = false }),
+            ("needs permission to control other applications", Settings(), { $0.isTrusted = false }),
             ("already running", Settings(), { $0.alreadyRuns = true }),
             ("no window list", Settings(), { $0.list = nil }),
             ("out of reach: Notes.", Settings(), { $0.change(1) { $0.frame.origin.x = 4450 } }),
