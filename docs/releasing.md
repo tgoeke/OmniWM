@@ -20,11 +20,20 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
    git push origin tools-v0.1.0
    ```
 
-4. Wait for the first job. **Approve the signing on GitHub** only if you expected this run, and its version and commit, which the summary of the run shows, are the ones that you want. After the approval, the scripts of that commit can use the keys. Without an approval, the run ends after 30 days.
-5. Open the draft on the Releases page, and download the package.
-6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download). Both answers must be right. Connect again.
+4. Wait for the first job, then **look before you approve.** The tagged commit brings its own workflow, scripts and checks. A bad commit could show a green check, and after your approval its scripts can use the keys. So your look is the real guard:
+
+   - **The tag** is the one that you just pushed, and you expected this run.
+   - **The commit** in the summary of the run is the one that you tagged.
+   - **It is on `omnipark`.** Open the [commits of that branch](https://github.com/tgoeke/OmniWM/commits/omnipark) and find it there. Look at what changed since the last release, above all in `.github` and `Scripts`.
+   - **Its check on `omnipark`** is green, and so is the first job of this run.
+
+   If anything is different, reject it. Approve within a day, because GitHub deletes the tested package after that.
+5. Open the draft on the Releases page, and download the package. **Keep the page open,** because you need its checksum in the next step.
+6. **Check it without a network connection.** Turn off Wi-Fi and unplug any network cable **before** you check or open the file for the first time. Then do step 2 of [`INSTALL.md`](../INSTALL.md#2-check-the-download), and compare the checksum with the open page. Both answers must be right. Connect again.
 7. Install it, as in `INSTALL.md`, and try it.
 8. Edit the draft, turn **Set as the latest release** off, and publish it.
+
+**The signed file is not secret before that.** Anyone who is signed in to GitHub can download it from the page of the run for a day, also if you never publish the draft.
 
 ## What Happens on GitHub
 
@@ -34,13 +43,15 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 | **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
 | **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
-The wait for Apple is `NOTARY_WAIT` in `release.yml`, 30 minutes. If you make it longer, make `timeout-minutes` of that job longer too. `make check` compares the two.
+The commit is read before any of its code runs, and the package is kept before it is opened or installed. After the approval, the tag, the branch and the published releases are checked once more.
+
+Every wait is a setting at the top of the job **sign** in `release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
 
 ## What Signing Changes
 
 The program is built once. The one that passed the checks is the one that is signed, but a signature is part of a file. So **the program and the package have other bytes and another checksum than the tested ones.** After signing, [`compare-packages.sh`](../Scripts/compare-packages.sh) checks that the rest is the same:
 
-- the code of the program without its signature, byte for byte. Only the memory size of the part that holds the signature may differ
+- the code of the program without its signature, byte for byte. Only the memory size of `__LINKEDIT`, the part that holds the signature, may differ
 - the version, commit and identifier of the program. macOS ties permissions to the identifier
 - every other file, and all owners, permissions and installer rules
 
@@ -54,17 +65,27 @@ No failure publishes anything. The message in the run says what is wrong.
 | --- | --- |
 | The tag does not fit `VERSION`, or is not on `omnipark` | Delete the tag, correct it and push it again. Nothing was signed |
 | The version has a release already | Make a new version. A published file is never replaced |
-| No Mac was free, or the network failed | **Re-run failed jobs.** For the signing job, you approve again |
+| No Mac was free, or the network failed | **Re-run failed jobs,** within a day. For the signing job, you approve again |
 | Apple refused the package | Its log is in the run. Correct the cause, and make a new version |
+| GitHub finds no package to download | It was deleted after a day. Choose **Re-run all jobs**, and delete an unfinished draft first |
+| The tag moved during the run | Delete an unfinished draft. Find out who moved the tag, then make a new version |
 | Apple had no result in time | Run the job again later. It sends the package again |
 | There is a draft already | Look at it. If you do not want it, delete it, then run the last job again |
 | A draft is named **UNFINISHED** | The last job stopped halfway. Delete the draft, then run that job again |
 
-GitHub hides drafts from jobs that may not write. So a published release stops a repeated run at its start, but a draft stops it only in the last job, after another signing. Neither is changed. Two runs for one tag wait for each other.
+GitHub hides drafts from jobs that may not write. So a published release stops a repeated run at its start, but a draft stops it only in the last job, after another signing. Neither is changed.
+
+**Two runs for one tag wait for each other.** While the first one waits for your approval, a second one does not start. Reject or cancel the first one if you want the second.
 
 ## The Keys
 
-They are secrets of the GitHub environment `release-signing`, which only tags named `tools-v*` can use, after the approval.
+They are secrets of the GitHub environment `release-signing`. **Its rules are the protection, and no file here sets them.** The workflow only names the environment, and without the rules it would sign without asking. Before you store a key there, and before each release, look at them in the settings of the repository, under **Environments**:
+
+- **Required reviewers:** only the owner.
+- **Deployment branches and tags:** only the tag rule `tools-v*`, and no branch.
+- **Allow administrators to bypass configured protection rules:** off.
+
+What happens to the keys:
 
 - **In the run,** the certificates go into a temporary keychain with a random password, in a folder that only the job's user can read. The script deletes both when it ends, also after an error or if you cancel the run. A later step does it again, in case the script was killed.
 - **If GitHub stops the whole machine,** nothing is deleted by the script. GitHub throws the machine away after every job, and that is the only protection then.

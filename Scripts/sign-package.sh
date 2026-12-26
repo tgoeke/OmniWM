@@ -6,11 +6,12 @@
 #        sign-package.sh clean                   deletes what a run that was killed may have left
 #
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
-# SIGNING_LIMIT    Seconds for each command that could wait for a person, such as a hidden dialog. Default: 120
+# SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
 # For signing:     DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD
 # For Apple:       NOTARY_KEY_P8, NOTARY_KEY_ID, NOTARY_ISSUER_ID
-# NOTARY_WAIT      How long to wait for Apple, such as 30m. Default: 30m
-# STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the seconds between. Default: 5, 15
+# NOTARY_SUBMIT, NOTARY_WAIT, NOTARY_ANSWER   How long Apple has to take the package, for its result, and for every
+#                  other answer. Default: 10m, 30m, 1m
+# STAPLE_TRIES, STAPLE_PAUSE   How often to ask for the answer to attach, and the time between. Default: 5, 15s
 # Only for tests:  SIGN_WITHOUT_TIMESTAMP=yes, NOTARYTOOL, STAPLER
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -21,13 +22,24 @@ folder="${SIGNING_FOLDER:?}"
 # This folder gets deleted, so it can be no other one by mistake.
 [[ "$folder" == */signing-keys ]] || { echo "::error::SIGNING_FOLDER must be named signing-keys."; exit 1; }
 keychain="$folder/signing.keychain-db"
-limit="${SIGNING_LIMIT:-120}"
 child=""
 
 fail() {
     echo "::error::$1"
     exit 1
 }
+
+# Usage: seconds NAME DEFAULT   Turns a setting like 30m into seconds.
+seconds() {
+    local text="${!1:-$2}"
+    [[ "$text" =~ ^([1-9][0-9]*)([smh])$ ]] || { echo "::error::$1 must be like 30m or 45s, not $text." >&2; return 1; }
+    case "${BASH_REMATCH[2]}" in
+        s) echo "${BASH_REMATCH[1]}" ;;
+        m) echo $((BASH_REMATCH[1] * 60)) ;;
+        h) echo $((BASH_REMATCH[1] * 3600)) ;;
+    esac
+}
+limit="$(seconds SIGNING_LIMIT 45s)"
 
 # Every path here is inside the one folder. The keychain goes first, because macOS also has it in a list.
 clean() {
@@ -49,7 +61,8 @@ background() {
     child=""
     return "$status"
 }
-limited() { background perl -e 'alarm shift; exec @ARGV' "$limit" "$@"; }
+within() { background perl -e 'alarm shift; exec @ARGV' "$@"; }
+limited() { within "$limit" "$@"; }
 # The command goes through a pipe, because every program can read the arguments of another one.
 keychain_command() { limited security -i < <(printf '%s\n' "$1") > "$folder/output" 2>&1; }
 quoted() {
@@ -88,8 +101,15 @@ open_keychain() {
     keychain_command "set-key-partition-list -S apple-tool:,apple: -s -k $password $(quoted "$keychain")" ||
         fail "The signing programs did not get access to the keys."
     # Apple's public certificate between the two and Apple's root. This does not make macOS trust anything more.
-    limited security import "$scripts/../Installer/DeveloperIDG2CA.cer" -k "$keychain" < /dev/null > "$folder/output" 2>&1 ||
-        fail "Apple's intermediate certificate could not be added."
+    # The file of the owner may have it too, and macOS refuses to add it twice.
+    local between="$scripts/../Installer/DeveloperIDG2CA.cer" fingerprint
+    fingerprint="$(shasum -a 256 "$between" | cut -d ' ' -f 1 | tr a-f A-F)"
+    limited security find-certificate -a -Z "$keychain" < /dev/null > "$folder/output" 2>&1 ||
+        fail "The certificates in the temporary keychain could not be listed."
+    if ! grep -qF "$fingerprint" "$folder/output"; then
+        limited security import "$between" -k "$keychain" < /dev/null > "$folder/output" 2>&1 ||
+            fail "Apple's intermediate certificate could not be added."
+    fi
     # codesign looks for that one only in the keychains of this list. Deleting the keychain takes it off the list.
     # Only on GitHub's own machines, so that a test never changes the list of a real Mac.
     if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
@@ -153,10 +173,13 @@ sign() {
 }
 
 notarize() {
-    local package="$1" wait_for="${NOTARY_WAIT:-30m}" key="$folder/notary.p8" id status try
+    local package="$1" key="$folder/notary.p8" id status try submit_limit wait_limit answer_limit pause
+    submit_limit="$(seconds NOTARY_SUBMIT 10m)"
+    wait_limit="$(seconds NOTARY_WAIT 30m)"
+    answer_limit="$(seconds NOTARY_ANSWER 1m)"
+    pause="$(seconds STAPLE_PAUSE 15s)"
     # Words, not one name.
     local notarytool=(${NOTARYTOOL:-xcrun notarytool}) stapler=(${STAPLER:-xcrun stapler})
-    [[ "$wait_for" =~ ^[0-9]+[smh]$ ]] || fail "NOTARY_WAIT must be like 30m, not $wait_for."
     [[ -n "${NOTARY_KEY_P8:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]] || fail "The key for Apple or one of its IDs is missing."
     start
     # The two IDs only name the key and are useless without it. notarytool takes them in no other way.
@@ -164,18 +187,20 @@ notarize() {
     printf '%s\n' "$NOTARY_KEY_P8" > "$key"
     unset NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER_ID
 
-    background "${notarytool[@]}" submit "$package" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
-        { cat "$folder/answer"; fail "The package could not be sent to Apple."; }
+    within "$submit_limit" "${notarytool[@]}" submit "$package" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
+        { cat "$folder/answer"; fail "The package could not be sent to Apple in time, or Apple refused to take it."; }
     id="$(jq -r .id "$folder/answer")"
     [[ "$id" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "Apple gave no number for the submission."
-    echo "Sent to Apple as $id. Waiting up to $wait_for."
+    echo "Sent to Apple as $id. Waiting up to ${NOTARY_WAIT:-30m}."
     # Its exit status is not used, because it does not tell a refusal from a wait that was too short.
-    background "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "$wait_for" --output-format json < /dev/null || true
-    background "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
+    # It ends by itself after the wait. If it hangs, it gets the time of one more answer.
+    within $((wait_limit + answer_limit)) "${notarytool[@]}" wait "$id" "${login[@]}" --timeout "${wait_limit}s" \
+        --output-format json < /dev/null || true
+    within "$answer_limit" "${notarytool[@]}" info "$id" "${login[@]}" --output-format json < /dev/null > "$folder/answer" ||
         fail "Apple did not say what became of $id."
     status="$(jq -r .status "$folder/answer")"
-    [[ "$status" != "In Progress" ]] || fail "Apple had no result after $wait_for. Run the job again later, or make NOTARY_WAIT longer."
-    background "${notarytool[@]}" log "$id" "${login[@]}" < /dev/null > "$folder/log" || echo "Apple's log could not be read."
+    [[ "$status" != "In Progress" ]] || fail "Apple had no result after ${NOTARY_WAIT:-30m}. Run the job again later, or make NOTARY_WAIT longer."
+    within "$answer_limit" "${notarytool[@]}" log "$id" "${login[@]}" < /dev/null > "$folder/log" || echo "Apple's log could not be read."
     rm "$key"
     if [[ "$status" != Accepted ]]; then
         cat "$folder/log"
@@ -184,9 +209,9 @@ notarize() {
     jq -r '.issues // [] | .[] | "Apple accepted it, but says: \(.severity): \(.path): \(.message)"' "$folder/log" || true
     # Apple's servers can need a moment before they give out the answer.
     for ((try = 1; ; try++)); do
-        ! background "${stapler[@]}" staple "$package" < /dev/null || break
+        ! within "$answer_limit" "${stapler[@]}" staple "$package" < /dev/null || break
         ((try < ${STAPLE_TRIES:-5})) || fail "Apple accepted the package, but its answer could not be attached."
-        background sleep "${STAPLE_PAUSE:-15}"
+        background sleep "$pause"
     done
     echo "Apple accepted the package, and the answer is attached."
 }

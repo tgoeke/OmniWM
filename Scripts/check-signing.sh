@@ -13,7 +13,7 @@ on_github=no
 [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]] || on_github=yes
 # Also reachable if the system has another one first.
 openssl=/usr/bin/openssl
-export SIGN_WITHOUT_TIMESTAMP=yes SIGNING_LIMIT="${SIGNING_LIMIT:-20}" SIGNING_FOLDER="$folder/signing-keys"
+export SIGN_WITHOUT_TIMESTAMP=yes SIGNING_LIMIT="${SIGNING_LIMIT:-20s}" SIGNING_FOLDER="$folder/signing-keys"
 
 fail() {
     echo "FAILED: $1" >&2
@@ -21,7 +21,7 @@ fail() {
 }
 
 [[ -e "$tested" ]] || fail "$tested is missing. Run make check first."
-limited() { perl -e 'alarm shift; exec @ARGV' "$SIGNING_LIMIT" "$@"; }
+limited() { perl -e 'alarm shift; exec @ARGV' 20 "$@"; }
 keychains() { security list-keychains; security default-keychain; }
 keychains > "$folder/keychains"
 
@@ -147,10 +147,21 @@ differs() {
     if output="$(Scripts/compare-packages.sh "$1" "$2" "${source[@]}" 2>&1)"; then fail "the comparison did not see: $3"; fi
     [[ "$output" == *"$3"* ]] || fail "the comparison said: $output, and not: $3"
 }
+# As if the owner exported Apple's certificate too. Without it, the script adds its own.
+ssl x509 -inform der -in Installer/DeveloperIDG2CA.cer -out "$folder/between"
+bundle "$folder/between.p12" "${both[@]}" "$folder/between"
+signs "$folder/between.p12" "$password" program "$tested" "$folder/between.pkg" ||
+    { cat "$folder/said" >&2; fail "Apple's certificate in the file of the owner stopped the signing"; }
+
 echo "- The comparison sees every other change"
 program=usr/local/bin/gather-windows
 variant "$tested" "$folder/code.pkg" "printf X | dd of=$program bs=1 seek=500000 conv=notrunc 2> /dev/null"
 differs "$folder/code.pkg" "$signed" "the code changed"
+# The size in memory of another part, which is a number like the one that may differ. __DATA_CONST follows __TEXT.
+offset="$(perl -e 'local $/; open(my $f, "<:raw", $ARGV[0]); my $all = <$f>; print index($all, "__DATA_CONST") + 24' \
+    "$folder/content/gather-windows.pkg/Payload/$program")"
+variant "$tested" "$folder/memory.pkg" "printf '\\001' | dd of=$program bs=1 seek=$((offset + 1)) conv=notrunc 2> /dev/null"
+differs "$folder/memory.pkg" "$signed" "the code changed"
 variant "$tested" "$folder/text.pkg" "echo more >> usr/local/share/doc/gather-windows/LICENSE"
 differs "$folder/text.pkg" "$signed" "a document changed"
 variant "$tested" "$folder/mode.pkg" "chmod 700 $program"
@@ -160,8 +171,10 @@ differs "$folder/file.pkg" "$signed" "the payload of the package changed"
 variant "$signed" "$folder/sum.pkg" "codesign -f -s - -i omnipark.gather-windows $program 2> /dev/null"
 differs "$tested" "$folder/sum.pkg" "the size or checksum"
 differs "$tested" "$tested" "not limited by the hardened runtime, or has no certificate"
+right=("${source[@]}")
 source[1]=000000000
 differs "$tested" "$signed" "the program says"
+source=("${right[@]}")
 
 echo "- macOS does not take it for a package of a known developer"
 if output="$(Scripts/check-signed-package.sh "$signed")"; then fail "the last check accepted it"; fi
@@ -177,7 +190,9 @@ if [[ $on_github == yes ]]; then
     for certificate in "1. Developer ID Installer: Throwaway Test" "2. Throwaway Intermediate" "3. Throwaway Root"; do
         [[ "$chain" == *"$certificate"* ]] || { echo "$chain" >&2; fail "the signature lacks: $certificate"; }
     done
-    limited sudo -n security remove-trusted-cert -d "$folder/root"
+    Scripts/compare-packages.sh "$tested" "$folder/whole.pkg" "${source[@]}"
+    limited sudo -n security remove-trusted-cert -d "$folder/root" ||
+        echo "  The throwaway root stays trusted until GitHub deletes this machine."
 else
     echo "- Not run here: signing the package itself. GitHub does it."
 fi

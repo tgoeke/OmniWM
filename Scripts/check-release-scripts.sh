@@ -44,7 +44,10 @@ base="repos/$GITHUB_REPOSITORY"
 all="$FAKE/releases"
 save() { cat > "$all.new"; mv "$all.new" "$all"; }
 case "$method $url" in
-    "GET $base/commits/tags/"*) jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
+    "GET $base/commits/tags/"*)
+        # The tag moves once the draft is there.
+        [[ ! -e "$FAKE/moves" || "$(jq length "$all")" == 0 ]] || echo 1111111111 > "$FAKE/${url##*/}"
+        jq -n --arg sha "$(cat "$FAKE/${url##*/}")" '{$sha}' ;;
     "GET $base/releases?per_page=100")
         jq --arg token "$GH_TOKEN" 'map(select($token == "write" or (.draft | not)))' "$all" ;;
     "POST $base/releases")
@@ -111,7 +114,10 @@ echo "a package" > "$package"
 sum="$(shasum -a 256 "$package" | cut -d ' ' -f 1)"
 draft=(Scripts/draft-release.sh tools-v1.2.3 "$good" "$package" "$sum")
 export GH_TOKEN=write
-repair() { rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls"; }
+repair() {
+    rm -f "${FAKE:?}/damage" "${FAKE:?}/broken" "${FAKE:?}/other" "${FAKE:?}/calls" "${FAKE:?}/moves"
+    echo "$good" > "$FAKE/tools-v1.2.3"
+}
 reset() {
     repair
     echo "${1:-[]}" > "$FAKE/releases"
@@ -120,7 +126,7 @@ reset
 "${draft[@]}" > "$folder/output" 2>&1 || { cat "$folder/output" >&2; fail "no draft was made"; }
 one() { jq -r ".[0].$1" "$FAKE/releases"; }
 [[ "$(jq length "$FAKE/releases")" == 1 && "$(one draft)" == true && "$(one make_latest)" == false &&
-    "$(one tag_name)" == tools-v1.2.3 && "$(one name)" == "gather-windows 1.2.3" ]] || fail "another draft: $(cat "$FAKE/releases")"
+    "$(one tag_name)" == tools-v1.2.3 && "$(one target_commitish)" == "$good" && "$(one name)" == "gather-windows 1.2.3" ]] || fail "another draft: $(cat "$FAKE/releases")"
 body="$(one body)"
 [[ "$body" == *"$sum"* && "$body" == *"$good"* && "$body" != *"{{"* ]] || fail "the notes lack something: $body"
 cmp "$package" "$FAKE/asset"
@@ -156,6 +162,9 @@ reset
 touch "$FAKE/other"
 unfinished "something else made one meanwhile"
 reset
+touch "$FAKE/moves"
+unfinished "The tag changed or could not be read"
+reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
 
@@ -173,7 +182,7 @@ while [[ $# -gt 0 ]]; do
 done
 id=01234567-89ab-cdef-0123-456789abcdef
 case "$command" in
-    submit) echo "{\"id\": \"$id\"}" ;;
+    submit) [[ ! -e "$FAKE/slow" ]] || exec sleep 60; echo "{\"id\": \"$id\"}" ;;
     wait) [[ ! -e "$FAKE/hang" ]] || { touch "$FAKE/waiting"; exec sleep 60; }; exit 1 ;;
     info) echo "{\"id\": \"$id\", \"status\": \"$(cat "$FAKE/status")\"}" ;;
     log) echo '{"issues": [{"severity": "error", "path": "a.pkg", "message": "reason of Apple"}]}' ;;
@@ -186,7 +195,7 @@ echo try >> "$FAKE/staple-calls"
 [[ "$(($(wc -l < "$FAKE/staple-calls")))" -ge "$(cat "$FAKE/staple-needs")" ]]
 STAPLE
 chmod +x "$folder/bin/"*
-export NOTARYTOOL="$folder/bin/notary" STAPLER="$folder/bin/staple" STAPLE_TRIES=3 STAPLE_PAUSE=0
+export NOTARYTOOL="$folder/bin/notary" STAPLER="$folder/bin/staple" STAPLE_TRIES=3 STAPLE_PAUSE=1s
 export SIGNING_FOLDER="$folder/signing-keys"
 export NOTARY_KEY_P8="secret line 1
 secret line 2" NOTARY_KEY_ID=ID NOTARY_ISSUER_ID=ISSUER
@@ -201,7 +210,7 @@ grep -q "Apple accepted it, but says: error: a.pkg: reason of Apple" "$folder/ou
 [[ "$(< "$FAKE/key")" == "$NOTARY_KEY_P8" && "$(wc -l < "$FAKE/key")" -eq 2 ]] || fail "the key was not written as it is"
 ! grep -q "secret line" "$FAKE/notary-calls" "$FAKE/notary-environment" "$folder/output" ||
     fail "the key was in a command, its environment or the log"
-grep -q -- "--timeout 30m" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
+grep -q -- "--timeout 1800s" "$FAKE/notary-calls" || fail "it does not wait 30 minutes by default"
 rm "$FAKE/staple-calls"
 echo 4 > "$FAKE/staple-needs"
 stops "could not be attached" "${notarize[@]}"
@@ -213,7 +222,20 @@ no_key refused
 echo "In Progress" > "$FAKE/status"
 stops "no result after 5m" env NOTARY_WAIT=5m "${notarize[@]}"
 no_key "too short"
-stops "NOTARY_WAIT must be like 30m" env NOTARY_WAIT=long "${notarize[@]}"
+for name in NOTARY_SUBMIT NOTARY_WAIT NOTARY_ANSWER STAPLE_PAUSE SIGNING_LIMIT; do
+    stops "$name must be like 30m" env "$name=long" "${notarize[@]}"
+    stops "$name must be like 30m" env "$name=0s" "${notarize[@]}"
+done
+# Neither a slow upload nor a program that hangs after its wait can use up the time for deleting the key.
+touch "$FAKE/slow"
+stops "could not be sent to Apple in time" env NOTARY_SUBMIT=1s "${notarize[@]}"
+no_key "a slow upload"
+rm "$FAKE/slow"
+touch "$FAKE/hang"
+started=$SECONDS
+stops "no result after 1s" env NOTARY_WAIT=1s NOTARY_ANSWER=1s "${notarize[@]}"
+((SECONDS - started < 30)) || fail "a program that hangs is not stopped after its limit"
+no_key "a wait that hangs"
 stops "is missing" env NOTARY_KEY_P8= "${notarize[@]}"
 touch "$FAKE/hang"
 # As GitHub cancels a step. A script started with & would ignore the first signal, so perl turns it on again.
@@ -238,26 +260,60 @@ mkdir "$folder/mine"
 stops "must be named signing-keys" env SIGNING_FOLDER="$folder/mine" Scripts/sign-package.sh clean
 [[ -e "$folder/mine" ]] || fail "it deleted another folder"
 
-echo "- In the workflows, only the signing can reach the keys, and only the draft can write"
-workflows() { /usr/bin/ruby -ryaml Scripts/check-workflows.rb "$@"; }
-files=(.github/workflows/release.yml .github/workflows/check.yml)
-workflows "${files[@]}"
-# Each of these mistakes must be seen.
+echo "- In the workflows, only the signing can reach the keys, only the draft can write, and no check is left out"
+workflows() { /usr/bin/ruby -ryaml Scripts/check-workflows.rb "$1"; }
+workflows .github/workflows
+# Usage: broken FILE CHANGE TEXT   Each of these mistakes must be seen. CHANGE is for sed.
 broken() {
-    cp "${files[@]}" "$folder"
-    sed -i '' -E "$2" "$folder/$1.yml"
-    ! cmp -s "$folder/$1.yml" ".github/workflows/$1.yml" || fail "nothing was broken: $3"
-    stops "$3" workflows "$folder/release.yml" "$folder/check.yml"
+    rm -rf "${folder:?}/workflows"
+    cp -R .github/workflows "$folder/workflows"
+    sed -i '' -E "$2" "$folder/workflows/$1.yml"
+    ! cmp -s "$folder/workflows/$1.yml" ".github/workflows/$1.yml" || fail "nothing was broken: $3"
+    stops "$3" workflows "$folder/workflows"
 }
-broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "ends before the wait"
+broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
+broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 2m/' "the signing step ends before its commands do"
+broken release 's/timeout-minutes: 80/timeout-minutes: 70/' "the job ends before its steps do"
 broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
 broken release 's/^  contents: read/  contents: write/' "the token can do more"
-broken release 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
 broken release 's/exec (.*) notarize/echo ${{ secrets.NOTARY_KEY_ID }}; \1 notarize/' "a secret is in a command"
 broken release 's/if: always\(\)/if: success()/' "not always deleted"
 broken release 's/(download-artifact@)[0-9a-f]+/\1v8/' "not fixed to a commit"
 broken release 's/cancel-in-progress: false/cancel-in-progress: true/' "could overlap"
+broken release 's/tools-v\*/*/' "something else than a tag"
+broken release '/shasum -a 256 -c/d' "the tested checksum is not checked before the signing"
+broken release '/check-release.sh/s/run: .*/run: true/' "the tag is not checked again"
+broken release '/compare-packages.sh/d' "is not compared with the tested one"
+broken release '/check-signed-package.sh/d' "macOS is not asked"
+broken release 's/ref: .*/ref: omnipark/' "something else than the tested commit"
+broken release 's|path: signed/.*|path: .|' "another file is uploaded"
+broken release 's/retention-days: 1/retention-days: 90/' "kept longer"
+broken release 's/^    needs: \[check, sign\]/&\n    if: always()/' "go on after a failure"
 broken check 's/(upload-artifact@)[0-9a-f]+/\1v7/' "not fixed to a commit"
 broken check 's/GH_TOKEN: .*/GH_TOKEN: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"
+broken check 's/commit: .*steps.source.*/commit: ${{ steps.package.outputs.commit }}/' "the outputs come from other steps"
+broken check 's/id: source/id: other/' "not read right after the checkout"
+broken check 's/^( +)make package$/\1true/' "is not kept before it is installed"
+broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
+for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_P8 }}" }' "permissions: write-all"; do
+    rm -rf "${folder:?}/workflows"
+    cp -R .github/workflows "$folder/workflows"
+    echo "$line" > "$folder/workflows/other.yml"
+    stops "another workflow, other.yml" workflows "$folder/workflows"
+done
+
+echo "- The commit of the push is the one that is tested, also behind an annotated tag"
+/usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["check"]["steps"].find { |step| step["id"] == "source" }["run"]' \
+    .github/workflows/check.yml > "$folder/source.sh"
+in_copy tag -a annotated -m "a tag"
+source_step() { (cd "$copy" && GITHUB_SHA="$1" GITHUB_OUTPUT="$folder/step" bash -e "$folder/source.sh"); }
+for pushed in "$good" "$(git -C "$copy" rev-parse annotated)"; do
+    : > "$folder/step"
+    source_step "$pushed" > /dev/null
+    [[ "$(< "$folder/step")" == "commit=$good" ]] || fail "the step names: $(< "$folder/step")"
+done
+[[ "$(git -C "$copy" cat-file -t "$pushed")" == tag ]] || fail "the tag is not annotated"
+stops "was checked out" source_step "$(git -C "$copy" rev-parse refs/remotes/origin/omnipark)"
 
 echo "The scripts of a release work, and nothing was signed or sent"

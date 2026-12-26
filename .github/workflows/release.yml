@@ -28,14 +28,21 @@ jobs:
   sign:
     needs: check
     environment: release-signing
-    # In minutes. It must be longer than NOTARY_WAIT, with 15 minutes for everything else.
-    timeout-minutes: 50
+    # In minutes. The limits of the two steps with keys, and 15 minutes for everything else.
+    timeout-minutes: 80
     runs-on: xcode-27
     outputs:
       checksum: ${{ steps.signed.outputs.checksum }}
     env:
-      # How long to wait for Apple.
+      # How long to wait for Apple: for taking the package, for its result, and for every other answer.
+      NOTARY_SUBMIT: 10m
       NOTARY_WAIT: 30m
+      NOTARY_ANSWER: 1m
+      # How often to ask for the answer to attach, and the time between.
+      STAPLE_TRIES: 5
+      STAPLE_PAUSE: 15s
+      # For each command that signs or uses the keychain.
+      SIGNING_LIMIT: 45s
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       SIGNING_FOLDER: signing-keys
       PACKAGE: gather-windows-${{ needs.check.outputs.version }}.pkg
@@ -55,8 +62,16 @@ jobs:
           CHECKSUM: ${{ needs.check.outputs.checksum }}
         run: echo "$CHECKSUM  tested/$PACKAGE" | shasum -a 256 -c -
 
+      # Again, because the approval or a repeated job can come much later.
+      - name: Is the tag still right, and still free?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: ./Scripts/check-release.sh "$TAG"
+
       # `exec`, so that a cancelled run tells the script itself, which then deletes the keys.
       - name: Sign
+        timeout-minutes: 10
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
@@ -65,6 +80,7 @@ jobs:
           exec ./Scripts/sign-package.sh sign "tested/$PACKAGE" "signed/$PACKAGE"
 
       - name: Have Apple notarize it
+        timeout-minutes: 55
         env:
           NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
@@ -95,6 +111,7 @@ jobs:
           path: signed/${{ env.PACKAGE }}
           if-no-files-found: error
           overwrite: true
+          retention-days: 1
 
   # The only job that may write to the repository. It has no key, and needs no Mac.
   draft:

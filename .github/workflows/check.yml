@@ -28,7 +28,7 @@ jobs:
     runs-on: xcode-27
     outputs:
       version: ${{ steps.package.outputs.version }}
-      commit: ${{ steps.package.outputs.commit }}
+      commit: ${{ steps.source.outputs.commit }}
       checksum: ${{ steps.package.outputs.checksum }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
@@ -68,6 +68,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Before any code of this commit runs, which could change the folder. The later jobs use this commit too.
+      # For an annotated tag, ^{commit} gives the commit behind it.
+      - name: Is this the commit that was pushed?
+        id: source
+        run: |
+          commit="$(git rev-parse HEAD)"
+          pushed="$(git rev-parse --verify "$GITHUB_SHA^{commit}")"
+          if [[ "$commit" != "$pushed" ]]; then
+            echo "::error::This run is for commit ${pushed:0:9}, but ${commit:0:9} was checked out."
+            exit 1
+          fi
+          echo "commit=$commit" | tee -a "$GITHUB_OUTPUT"
+
       - name: Is this tag right, and still free?
         if: inputs.release
         env:
@@ -83,10 +96,38 @@ jobs:
       - name: Try the signing
         run: ./Scripts/check-signing.sh
 
+      # From this commit. Its checksum is taken, and a release keeps the file, before the package is opened or installed.
+      # The signing starts only if everything after this passes too.
+      - name: Make the package
+        id: package
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          make package
+          version="$(< VERSION)"
+          {
+            echo "version=$version"
+            echo "checksum=$(shasum -a 256 ".build/package/gather-windows-$version.pkg" | cut -d ' ' -f 1)"
+          } | tee -a "$GITHUB_OUTPUT"
+          echo "Package: gather-windows $version from commit $COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep it for the signing
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-package
+          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
       # Only here, because it changes the Mac. No script in this repository installs anything.
       - name: Install, update and remove the package of gather-windows
         env:
           MACHINE: ${{ runner.environment }}
+          COMMIT: ${{ steps.source.outputs.commit }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [[ "$MACHINE" == github-hosted ]] || fail "Packages are installed only on GitHub's own machines, not on: $MACHINE"
@@ -94,9 +135,10 @@ jobs:
           check() { ./Scripts/check-installed-package.sh "$1" "$RUNNER_TEMP/before"; }
           documents=/usr/local/share/doc/gather-windows
           version="$(< VERSION)"
-          # From this commit. The older one comes from the check before.
-          make package
-          ./Scripts/check-package-contents.sh ".build/package/gather-windows-$version.pkg" "$(./Scripts/source-version.sh)"
+          # The older one comes from the check before.
+          package=".build/package/gather-windows-$version.pkg"
+          echo "$CHECKSUM  $package" | shasum -a 256 -c -
+          ./Scripts/check-package-contents.sh "$package" "$version (commit ${COMMIT:0:9})"
 
           # An owner and a mode that the package does not have. macOS protects /usr/local itself.
           sudo mkdir -p /usr/local/share
@@ -107,9 +149,9 @@ jobs:
           check before
           sudo installer -pkg .build/package-check/.build/package/gather-windows-0.0.1.pkg -target /
           check 0.0.1
-          sudo installer -pkg ".build/package/gather-windows-$version.pkg" -target /
+          sudo installer -pkg "$package" -target /
           check "$version"
-          [[ "$(gather-windows --version)" == "gather-windows $version (commit $(git rev-parse HEAD | cut -c 1-9))" ]] || fail "$(gather-windows --version)"
+          [[ "$(gather-windows --version)" == "gather-windows $version (commit ${COMMIT:0:9})" ]] || fail "$(gather-windows --version)"
 
           # The commands of the instructions, with a file that somebody added.
           diff - <(sed -nE 's/^ +(sudo .+)$/\1/p' "$documents/Instructions.txt") <<'COMMANDS'
@@ -127,27 +169,7 @@ jobs:
           sudo rm "$documents/notes.txt"
           sudo rmdir /usr/local/share/doc/gather-windows
           check removed
-
-      - name: Name the tested package
-        id: package
-        run: |
-          version="$(< VERSION)"
-          {
-            echo "version=$version"
-            echo "commit=$(git rev-parse HEAD)"
-            echo "checksum=$(shasum -a 256 ".build/package/gather-windows-$version.pkg" | cut -d ' ' -f 1)"
-          } | tee -a "$GITHUB_OUTPUT"
-          echo "Tested: gather-windows $(./Scripts/source-version.sh)" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Keep it for the signing
-        if: inputs.release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tested-package
-          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
-          include-hidden-files: true
-          if-no-files-found: error
-          overwrite: true
+          echo "$CHECKSUM  $package" | shasum -a 256 -c -
 
       - name: List what did not run
         if: always()

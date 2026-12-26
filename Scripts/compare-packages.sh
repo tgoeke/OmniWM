@@ -45,17 +45,34 @@ says="$("$scripts/without-windows.sh" "$signed" --version)"
 [[ "$says" == "gather-windows $3 (commit ${4:0:9})" ]] || fail "the program says $says."
 
 # Without the signatures, the code is the same, byte for byte. Only one number in the header may differ: the
-# memory for the last part of the file, which holds the signature. It keeps its size when the signature is removed.
+# memory of __LINKEDIT, the last part of the file, which holds the signature. It stays larger when the signature
+# is removed. So this checks that number, and sets it to 0 in both.
 for which in tested signed; do
     cp "$folder/$which-files/$path" "$folder/$which-code"
     codesign --remove-signature "$folder/$which-code"
-    otool -l "$folder/$which-code" | sed 1d > "$folder/$which-header"
+    perl -e '
+        open(my $file, "+<:raw", $ARGV[0]) or die "it cannot be opened\n";
+        read($file, my $header, 32) == 32 or die "it is too short\n";
+        my ($magic, $commands) = (unpack("V8", $header))[0, 4];
+        $magic == 0xfeedfacf or die "it is not a program for one 64-bit processor\n";
+        my ($place, $found) = (32, 0);
+        for (1 .. $commands) {
+            seek($file, $place, 0);
+            read($file, my $command, 56) >= 8 or die "its header is damaged\n";
+            my ($kind, $size) = unpack("V2", $command);
+            if ($kind == 0x19 && unpack("x8 Z16", $command) eq "__LINKEDIT") {
+                my ($memory, $bytes) = (unpack("x24 Q<4", $command))[1, 3];
+                $found++;
+                # Whole pages of 16 KB, enough for the content, and at most 64 KB more for a signature.
+                $memory % 0x4000 == 0 && $memory >= $bytes && $memory - $bytes < 0x14000 or die "the size of __LINKEDIT is wrong\n";
+                seek($file, $place + 32, 0);
+                print $file "\0" x 8;
+            }
+            $place += $size;
+        }
+        $found == 1 or die "it does not have one __LINKEDIT\n";
+        close($file) or die "it cannot be written\n";
+    ' "$folder/$which-code" || fail "the header of the $which program cannot be compared."
 done
-bytes="$(cmp -l "$folder/tested-code" "$folder/signed-code" || true)"
-[[ "$(stat -f %z "$folder/tested-code")" == "$(stat -f %z "$folder/signed-code")" ]] || fail "the code has another size."
-if [[ -n "$bytes" ]]; then
-    [[ "$(diff "$folder/tested-header" "$folder/signed-header" | grep -c '^[<>]')" == 2 &&
-        "$(diff "$folder/tested-header" "$folder/signed-header" | grep -c '^[<>] *vmsize 0x')" == 2 &&
-        "$(awk '{ print int(($1 - 1) / 8) }' <<< "$bytes" | sort -u | wc -l)" -eq 1 ]] || fail "the code changed."
-fi
+cmp "$folder/tested-code" "$folder/signed-code" || fail "the code changed."
 echo "The signed package is the tested one, with signatures"
