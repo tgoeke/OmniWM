@@ -347,7 +347,10 @@ import Testing
             .deletingLastPathComponent()
         let document = try String(contentsOf: project.appending(path: "docs/parktest-logs.md"), encoding: .utf8)
         #expect(document.contains("writes a text file in `~/Library/Logs/omnipark`."))
-        #expect(document.contains("\n\(LogFolder.mostLogs) logs are kept. "))
+        #expect(
+            document.contains(
+                "## Keep or Remove Logs\n\n\(LogFolder.mostLogs) logs are kept. "
+                    + "Each new one deletes the oldest beyond that."))
         #expect(document.contains("\n```sh\nrm -r ~/Library/Logs/omnipark\n```\n"))
     }
 }

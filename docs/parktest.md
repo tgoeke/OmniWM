@@ -16,7 +16,7 @@ More pages:
 This is also for a test that crashed or was killed. Do not touch the windows meanwhile.
 
 1. If the test still runs, press Ctrl-C once in its terminal, and wait until it ends. Its windows return first.
-2. If a window is missing then, run `parktest restore` and read its output. It returns the windows that `apps` hid to their places. If it says that a file was set aside, see [If the Saved File Was Set Aside](parktest-restore.md#if-the-saved-file-was-set-aside).
+2. If a window is missing then, run `parktest restore` and read its output. It returns the windows that `apps` hid to their places. If it says that the file was set aside or could not be, do not run it again. See [If the Saved File Cannot Be Used](parktest-restore.md#if-the-saved-file-cannot-be-used).
 3. If a window is still out of reach, run `gather-windows`. Its output says which display the windows went to, normally the main one, and what it could not move, such as dialogs.
 4. Run `parktest plan` to see the displays.
 
@@ -29,10 +29,10 @@ After a crash, macOS should remove the parking display and undo its display chan
 | Exit Status | Meaning |
 | --- | --- |
 | `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore |
-| `1` | A window is not back, a display is not where it was, or the file could not be deleted |
+| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), or the file could not be deleted |
 | `2` | Nothing was moved: the file is useless, or `restore` could not run |
 
-If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Never delete a file that was [set aside](parktest-restore.md#if-the-saved-file-was-set-aside) before you have copied it.
+If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Check your windows after a `0` too: it can also mean that an earlier file [could not be used](parktest-restore.md#if-the-saved-file-cannot-be-used).
 
 ## Before You Start
 
