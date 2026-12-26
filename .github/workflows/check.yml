@@ -114,8 +114,7 @@ jobs:
             echo "The command for the root ended with status $?. The signing shows whether macOS trusts it."
           ./Scripts/check-signing.sh full "$MACHINE" "$certificates"
 
-      # From this commit. Its checksum is taken, and a release keeps the file, before the package is opened or installed.
-      # The signing starts only if everything after this passes too.
+      # From this commit. Its checksum is taken before the package is opened or installed.
       - name: Make the package
         id: package
         env:
@@ -128,18 +127,6 @@ jobs:
             echo "checksum=$(shasum -a 256 ".build/package/gather-windows-$version.pkg" | cut -d ' ' -f 1)"
           } | tee -a "$GITHUB_OUTPUT"
           echo "Package: gather-windows $version from commit $COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Keep it for the signing
-        if: inputs.release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tested-package
-          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
-          include-hidden-files: true
-          if-no-files-found: error
-          overwrite: true
-          # So long can the approval take.
-          retention-days: 7
 
       # Only here, because it changes the Mac. No script in this repository installs anything.
       - name: Install, update and remove the package of gather-windows
@@ -191,6 +178,19 @@ jobs:
           sudo rmdir /usr/local/share/doc/gather-windows
           check removed
           echo "$CHECKSUM  $package" | shasum -a 256 -c -
+
+      # Only now, so that a package that failed is never there under this name. The step before ends with its checksum.
+      - name: Keep it for the signing
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-package
+          path: .build/package/gather-windows-${{ steps.package.outputs.version }}.pkg
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          # So long can the approval take.
+          retention-days: 7
 
       - name: List what did not run
         if: always()

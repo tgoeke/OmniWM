@@ -68,12 +68,13 @@ wrong("the outputs come from other steps") unless outputs == { "version" => "pac
 commit = { "ref" => "${{ needs.check.outputs.commit }}", "persist-credentials" => false }
 wrong("a job checks out something else than the tested commit") unless [sign, draft].all? { |job| uses.(job, "checkout").map { |step| step["with"] } == [commit] }
 
-# The package is kept before it is opened or installed.
+# The package is kept only after its installation passed, and the last command there proves that it did not change.
 made, kept = runs.(testing, "make package"), testing["steps"].index(uses.(testing, "upload-artifact")[0])
 installed = runs.(testing, "sudo installer")
-wrong("the package is not kept before it is installed") unless made && kept == made + 1 && installed && installed > kept
+wrong("the package is not kept right after its installation passed") unless made && installed == made + 1 && kept == installed + 1
 script = testing["steps"][installed]["run"]
-wrong("the installed package is not compared with the kept one") unless script.scan("shasum -a 256 -c").length == 2
+wrong("the installed package is not compared with the kept one") unless script.scan("shasum -a 256 -c").length == 2 &&
+  script.rstrip.end_with?('echo "$CHECKSUM  $package" | shasum -a 256 -c -')
 parts = [script.index("shasum -a 256 -c"), script.index("check-package-contents.sh"), script.index("-pkg \"$package\""), script.rindex("shasum -a 256 -c")]
 wrong("the commands of the installation are in another order") unless parts.all? && parts.each_cons(2).all? { |a, b| a < b }
 

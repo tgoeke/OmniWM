@@ -62,7 +62,7 @@ How a version of `gather-windows` becomes a signed package on the [Releases page
 | **sign** | Waits for the approval. Signs that package, has Apple notarize it, deletes the keys, and checks the result | The keys, each only in the step that needs it |
 | **draft** | Makes the draft with the package, its checksum, the notes and the commit, and reads the file back | May write to the repository. No key |
 
-The commit is read before any of its code runs, and the package is kept before it is opened or installed. After the approval, the tag, the branch and the published releases are checked once more.
+The commit is read before any of its code runs, and the checksum of the package is taken before it is opened or installed. The package is kept for the signing only if everything passed, and only with that checksum. The tag, the branch and the published releases are checked again after the approval, and the tag and the branch once more when the draft is finished.
 
 Every wait is a setting at the top of the job **sign** in `release.yml`. The longest is `NOTARY_WAIT`, 30 minutes. If you make one longer, `make check` says which `timeout-minutes` must grow too.
 

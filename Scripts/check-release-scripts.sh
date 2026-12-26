@@ -364,17 +364,22 @@ for file in check release; do
 done
 broken check 's/jobs.check.outputs.checksum/jobs.check.outputs.version/' "the outputs of check.yml"
 broken check 's|^( +)(./Scripts/check-package-contents.sh .*)|\1sudo installer -pkg "$package" -target /; \2|' "the commands of the installation are in another order"
+broken check '/== github-hosted.*Trust is/d' "the signing is not tried in full"
 broken check 's/retention-days: 7/retention-days: 1/' "kept longer"
 broken check 's/id: source/id: other/' "not read right after the checkout"
-broken check 's/^( +)make package$/\1true/' "is not kept before it is installed"
+broken check 's/^( +)make package$/\1true/' "not kept right after its installation passed"
 broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
+rm -rf "${folder:?}/workflows"
+cp -R .github/workflows "$folder/workflows"
+perl -0pi -e 's/(      # Only here, because it changes.*?\n\n)(.*?- name: Keep it.*?\n\n)/$2$1/s' "$folder/workflows/check.yml"
+! cmp -s "$folder/workflows/check.yml" .github/workflows/check.yml || fail "the steps were not swapped"
+stops "not kept right after its installation passed" workflows "$folder/workflows"
 for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_P8 }}" }' "permissions: write-all"; do
     rm -rf "${folder:?}/workflows"
     cp -R .github/workflows "$folder/workflows"
     echo "$line" > "$folder/workflows/other.yml"
     stops "another workflow, other.yml" workflows "$folder/workflows"
 done
-broken check '/== github-hosted.*Trust is/d' "the signing is not tried in full"
 
 # Usage: run_of FILE JOB KEY VALUE   The commands of a step.
 run_of() { /usr/bin/ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step[ARGV[2]] == ARGV[3] }["run"]' ".github/workflows/$1.yml" "${@:2}"; }
