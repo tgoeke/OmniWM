@@ -266,10 +266,13 @@ source Scripts/keychain-list.sh
 # Both stop before they do anything, also if this check is broken: the package and the keys are missing.
 for machine in "" self-hosted; do
     stops "full is only for" Scripts/check-signing.sh full "$machine" "$folder/none"
-    stops "only on a github-hosted machine" Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" "$machine"
+    stops "GitHub's own machine" Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" "$machine"
 done
-stops "full is only for" env GITHUB_ACTIONS= Scripts/check-signing.sh full github-hosted "$folder/none"
-stops "only on a github-hosted machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
+for variables in "GITHUB_ACTIONS= RUNNER_ENVIRONMENT=github-hosted" "GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted"; do
+    stops "full is only for" env $variables Scripts/check-signing.sh full github-hosted "$folder/none"
+    stops "GitHub's own machine" env $variables Scripts/sign-package.sh program "$folder/none" "$folder/none.pkg" github-hosted
+done
+stops "GitHub's own machine" env -u NOTARYTOOL -u STAPLER GITHUB_JOB=sign Scripts/sign-package.sh sign "$folder/none" "$folder/none.pkg"
 # Usage: reads STATUS TEXT   With a stand-in for `security`.
 reads() {
     (limited() { "$@"; }
@@ -297,7 +300,7 @@ broken() {
 }
 broken release 's/NOTARY_WAIT: 30m/NOTARY_WAIT: 40m/' "the step for Apple ends before the waits do"
 broken release 's/SIGNING_LIMIT: 45s/SIGNING_LIMIT: 50s/' "the signing step ends before its commands do"
-broken release 's/timeout-minutes: 102/timeout-minutes: 101/' "the job ends before its steps do"
+broken release 's/timeout-minutes: 101/timeout-minutes: 100/' "the job ends before its steps do"
 broken release 's/environment: release-signing/environment: release/' "does not wait for the approval"
 broken release 's/^  contents: read/  contents: write/' "the token can do more"
 broken release 's/TAG: .*/TAG: ${{ secrets.NOTARY_KEY_ID }}/' "names a secret"

@@ -3,14 +3,14 @@
 # Run `make check` first, because this takes its package. Nothing here opens a dialog, or uses a key of yours.
 # It signs only the program, because productsign wants a certificate that macOS trusts. With `full` it makes macOS trust
 # one, and signs the package too. Only for a machine that GitHub throws away, because that stays trusted.
-# Usage: check-signing.sh [full github-hosted] [PACKAGE]   `full` also needs GITHUB_ACTIONS=true, which GitHub sets.
+# Usage: check-signing.sh [full github-hosted] [PACKAGE]   `full` also needs the two variables of GitHub's machines.
 #
 # SIGNING_LIMIT   For each command that could wait for a person. Default: 20s
 set -euo pipefail
 cd "$(dirname "$0")/.."
 full=no machine=()
 if [[ "${1:-}" == full ]]; then
-    [[ "${2:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
+    [[ "${2:-}/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ]] || { echo "FAILED: full is only for a github-hosted machine, because it changes what macOS trusts" >&2; exit 1; }
     full=yes machine=(github-hosted)
     shift 2
 fi
@@ -136,11 +136,14 @@ bundle "$folder/one.p12" "$folder/Application"
 refuses "exactly one Developer ID Installer certificate" "$folder/one.p12" "$password"
 # `openssl req` cannot make one that has expired.
 : > "$folder/index"
+echo "unique_subject = no" > "$folder/index.attr"
 echo 05 > "$folder/serial"
-ssl req -new -key "$folder/leaf" -subj "$(name Installer)" -config "$folder/openssl.cnf" -out "$folder/request"
-ssl ca -batch -selfsign -keyfile "$folder/leaf" -config "$folder/openssl.cnf" -extensions Installer -notext \
-    -startdate 200101000000Z -enddate 210101000000Z -in "$folder/request" -out "$folder/expired"
-bundle "$folder/expired.p12" "$folder/Application" "$folder/expired"
+for key in root-key intermediate-key leaf; do
+    ssl req -new -key "$folder/$key" -subj "$(name Installer)" -config "$folder/openssl.cnf" -out "$folder/request"
+    ssl ca -batch -selfsign -keyfile "$folder/$key" -config "$folder/openssl.cnf" -extensions Installer -notext \
+        -startdate 200101000000Z -enddate 210101000000Z -in "$folder/request" -out "$folder/expired-$key"
+done
+bundle "$folder/expired.p12" "$folder/Application" "$folder/expired-leaf"
 refuses "The Developer ID Installer certificate has expired." "$folder/expired.p12" "$password"
 
 content() { pkgutil --expand-full "$1" "$2"; }
@@ -150,11 +153,10 @@ says="$(Scripts/without-windows.sh "$folder/content/gather-windows.pkg/Payload/u
 source=("${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
 
 if [[ $full == yes ]]; then
-    echo "- This machine trusts the root of the test"
+    echo "- The root of the test is added to those that this machine trusts"
     limited sudo -n security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$folder/root" ||
-        fail "the root was not added"
-    # Nothing here may restart trustd or change the list of keychains: sign-package.sh must do that itself, as in a release.
-    limited security verify-cert -c "$folder/Application" -c "$folder/intermediate" -p codeSign || fail "macOS does not trust the root"
+        echo "  The command for the root ended with status $?. The signing shows whether macOS trusts it."
+    # Nothing else before the signing: sign-package.sh must meet the machine as a release does.
 fi
 
 echo "- The program is signed, and nothing else in the package changes"
@@ -242,11 +244,12 @@ for name in SIGN_WITHOUT_TIMESTAMP CODESIGN PRODUCTSIGN NOTARYTOOL STAPLER; do
     [[ "$output" == *"$name is only for tests"* && ! -e "$TRIES" ]] || fail "$name: $output"
 done
 
-# As if the owner exported Apple's certificate too. Without it, the script adds its own.
+# As if the owner exported Apple's certificate too, and those from before two renewals, whose keys are gone. macOS lists
+# them in a random order.
 ssl x509 -inform der -in Installer/DeveloperIDG2CA.cer -out "$folder/between"
-bundle "$folder/between.p12" "${both[@]}" "$folder/between"
+bundle "$folder/between.p12" "${both[@]}" "$folder/expired-root-key" "$folder/expired-intermediate-key" "$folder/between"
 signs "$folder/between.p12" "$password" program "$tested" "$folder/between.pkg" ||
-    { cat "$folder/said" >&2; fail "Apple's certificate in the file of the owner stopped the signing"; }
+    { cat "$folder/said" >&2; fail "another certificate in the file of the owner stopped the signing"; }
 
 echo "- The comparison sees every other change"
 variant "$tested" "$folder/code.pkg" "printf X | dd of=$program bs=1 seek=500000 conv=notrunc 2> /dev/null"

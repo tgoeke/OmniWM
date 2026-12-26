@@ -22,9 +22,10 @@ fail() {
     exit 1
 }
 
-# Usage: expect STATUS TEXT PROGRAM ARGUMENTS
+refused="needs permission to control other applications"
+# Usage: expect STATUS TEXT PROGRAM ARGUMENTS   Leaves what it printed in `output`.
 expect() {
-    local wanted="$1" text="$2" program="$3" status=0 output
+    local wanted="$1" text="$2" program="$3" status=0
     shift 3
     output="$("$guard" "$programs/$program" "$@" 2>&1)" || status=$?
     [[ $status -eq $wanted ]] || fail "$program $*: status $status, output: $output"
@@ -49,9 +50,9 @@ expect 2 "No window was moved and no display was created." parktest plan
 expect 2 "$mistake" omnipark-check save
 
 # The rescue goes on as far as it can.
-output="$("$guard" "$programs/gather-windows" --dry-run 2>&1)" || true
-[[ "$output" == *"$mistake"*"The defaults were used."* ]] || fail "gather-windows did not name the mistake"
-[[ "$output" == *"needs permission to control other applications"*"Nothing was moved."* ]] || fail "gather-windows did not go on: $output"
+expect 2 "The defaults were used." gather-windows --dry-run
+[[ "$output" == *"$mistake"* ]] || fail "gather-windows did not name the mistake"
+[[ "$output" == *"$refused"* ]] || fail "gather-windows did not go on: $output"
 
 # Nor does a message that nobody reads, however long it is. The command ends by itself after 9.5 seconds.
 awk 'BEGIN { printf "{"; for (i = 0; i < 9000; i++) printf "%s\"n%d\":1", i ? "," : "", i; print "}" }' > "$file"
@@ -67,7 +68,9 @@ if kill -0 "$rescue" 2> /dev/null; then
     kill -9 "$rescue"
     fail "gather-windows never ended, because nobody read its output"
 fi
-wait "$rescue" || true
+status=0
+wait "$rescue" || status=$?
+[[ $status == 2 ]] || fail "gather-windows, whose output nobody read: status $status"
 # The end that can write is closed before reading, or this would wait forever if nothing was written.
 exec 4< "$home/unread" 3>&-
 output="$(dd bs=8192 count=1 <&4 2> /dev/null)"
@@ -81,7 +84,7 @@ result="${output%%Mistakes in the settings file*}"
 # Programs that a tool starts get its settings, and do not look at the file, which is bad here. Exit status 2
 # comes from the option, so no window opens.
 export OMNIPARK_SETTINGS='{"testApps.longestRun":4000}'
-output="$("$guard" "$programs/gather-windows" --dry-run 2>&1)" || true
+expect 2 "$refused" gather-windows --dry-run
 [[ "$output" != *"settings file"* ]] || fail "gather-windows read the file and not the settings that it was given"
 app=".build/test-apps/Omnipark Test Windows.app/Contents/MacOS/omnipark-test-windows"
 output="$("$guard" "$app" --close-after 86401 2>&1)" && fail "a bad option was accepted"

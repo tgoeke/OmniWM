@@ -7,6 +7,7 @@
 #
 # github-hosted    Says that GitHub throws this machine away, so the temporary keychain goes on its list of keychains.
 #                  A release cannot leave it out, because the signing programs look there for Apple's certificate in between.
+#                  Works only with GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted, which GitHub sets.
 # SIGNING_FOLDER   A folder named signing-keys that does not exist yet. The keys are only there, and it is deleted at every end.
 # SIGNING_LIMIT    For each command that could wait for a person, such as a hidden dialog. Default: 45s
 # SIGNING_PAUSE    Before the second try, if a signature failed. Default: 10s
@@ -136,9 +137,9 @@ open_keychain() {
     # The file of the owner may have it too, and macOS refuses to add it twice.
     local between="$scripts/../Installer/DeveloperIDG2CA.cer" fingerprint
     fingerprint="$(shasum -a 256 "$between" | cut -d ' ' -f 1 | tr a-f A-F)"
-    limited security find-certificate -a -Z "$keychain" < /dev/null > "$folder/output" 2>&1 ||
+    limited security find-certificate -a -Z -p "$keychain" < /dev/null > "$folder/certificates" 2>&1 ||
         fail "The certificates in the temporary keychain could not be listed."
-    if ! grep -qF "$fingerprint" "$folder/output"; then
+    if ! grep -qF "$fingerprint" "$folder/certificates"; then
         limited security import "$between" -k "$keychain" < /dev/null > "$folder/output" 2>&1 ||
             fail "Apple's intermediate certificate could not be added."
     fi
@@ -148,18 +149,18 @@ open_keychain() {
     for kind in Application Installer; do
         [[ "$(grep -c "\"Developer ID $kind: " <<< "$identities")" == 1 ]] ||
             fail "The file must have exactly one Developer ID $kind certificate with its key."
-        limited security find-certificate -c "Developer ID $kind: " -p "$keychain" < /dev/null > "$folder/output" ||
-            fail "The Developer ID $kind certificate could not be read."
-        openssl x509 -noout -checkend 0 < "$folder/output" > /dev/null ||
+        # The one with this key. The file may also have an older one of the same name, without a key.
+        fingerprint="$(sed -nE "s/^([0-9A-F]{40}) \"Developer ID $kind: .*/\1/p" <<< "$identities")"
+        sed -n "/^SHA-1 hash: $fingerprint/,/^-----END/p" "$folder/certificates" | openssl x509 -noout -checkend 0 > /dev/null ||
             fail "The Developer ID $kind certificate has expired."
     done
     application="$(sed -nE 's/^([0-9A-F]{40}) "Developer ID Application: .*/\1/p' <<< "$identities")"
     installer="$(sed -nE 's/^[0-9A-F]{40} "(Developer ID Installer: .*)"$/\1/p' <<< "$identities")"
 
     # The signing programs find the certificate in between through trustd, and only in the keychains of this list. GitHub's
-    # machine has Apple's in its System keychain too, but no release should depend on that. A trustd that runs already does
-    # not notice the change. killall reaches only the one of this user, and macOS starts it again. Deleting the keychain
-    # takes it off the list.
+    # machine has Apple's in its System keychain too, but no release should depend on that. A trustd that ran before
+    # misses every change of the list until it is restarted. killall reaches only the one of this user, and macOS starts it
+    # again. Deleting the keychain takes it off the list.
     [[ "$machine" == github-hosted ]] || return 0
     limited security list-keychains -d user -s "$keychain" "${keychains[@]}" < /dev/null || fail "The list of keychains could not be changed."
     limited killall trustd < /dev/null || echo "trustd was not restarted, so a certificate up to the root could be missing. The signing shows it."
@@ -168,8 +169,8 @@ open_keychain() {
 
 sign() {
     local what="$1" package="$2" signed="$3" machine="${4-none}" timestamp=--timestamp
-    [[ "$machine" == github-hosted || ( "$machine" == none && "${GITHUB_JOB:-}" != sign ) ]] ||
-        fail "A release is signed only on a github-hosted machine, and this one is: ${machine:-unknown}."
+    [[ "$machine/${GITHUB_ACTIONS:-}/${RUNNER_ENVIRONMENT:-}" == github-hosted/true/github-hosted ||
+        ( "$machine" == none && "${GITHUB_JOB:-}" != sign ) ]] || fail "This needs github-hosted, and GitHub's own machine."
     [[ "${SIGN_WITHOUT_TIMESTAMP:-}" != yes ]] || timestamp=--timestamp=none
     local signing_pause trustd_pause attempt="$folder/attempt/file"
     signing_pause="$(seconds SIGNING_PAUSE 10s)"
