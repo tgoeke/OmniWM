@@ -1,0 +1,49 @@
+name: Check
+
+on:
+  push:
+    branches: [omnipark]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The time limit for everything, in minutes. GitHub stops the run after it.
+    timeout-minutes: 30
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    defaults:
+      run:
+        # Unlike the default, this also fails if a command before a pipe fails.
+        shell: bash
+    steps:
+      - name: Require Xcode 27.3 and show the versions
+        run: |
+          if [[ ! -d "$DEVELOPER_DIR" ]]; then
+            echo "::error::Xcode 27.3 is missing on this runner. No other Xcode is used."
+            ls -d /Applications/Xcode*
+            exit 1
+          fi
+          version="$(xcodebuild -version)"
+          echo "$version"
+          if [[ "${version%%$'\n'*}" != "Xcode 27.3" ]]; then
+            echo "::error::Expected Xcode 27.3. No other Xcode is used."
+            exit 1
+          fi
+          xcrun swift --version
+          sw_vers
+          system_profiler SPDisplaysDataType
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and run every check
+        id: check
+        run: make check 2>&1 | tee "$RUNNER_TEMP/check.log"
+
+      - name: List what did not run
+        if: always() && steps.check.outcome != 'skipped'
+        run: ./Scripts/list-skipped-tests.sh "$RUNNER_TEMP/check.log" | tee -a "$GITHUB_STEP_SUMMARY"

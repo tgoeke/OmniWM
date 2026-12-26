@@ -3,6 +3,7 @@
 How to build and check the omnipark tools. You need an Apple silicon Mac with macOS 27, and Xcode 27.3.
 
 - [Build and Test](#build-and-test): no window opens or moves
+- [What GitHub Checks](#what-github-checks): and what only your own Mac can check
 - [Build the Tools for Live Checks](#build-the-tools-for-live-checks)
 - [Check a Rescue](#check-a-rescue): `gather-windows` with real test windows
 - [Check Many Windows](#check-many-windows): both tools with up to 200 test windows
@@ -23,6 +24,26 @@ make check
 ```
 
 This builds everything, treats warnings as errors and runs every test that needs no window. No window opens or moves, and no display is created. The scripts start each program through `Scripts/without-windows.sh`, where macOS refuses it every contact with other programs, so even a broken option cannot move a window. It also means that `gather-windows` says there that it needs the permission. Whether it finds real windows is shown by [`omnipark-check rescue`](#check-a-rescue).
+
+## What GitHub Checks
+
+After every push to the `omnipark` branch, GitHub runs `make check` on a clean Mac with Xcode 27.3 and gives the commit a green or red mark. [`check.yml`](../.github/workflows/check.yml) says how, and has the time limit of 30 minutes at the top. If Xcode 27.3 is missing there, the run fails and uses no other.
+
+| Check | GitHub | Your Own Mac |
+| --- | --- | --- |
+| The build, with warnings as errors | Yes | Yes |
+| The tests and scripts of `make check` | Yes, except the tests that it lists | All of them |
+| `make live-check`, `omnipark-check rescue` and `omnipark-check many`, which open and move real windows | Never | Yes, when you start them |
+
+The last step of each run, "List what did not run", names every skipped test with its reason. One test is always skipped on GitHub, only to show that the list works.
+
+**To skip a test on GitHub,** first see it fail there for a reason that GitHub's Mac cannot change, such as a missing display. A slow or broken test is no such reason. Then add `GitHubRunner` to its target in `Package.swift`, import it, and mark the test:
+
+```swift
+@Test(.disabled(if: isGitHubRunner(), "It needs a real display"))
+```
+
+On your own Mac the test still runs, even in a GitHub runner that you installed there.
 
 ## Build the Tools for Live Checks
 

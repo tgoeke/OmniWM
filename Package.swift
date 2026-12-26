@@ -45,6 +45,9 @@ let package = Package(
         .testTarget(
             name: "OmniparkCheckTests", dependencies: ["CheckCore", "OmniparkMac", "OmniparkSettings", "omnipark-check"],
             swiftSettings: strict),
+        // Says whether tests that need more than a GitHub Mac has must be skipped.
+        .target(name: "GitHubRunner", path: "Tests/GitHubRunner", swiftSettings: strict),
+        .testTarget(name: "GitHubRunnerTests", dependencies: ["GitHubRunner"], swiftSettings: strict),
         .target(name: "TestAppCore", dependencies: ["OmniparkSettings"], swiftSettings: strict),
         .executableTarget(
             name: "omnipark-testapp", dependencies: ["OmniparkSettings", "TestAppCore"],
