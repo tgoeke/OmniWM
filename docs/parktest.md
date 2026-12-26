@@ -28,11 +28,11 @@ After a crash, macOS should remove the parking display and undo its display chan
 
 | Exit Status | Meaning |
 | --- | --- |
-| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore. Files that were set aside earlier are only named |
-| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or was changed meanwhile, macOS did not list its folder, or nothing is saved but a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used), whose windows were not returned |
+| `0` | Every window is back, or was left in view because it kept moving itself, and every display is where it was, or there was nothing to restore. A file from before a restart of the Mac can still be there, and is only named |
+| `1` | A window is not back, a display [is not where it was](parktest-behavior.md#if-macos-moves-a-display), the file could not be deleted or was changed, replaced or moved meanwhile, OmniSpaceWM or OmniWM was opened meanwhile, macOS did not list its folder, or there is still a file that was [set aside earlier](parktest-restore.md#if-the-saved-file-cannot-be-used) whose windows were not returned |
 | `2` | Nothing was moved: the file cannot be used, or `restore` could not run |
 
-If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Read the output after a `0` too: it names every file that was set aside earlier.
+If it is not `0`, see [When `parktest restore` Cannot Return a Window](parktest-restore.md). Read the output after a `0` too: it names every file from before a restart.
 
 ## Before You Start
 

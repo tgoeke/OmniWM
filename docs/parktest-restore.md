@@ -49,6 +49,7 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 ## If No Window Moves at All
 
 - **The permission is missing, or OmniSpaceWM, OmniWM or another `parktest` is running.** The file is kept. Correct that, and run `parktest restore` again.
+- **OmniSpaceWM or OmniWM is opened while `restore` runs.** It stops, and the file is kept. If some windows have moved by then, the exit status is `1`. Quit the application, and run `parktest restore` again.
 - **The displays are not steady in time,** or macOS gives no window list or does not say when it started. The file is kept. Run `parktest restore` again.
 - **The file cannot be used.** The output names it and the reason. See the next section.
 
@@ -65,9 +66,9 @@ Some steps say to quit an application. That can interrupt its work, such as copy
 
 - **A file that stays where it is** holds up every test, which gives the same reason. If you cannot correct it, put your windows back by hand and move the file to another folder.
 - **A file that is set aside** gets a new name, `parktest-positions-unusable-` with the date and time in UTC, and a number if that name is taken. It does not hold up a test. If it cannot be set aside, it stays where it is.
-- **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. If nothing else is saved, the exit status is `1` as long as one of them is there whose windows were not returned. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
+- **Later runs of `restore`** name every file that was set aside, also `parktest-positions-unusable.json` from an earlier version. As long as one of them is there whose windows were not returned, the exit status is never `0`, even if every window of the current file is back. One from before a restart is only named. If macOS does not list the folder, the exit status is never `0`.
 - **A file that an earlier version set aside can still be usable.** Then the output says so. If there is no `parktest-positions.json` in the folder, give the file that name, and run `restore` again before the Mac restarts.
-- **If another program changes or replaces the file** while `restore` or a test runs, it is left as it is, and the exit status is not `0`. The next `restore` says what is wrong with it.
+- **If the file is changed, replaced or moved away** while `restore` or a test runs, it is left as it is and not written again, and the exit status is not `0`. The next `restore` says what is wrong with it.
 - **If a window is out of reach,** [look first and then bring it back](gather-windows.md).
 
 Put your windows where they should be. Then move the files that were set aside out of `~/Library/Application Support/omnispacewm/ospark`, or delete them. **Go > Go to Folder** in Finder opens the folder. No program deletes them.
@@ -107,4 +108,4 @@ Before a test creates its display, it saves the place of every window that it ch
 - A display changed while the parking display was added or removed, and the window is not wholly in view.
 - A display changed at that time, and it was one that showed a part of the window.
 
-**What the file holds:** the name, position and size of each physical display with the identifier that macOS gives it. For each window, the application, process number, start time of the process, window number, position and size. Also the command, the time and a code that macOS makes at each start. It never holds a title, and only your account can read it.
+**What the file holds:** the name, position and size of each physical display with the identifier that macOS gives it. For each window, the application, process number, start time of the process, window number, position and size. Also the command, the time, a code that macOS makes at each start, and a checksum of all this, which shows whether the file was changed. It never holds a title, and only your account can read it.

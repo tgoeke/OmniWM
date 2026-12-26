@@ -21,7 +21,7 @@ Find your command:
 
 ## Rules
 
-- **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most.
+- **The file must be** an ordinary file or a link to one, UTF-8 text and at most 100,000 bytes. A tool waits one second for it at most. If a link to its folder leads to nothing, for example to a disk that is not connected, that counts as a mistake.
 - **If the file has a mistake,** the output names each one and what is accepted.
   - `ospark-check` and every `parktest` command except `restore`, `settings` and `log`, so also `plan`, stop at once. They open and move nothing, and exit with `2`.
   - `gather-windows`, `parktest restore` and the test applications continue with **all** of the defaults. `gather-windows` names the mistakes after the rescue.
