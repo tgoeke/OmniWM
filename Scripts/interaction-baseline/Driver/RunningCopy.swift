@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Foundation
+import AppKit
 
 enum OmniWMProcess {
     static let executableName = "OmniWM"
@@ -14,9 +14,11 @@ struct RunningCopy {
     let pid: pid_t
     let bundleIdentifier: String?
     let executable: URL?
+    var application: NSRunningApplication?
 
     func mayBeQuit(benchmark: URL) -> Bool {
-        bundleIdentifier == OmniWMProcess.packagedBundleIdentifier
-            || executable?.resolvingSymlinksInPath().path == benchmark.resolvingSymlinksInPath().path
+        if let bundleIdentifier { return bundleIdentifier == OmniWMProcess.packagedBundleIdentifier }
+        guard let path = executable?.resolvingSymlinksInPath().path, !path.contains(".app/") else { return false }
+        return path == benchmark.resolvingSymlinksInPath().path
     }
 }

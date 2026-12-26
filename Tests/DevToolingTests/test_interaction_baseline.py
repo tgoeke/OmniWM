@@ -38,6 +38,7 @@ let copies: [(String?, String?)] = [
     (nil, CommandLine.arguments[1] + "/products/OmniWM"),
     ("com.barut.OmniWM", "/Applications/OmniWM.app/Contents/MacOS/OmniWM"),
     ("com.barut.OmniWM.dev", "/Applications/OmniWM Dev.app/Contents/MacOS/OmniWM"),
+    ("com.barut.OmniWM", CommandLine.arguments[1] + "/products/OmniWM"),
     (nil, "/elsewhere/OmniWM"),
     (nil, nil)
 ]
@@ -46,6 +47,10 @@ print(copies.map { bundle, path in
         .mayBeQuit(benchmark: bench)
 })
 print(OmniWMProcess.executableNames.sorted())
+let official = URL(fileURLWithPath: "/Applications/OmniWM.app/Contents/MacOS/OmniWM")
+print(["com.barut.OmniWM", nil].map {
+    RunningCopy(pid: 1, bundleIdentifier: $0, executable: official).mayBeQuit(benchmark: official)
+})
 """
 
 
@@ -66,7 +71,7 @@ class RunningCopyTests(unittest.TestCase):
             )
             result = subprocess.run([folder / "check", folder], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.splitlines(), [
-            "[true, true, false, false, false, false]", '["OmniSpaceWM", "OmniWM"]'
+            "[true, true, false, false, false, false, false]", '["OmniSpaceWM", "OmniWM"]', "[false, false]"
         ])
 
 

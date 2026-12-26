@@ -97,11 +97,12 @@ final class Runner {
             guard others.isEmpty else {
                 throw DriverError("OmniWM \(others) is running and is not OmniSpaceWM; quit it yourself first")
             }
-            let own = running.map(\.pid)
             guard options.quitRunningOmniWM else {
-                throw DriverError("OmniSpaceWM \(own) is running; quit it first or pass --quit-running-omniwm")
+                throw DriverError(
+                    "OmniSpaceWM \(running.map(\.pid)) is running; quit it first or pass --quit-running-omniwm"
+                )
             }
-            try own.forEach { try OmniWMProcess.quitGracefully($0) }
+            try running.forEach { try OmniWMProcess.quitGracefully($0.pid, $0.application) }
         }
         let paths = BenchPaths(run: options.output)
         _ = try UnixSocket.address(paths.socket)

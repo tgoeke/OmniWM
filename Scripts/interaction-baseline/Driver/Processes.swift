@@ -41,12 +41,14 @@ extension OmniWMProcess {
                   executableNames.contains(String(decoding: name.prefix { $0 != 0 }, as: UTF8.self))
             else { return nil }
             let length = Int(proc_pidpath(pid, &path, UInt32(path.count)))
+            let application = NSRunningApplication(processIdentifier: pid)
             return RunningCopy(
                 pid: pid,
-                bundleIdentifier: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                bundleIdentifier: application?.bundleIdentifier,
                 executable: length > 0
                     ? URL(fileURLWithPath: String(decoding: path.prefix(length), as: UTF8.self))
-                    : nil
+                    : nil,
+                application: application
             )
         }
     }
@@ -61,10 +63,11 @@ extension OmniWMProcess {
         return Deadline.wait(exited, until: deadline)
     }
 
-    static func quitGracefully(_ pid: pid_t, _ known: NSRunningApplication? = nil) throws {
-        guard let application = known ?? NSRunningApplication(processIdentifier: pid) else {
+    static func quitGracefully(_ pid: pid_t, _ application: NSRunningApplication?) throws {
+        guard let application else {
             throw DriverError("OmniWM \(pid) is not a running application; quit it from its menu")
         }
+        guard !application.isTerminated else { return }
         guard application.terminate() else {
             throw DriverError("OmniWM \(pid) refused the quit request; quit it from its menu")
         }
