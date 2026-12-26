@@ -182,14 +182,15 @@ reset
 echo "PATCH repos/owner/tools/releases/1" > "$FAKE/broken"
 unfinished "The notes were not added"
 
-canary="a secret of the developer $$"
+# With words of the key of the test, which must not count as that key.
+canary="a secret line of the developer $$"
 export UNRELATED_TOKEN="$canary"
 echo "- Apple's answers, a wait that is too short and a cancelled run leave no key"
 cat > "$folder/bin/notary" <<'NOTARY'
 #!/bin/bash
 echo "$*" >> "$FAKE/notary-calls"
-# Only whether the key is there: the rest of the environment is that of the developer, and stays out of every file.
-! env | grep "secret line" > /dev/null || echo "$1" >> "$FAKE/key-in-environment"
+# Only whether the key is there, by its name: the rest of the environment is that of the developer.
+[[ -z "${NOTARY_KEY_P8+set}" ]] || echo "$1" >> "$FAKE/key-in-environment"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --key) cat "$2" > "$FAKE/key" ;;
@@ -376,8 +377,15 @@ broken check 's/^( +)make package$/\1true/' "not kept right after its installati
 broken check '/shasum -a 256 -c/d' "is not compared with the kept one"
 rm -rf "${folder:?}/workflows"
 cp -R .github/workflows "$folder/workflows"
-perl -0pi -e 's/(      # Only here, because it changes.*?\n\n)(.*?- name: Keep it.*?\n\n)/$2$1/s' "$folder/workflows/check.yml"
-! cmp -s "$folder/workflows/check.yml" .github/workflows/check.yml || fail "the steps were not swapped"
+# The two whole steps change places, and nothing else.
+/usr/bin/ruby -ryaml - "$folder/workflows/check.yml" <<'SWAP'
+file = YAML.load_file(ARGV[0])
+steps = file["jobs"]["check"]["steps"]
+install, keep = ["Install, update", "Keep it"].map { |name| steps.index { |step| step["name"].to_s.start_with?(name) } }
+abort("the steps are not there") unless install && keep == install + 1
+steps[install], steps[keep] = steps[keep], steps[install]
+File.write(ARGV[0], YAML.dump(file))
+SWAP
 stops "not kept right after its installation passed" workflows "$folder/workflows"
 for line in "environment: release-signing" 'env: { KEY: "${{ secrets.NOTARY_KEY_P8 }}" }' "permissions: write-all"; do
     rm -rf "${folder:?}/workflows"
