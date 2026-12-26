@@ -15,7 +15,7 @@ struct Backoff {
     }
 }
 
-/// Keeps one `omniwmctl subscribe` running. Blocks its thread until cancelled.
+/// Keeps one `osctl subscribe` running. Blocks its thread until cancelled.
 public final class SubscriptionSupervisor {
     static let startTimeoutMs = 10_000
 
@@ -38,7 +38,7 @@ public final class SubscriptionSupervisor {
         while !cancel.isCancelled {
             let (failure, connectedFor) = autoreleasepool { connectOnce() }
             if cancel.isCancelled { return }
-            if failure == .invalidArguments { log("omniwmctl rejected the subscription arguments; this is a bug in osrec") }
+            if failure == .invalidArguments { log("osctl rejected the subscription arguments; this is a bug in osrec") }
             post(.disconnected(failure))
             sleep(backoff.delay(after: failure, connectedForMs: connectedFor))
         }

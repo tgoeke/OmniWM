@@ -106,7 +106,7 @@ import Testing
     @Test func marksWithEverythingStopped() throws {
         defer { try? FileManager.default.removeItem(at: logs) }
         let result = try run(["mark"], cli: try FakeCLI(mode: "down"))
-        #expect(result.status == 0 && result.text.contains("OmniWM windows"))
+        #expect(result.status == 0 && result.text.contains("OmniSpaceWM windows"))
         let mark = try records().first
         #expect(mark?.kind == .mark && mark?.missing?.contains("windows") == true)
     }

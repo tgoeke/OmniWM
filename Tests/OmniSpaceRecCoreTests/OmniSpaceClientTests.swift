@@ -33,7 +33,7 @@ import Testing
     }
 
     @Test func missingExecutable() {
-        #expect(OmniSpaceClient(timeoutMs: 1000).windows(OmniSpaceLocation(cliPath: "/nonexistent/omniwmctl")) == .failure(.cannotStart))
+        #expect(OmniSpaceClient(timeoutMs: 1000).windows(OmniSpaceLocation(cliPath: "/nonexistent/osctl")) == .failure(.cannotStart))
     }
 
     @Test func hugeOutputDoesNotDeadlock() throws {
@@ -61,13 +61,13 @@ import Testing
 
     @Test func toleratesMissingFieldsAndUnknownValues() {
         func decode(_ windows: String) -> [WindowState]? {
-            Decoding.windows(Data(#"{"ok":true,"kind":"query","new":1,"result":{"kind":"windows","payload":{"windows":\#(windows)}}}"#.utf8), omniwmPid: nil)
+            Decoding.windows(Data(#"{"ok":true,"kind":"query","new":1,"result":{"kind":"windows","payload":{"windows":\#(windows)}}}"#.utf8), appPid: nil)
         }
         let result = decode(#"[{"windowId":1,"pid":2,"hiddenReason":"brand-new","mode":7,"frame":{"x":1},"isVisible":null}, 5, {"windowId":1,"pid":3}]"#)
         #expect(result == [WindowState(windowId: 1, pid: 2, isVisible: false, hiddenReason: "brand-new")])
         #expect(decode("[]") == [])
         #expect(decode(#"[{"pid":1}]"#) == nil, "all windows unreadable is a failure, not an empty desktop")
-        #expect(Decoding.windows(Data(#"{"ok":false,"result":{"payload":{"windows":[]}}}"#.utf8), omniwmPid: nil) == nil)
+        #expect(Decoding.windows(Data(#"{"ok":false,"result":{"payload":{"windows":[]}}}"#.utf8), appPid: nil) == nil)
         #expect(Decoding.displays(Data(#"{"ok":true,"result":{"payload":{"displays":[{"id":"1"}]}}}"#.utf8)) == nil)
     }
 
@@ -78,6 +78,35 @@ import Testing
             splitter.add(Data(chunk.utf8)) { lines.append($0.map { String(decoding: $0, as: UTF8.self) }) }
         }
         #expect(lines == ["abc", "d", nil, "ok"])
+    }
+}
+
+@Suite struct RunningAppLocatorTests {
+    /// A Mac on which these apps run, by bundle ID. The paths are invented.
+    func locator(_ running: [String: Int32], environment: [String: String] = [:]) -> RunningAppLocator {
+        RunningAppLocator(environment: environment) { id in
+            running[id].map { [.init(url: URL(fileURLWithPath: "/Synthetic/\(id).app"), pid: $0)] } ?? []
+        }
+    }
+    let original: [String: Int32] = ["com.barut.OmniWM": 1, "com.barut.OmniWM.dev": 2]
+
+    @Test func usesTheCLIInsideTheApp() {
+        let both = original.merging(["works.summitcode.omnispacewm": 3]) { $1 }
+        #expect(locator(both).locate() == OmniSpaceLocation(
+            cliPath: "/Synthetic/works.summitcode.omnispacewm.app/Contents/MacOS/osctl", bundleId: "works.summitcode.omnispacewm", pid: 3))
+    }
+
+    @Test func neverUsesTheOriginalApp() {
+        #expect(locator(original).locate() == nil)
+        #expect(locator([:]).locate() == nil)
+    }
+
+    @Test func theVariableReplacesOnlyThePath() {
+        let environment = ["OSREC_OSCTL": "/Synthetic/osctl"]
+        #expect(locator(["works.summitcode.omnispacewm": 3], environment: environment).locate()
+            == OmniSpaceLocation(cliPath: "/Synthetic/osctl", bundleId: "works.summitcode.omnispacewm", pid: 3))
+        #expect(locator(original, environment: environment).locate() == OmniSpaceLocation(cliPath: "/Synthetic/osctl"))
+        #expect(locator([:], environment: ["OSREC_OSCTL": ""]).locate() == nil)
     }
 }
 

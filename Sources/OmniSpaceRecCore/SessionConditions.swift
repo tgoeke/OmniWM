@@ -42,7 +42,7 @@ public final class SessionConditions: ConditionsReading {
     /// With `tracksChanges`, the times count from creation until a change is seen. That is a lower bound, so it can only
     /// suppress evaluation for longer, never less.
     ///
-    /// `onChange` is called on any thread when a display or Space changed, or the user came back. OmniWM may send no event then.
+    /// `onChange` is called on any thread when a display or Space changed, or the user came back. OmniSpaceWM may send no event then.
     public init(tracksChanges: Bool, probes: Probes = .live, uptime: @escaping @Sendable () -> Int64 = SystemClock.uptimeMs,
                 onChange: @escaping @Sendable () -> Void = {}) {
         (self.probes, self.uptime, self.onChange) = (probes, uptime, onChange)

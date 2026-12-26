@@ -1,5 +1,5 @@
 #!/bin/sh
-# SYNTHETIC. A stand-in for omniwmctl, written by hand from the 0.9.6 wire models. It contains no captured data.
+# SYNTHETIC. A stand-in for osctl, written by hand from the 0.9.6 wire models. It contains no captured data.
 # FAKE_STATE is a folder. `mode` in it selects the behavior; every call is appended to `calls`.
 #
 # The MARKER strings sit where real output can carry window titles or user text. osrec must never write them.
@@ -52,7 +52,7 @@ case "$1 $2" in
   "version --format") ok version version '{"protocolVersion":25,"appVersion":"0.9.6","gitHash":"abc1234"}' ;;
   "subscribe "*)
     ok subscribe subscribed '{"channels":["windows-changed"]}'
-    # Ends when the test removes `up`, like a socket that closes when OmniWM quits.
+    # Ends when the test removes `up`, like a socket that closes when OmniSpaceWM quits.
     while [ -e "$state/up" ]; do
       printf '{"version":25,"id":"e","kind":"event","channel":"windows-changed","ok":true,"status":"success","result":{"kind":"windows","payload":{"windows":[{"title":"MARKER-TITLE"}]}}}\n'
       sleep 0.2

@@ -6,14 +6,14 @@ public protocol SnapshotTaking: Sendable {
     func take() -> Snapshot
 }
 
-/// Queries OmniWM and Core Graphics at the same time and joins the results by window number.
+/// Queries OmniSpaceWM and Core Graphics at the same time and joins the results by window number.
 public struct Snapshotter: SnapshotTaking {
     let locator: any OmniSpaceLocating
     let client: OmniSpaceClient
     let windowServer: any WindowServerReading
     let conditions: any ConditionsReading
     let now: @Sendable () -> Int64
-    /// When OmniWM's window list is missing, record what Core Graphics sees instead. Used for marks only.
+    /// When OmniSpaceWM's window list is missing, record what Core Graphics sees instead. Used for marks only.
     let recordsUnmanagedWindows: Bool
     let bundleId: @Sendable (Int32) -> String?
 

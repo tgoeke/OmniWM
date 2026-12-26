@@ -15,27 +15,41 @@ public protocol OmniSpaceLocating: Sendable {
     func locate() -> OmniSpaceLocation?
 }
 
-/// Uses the `omniwmctl` inside the running app, whose protocol version matches that app.
+/// Uses the `osctl` inside the running app, whose protocol version matches that app.
 public struct RunningAppLocator: OmniSpaceLocating {
-    public static let bundleIds = ["com.barut.OmniWM", "com.barut.OmniWM.dev"]
+    /// The only app that is recorded. The original OmniWM has other identifiers and is never contacted.
+    public static let bundleId = "works.summitcode.omnispacewm"
+
+    struct RunningApp {
+        var url: URL?
+        var pid: Int32
+    }
     private let override: String?
+    private let runningApps: @Sendable (String) -> [RunningApp]
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        self.init(environment: environment) { id in
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+                .map { RunningApp(url: $0.bundleURL, pid: $0.processIdentifier) }
+        }
+    }
+
+    /// `runningApps` returns the running apps with a bundle ID; tests pass their own.
+    init(environment: [String: String], runningApps: @escaping @Sendable (String) -> [RunningApp]) {
         override = environment["OSREC_OSCTL"].flatMap { $0.isEmpty ? nil : $0 }
+        self.runningApps = runningApps
     }
 
     public func locate() -> OmniSpaceLocation? {
-        for id in Self.bundleIds {
-            for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where !app.isTerminated {
-                guard let path = override ?? app.bundleURL?.appendingPathComponent("Contents/MacOS/omniwmctl").path else { continue }
-                return OmniSpaceLocation(cliPath: path, bundleId: id, pid: app.processIdentifier)
-            }
+        for app in runningApps(Self.bundleId) {
+            guard let path = override ?? app.url?.appendingPathComponent("Contents/MacOS/osctl").path else { continue }
+            return OmniSpaceLocation(cliPath: path, bundleId: Self.bundleId, pid: app.pid)
         }
         return override.map { OmniSpaceLocation(cliPath: $0) }
     }
 }
 
-/// Fixed reason codes. These are what the journal and the terminal show, never text from OmniWM.
+/// Fixed reason codes. These are what the journal and the terminal show, never text from OmniSpaceWM.
 public enum OmniSpaceFailure: String, Error, Sendable {
     case notRunning = "omniwm_not_running"
     case rejected
@@ -75,7 +89,7 @@ public enum OmniSpaceFailure: String, Error, Sendable {
 }
 
 public struct OmniSpaceVersion: Equatable, Sendable {
-    /// App version, plus "+commit" when OmniWM reports one.
+    /// App version, plus "+commit" when OmniSpaceWM reports one.
     public var version: String?
     public var protocolVersion: Int?
     public init(version: String? = nil, protocolVersion: Int? = nil) { (self.version, self.protocolVersion) = (version, protocolVersion) }
@@ -98,7 +112,7 @@ public struct OmniSpaceClient: Sendable {
     }
 
     func windows(_ at: OmniSpaceLocation) -> Result<[WindowState], OmniSpaceFailure> {
-        ask(at, Self.windowsQuery) { Decoding.windows($0, omniwmPid: at.pid) }
+        ask(at, Self.windowsQuery) { Decoding.windows($0, appPid: at.pid) }
     }
     func displays(_ at: OmniSpaceLocation) -> Result<[DisplayState], OmniSpaceFailure> { ask(at, Self.displaysQuery, Decoding.displays) }
     func workspaces(_ at: OmniSpaceLocation) -> Result<[WorkspaceState], OmniSpaceFailure> { ask(at, Self.workspacesQuery, Decoding.workspaces) }

@@ -12,7 +12,7 @@ public final class Recorder {
     /// A heartbeat this late means that nothing was observed, usually because the Mac slept.
     static let missedAfterMs: Int64 = 90_000
 
-    /// What is known about the running OmniWM, for the `start` record.
+    /// What is known about the running OmniSpaceWM, for the `start` record.
     public struct Facts: Equatable, Sendable {
         public var bundleId: String?
         public var version: OmniSpaceVersion?
@@ -98,7 +98,7 @@ public final class Recorder {
         (isUrgent, followUpAt, hintAt) = (false, nil, nil)
         lastSnapshotAt = takenAt
         let snapshot = snapshots.take()
-        // Stopping kills the queries, so this snapshot would wrongly show OmniWM as unavailable.
+        // Stopping kills the queries, so this snapshot would wrongly show OmniSpaceWM as unavailable.
         guard !isStopping() else { return }
         lastObservedWall = snapshot.finishedAt
 
@@ -106,7 +106,7 @@ public final class Recorder {
         if !evaluation.pending.isEmpty {
             followUpAt = takenAt
         } else if let suppression = AnomalyEvaluator.suppression(snapshot.conditions) {
-            // OmniWM may send nothing when the suppression ends, and a fault that it hid would go unseen.
+            // OmniSpaceWM may send nothing when the suppression ends, and a fault that it hid would go unseen.
             followUpAt = clock.uptime() + suppression.recheckMs
         }
         let anomalies = evaluation.confirmed.map { anomaly in

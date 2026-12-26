@@ -12,7 +12,7 @@ import Testing
     init() {
         snapshots = ScriptedSnapshots(time)
         recorder = Recorder(clock: time.clock, snapshots: snapshots, journal: journal,
-                            facts: { .init(bundleId: "com.barut.OmniWM", version: .init(version: "0.9.6", protocolVersion: 25)) })
+                            facts: { .init(bundleId: "works.summitcode.omnispacewm", version: .init(version: "0.9.6", protocolVersion: 25)) })
         recorder.start()
         recorder.tick()
     }
@@ -67,7 +67,7 @@ import Testing
         #expect(snapshots.taken == 5, "first, event, and three follow-ups")
     }
 
-    /// A fault appears together with a suppressing condition that ends after `endsAfter`, and OmniWM sends one event, then none.
+    /// A fault appears together with a suppressing condition that ends after `endsAfter`, and OmniSpaceWM sends one event, then none.
     @Test(arguments: [("display change", 5000, 4000), ("space change", 2000, 4000), ("Mission Control", 7000, 6000),
                       ("locked", 40_000, 20_000), ("displays asleep", 40_000, 20_000)] as [(String, Int64, Int64)])
     func findsAFaultThatOutlastsSuppression(condition: String, endsAfter: Int64, within: Int64) throws {
@@ -126,7 +126,7 @@ import Testing
         #expect(journal.kinds.last == .diff)
     }
 
-    @Test func recordsAGapWhenOmniWMRestarts() {
+    @Test func recordsAGapWhenOmniSpaceWMRestarts() {
         run(5000)
         recorder.handle(.disconnected(.transport))
         run(1000)
@@ -179,7 +179,7 @@ import Testing
         return (delays, inputs, logs)
     }
 
-    @Test func backsOffWhileOmniWMIsNotRunning() {
+    @Test func backsOffWhileOmniSpaceWMIsNotRunning() {
         let result = run(NothingRunning(), ScriptedRunner { _ in .exited(0) }, attempts: 7)
         #expect(result.delays == [1000, 2000, 4000, 8000, 16000, 30000, 30000])
         #expect(result.inputs == Array(repeating: .disconnected(.notRunning), count: 7))
@@ -193,7 +193,7 @@ import Testing
         #expect(result.logs == (failure == .invalidArguments ? 1 : 0))
     }
 
-    @Test func reconnectsAfterOmniWMStops() throws {
+    @Test func reconnectsAfterOmniSpaceWMStops() throws {
         let fake = try FakeCLI()
         try fake.setUp(false) // The subscription is accepted and then drops at once.
         let result = run(fake, ChildProcessRunner(), attempts: 2)

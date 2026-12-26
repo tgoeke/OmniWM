@@ -1,6 +1,6 @@
 import Foundation
 
-/// Decoders for `omniwmctl` JSON output.
+/// Decoders for `osctl` JSON output.
 ///
 /// Only the fields listed here are ever read. `title`, `app.name` and `displayName` are deliberately absent, because
 /// they carry window titles or user text. Every remaining string is checked against a narrow character set, so free
@@ -27,10 +27,10 @@ enum Decoding {
     /// Reads the response header only. Used for errors and for every subscription line.
     static func header(_ data: Data) -> Header? { try? JSONDecoder().decode(Header.self, from: data) }
 
-    static func windows(_ data: Data, omniwmPid: Int32?) -> [WindowState]? {
+    static func windows(_ data: Data, appPid: Int32?) -> [WindowState]? {
         guard let items = payload(WindowsPayload.self, data)?.windows else { return nil }
         var seen = Set<Int>()
-        let result = items.compactMap { $0.value?.state(omniwmPid: omniwmPid) }.filter { seen.insert($0.windowId).inserted }
+        let result = items.compactMap { $0.value?.state(appPid: appPid) }.filter { seen.insert($0.windowId).inserted }
         return result.isEmpty && !items.isEmpty ? nil : result.sorted { $0.windowId < $1.windowId }
     }
 
@@ -137,8 +137,8 @@ enum Decoding {
             (mode, layoutReason, hiddenReason) = (c.lenient(.mode), c.lenient(.layoutReason), c.lenient(.hiddenReason))
             (isVisible, isAppHidden, columnIndex) = (c.lenient(.isVisible), c.lenient(.isAppHidden), c.lenient(.columnIndex))
         }
-        func state(omniwmPid: Int32?) -> WindowState {
-            let hosted = omniwmPid == pid
+        func state(appPid: Int32?) -> WindowState {
+            let hosted = appPid == pid
             // A hosted window's `bundleId` is a name chosen in the user's script, not a real bundle ID.
             return WindowState(
                 windowId: windowId, pid: pid, bundleId: hosted ? nil : app?.bundleId, isHosted: hosted,

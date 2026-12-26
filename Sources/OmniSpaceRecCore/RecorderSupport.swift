@@ -21,7 +21,7 @@ public struct RecorderClock: Sendable {
 }
 
 public enum RecorderInput: Equatable, Sendable {
-    /// Something in OmniWM or the session changed. Only a hint: it carries no content.
+    /// Something in OmniSpaceWM or the session changed. Only a hint: it carries no content.
     case event
     case connected
     case disconnected(OmniSpaceFailure)

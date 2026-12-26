@@ -6,12 +6,12 @@ public struct MarkResult: Equatable, Sendable {
 
     public var text: String {
         if missing.isEmpty { return "Marked." }
-        let names = ["windows": "OmniWM windows", "displays": "OmniWM displays", "workspaces": "OmniWM workspaces", "coreGraphics": "Core Graphics windows"]
+        let names = ["windows": "OmniSpaceWM windows", "displays": "OmniSpaceWM displays", "workspaces": "OmniSpaceWM workspaces", "coreGraphics": "Core Graphics windows"]
         return "Marked, but some evidence is missing: " + missing.map { names[$0] ?? $0 }.joined(separator: ", ") + "."
     }
 }
 
-/// `osrec mark`: a marker and an immediate full snapshot. Needs neither the recorder nor OmniWM to be running.
+/// `osrec mark`: a marker and an immediate full snapshot. Needs neither the recorder nor OmniSpaceWM to be running.
 public enum Marker {
     /// Leaves room for process start and the journal write within the one-second limit.
     public static let queryTimeoutMs = 600

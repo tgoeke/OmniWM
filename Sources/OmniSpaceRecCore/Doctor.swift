@@ -172,7 +172,7 @@ private struct Replay {
         let sortedGaps = gaps.sorted { ($0.from, $0.to) < ($1.from, $1.to) }
         let unobserved = Self.union(sortedGaps)
 
-        // The recorder keeps taking snapshots while OmniWM is unreachable. That time belongs to the gap alone.
+        // The recorder keeps taking snapshots while OmniSpaceWM is unreachable. That time belongs to the gap alone.
         var evaluatedMs: Int64 = 0, suppressedMs: [String: Int64] = [:], inconclusiveMs: [String: Int64] = [:]
         for span in spans {
             let ms = span.to - span.from - unobserved.reduce(0) { $0 + max(0, min($1.upperBound, span.to) - max($1.lowerBound, span.from)) }
@@ -200,7 +200,7 @@ private struct Replay {
     }
 
     private func notes(_ occurrences: [DoctorReport.Occurrence]) -> [String] {
-        var notes = ["misplaced is not checked: OmniWM's CLI reports the live window position, not the intended one, "
+        var notes = ["misplaced is not checked: osctl reports the live window position, not the intended one, "
             + "so there is nothing to compare it with."]
         let recordedOnly = occurrences.count(where: \.recordedOnly)
         if recordedOnly > 0 {

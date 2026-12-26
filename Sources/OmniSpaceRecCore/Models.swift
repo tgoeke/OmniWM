@@ -1,6 +1,6 @@
 import Foundation
 
-/// All frames in these models use OmniWM's space: points, bottom-left origin on the main display, y up.
+/// All frames in these models use OmniSpaceWM's space: points, bottom-left origin on the main display, y up.
 /// Core Graphics bounds are converted exactly once, by `Geometry.fromCoreGraphics`.
 public struct Rect: Codable, Equatable, Sendable {
     public var x: Double, y: Double, width: Double, height: Double
@@ -51,9 +51,9 @@ public struct CGWindowState: Codable, Equatable, Sendable {
 public struct WindowState: Codable, Equatable, Sendable {
     public var windowId: Int
     public var pid: Int32
-    /// Bundle ID only. OmniWM's `app.name` can be a window title, so it is never stored.
+    /// Bundle ID only. OmniSpaceWM's `app.name` can be a window title, so it is never stored.
     public var bundleId: String?
-    /// True for windows OmniWM draws itself; they are never judged.
+    /// True for windows OmniSpaceWM draws itself; they are never judged.
     public var isHosted: Bool
     public var workspace: String?
     public var display: String?
@@ -163,7 +163,7 @@ public struct Record: Codable, Equatable, Sendable {
     public var schema = Record.currentSchema
     public var t: Int64
     public var kind: Kind
-    /// start: recorder and OmniWM build facts.
+    /// start: recorder and OmniSpaceWM build facts.
     public var recorderVersion: String?
     public var omniwmVersion: String?
     public var omniwmBundleId: String?
@@ -179,7 +179,7 @@ public struct Record: Codable, Equatable, Sendable {
     /// anomaly
     public var anomaly: Anomaly?
     public var firstSeen: Int64?
-    /// gap: from/to in Unix milliseconds and a fixed reason code, never free text from OmniWM.
+    /// gap: from/to in Unix milliseconds and a fixed reason code, never free text from OmniSpaceWM.
     public var from: Int64?
     public var to: Int64?
     public var reason: String?

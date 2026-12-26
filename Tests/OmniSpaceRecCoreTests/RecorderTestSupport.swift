@@ -13,9 +13,9 @@ final class FakeCLI: Sendable, OmniSpaceLocating {
         self.hasPid = hasPid
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("osrec-fake-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let script = folder.appendingPathComponent("omniwmctl")
+        let script = folder.appendingPathComponent("osctl")
         path = script.path
-        let source = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("fake-omniwmctl.sh")
+        let source = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!.appendingPathComponent("fake-osctl.sh")
         try FileManager.default.copyItem(at: source, to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         try folder.path.write(toFile: path + ".state", atomically: true, encoding: .utf8)
@@ -33,7 +33,7 @@ final class FakeCLI: Sendable, OmniSpaceLocating {
     var calls: [String] {
         ((try? String(contentsOf: folder.appendingPathComponent("calls"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
-    func locate() -> OmniSpaceLocation? { OmniSpaceLocation(cliPath: path, bundleId: "com.barut.OmniWM", pid: hasPid ? Self.pid : nil) }
+    func locate() -> OmniSpaceLocation? { OmniSpaceLocation(cliPath: path, bundleId: "works.summitcode.omnispacewm", pid: hasPid ? Self.pid : nil) }
 }
 
 struct NothingRunning: OmniSpaceLocating { func locate() -> OmniSpaceLocation? { nil } }

@@ -146,9 +146,9 @@ public struct AnomalyEvaluator: Sendable {
         }
 
         guard w.isVisible else {
-            // OmniWM gives a reason only for windows that it hid. One that it failed to hide has none.
+            // OmniSpaceWM gives a reason only for windows that it hid. One that it failed to hide has none.
             if let workspace, !workspace.isVisible { return judgeHidden(w, in: s) }
-            // Minimized, on another macOS Space, or lost: OmniWM's query does not say which.
+            // Minimized, on another macOS Space, or lost: OmniSpaceWM's query does not say which.
             return .inconclusive
         }
         guard let cg = w.cg else { return .anomaly(.missing, display: home) }

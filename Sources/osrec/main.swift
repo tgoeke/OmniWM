@@ -3,7 +3,7 @@ import Foundation
 import OmniSpaceRecCore
 
 let usage = """
-osrec \(OmniSpaceRec.version): records OmniWM window layout so that problems can be diagnosed later.
+osrec \(OmniSpaceRec.version): records OmniSpaceWM window layout so that problems can be diagnosed later.
 Window titles are never recorded.
 
 Usage:
@@ -23,7 +23,7 @@ Exit status:
 
 Environment:
   OSREC_LOG_DIR      Journal folder (default: ~/Library/Logs/omnispacewm/osrec)
-  OSREC_OSCTL        omniwmctl to use instead of the one in the running app
+  OSREC_OSCTL        osctl to use instead of the one in the running app
 """
 
 func printError(_ message: String) { FileHandle.standardError.write(Data("osrec: \(message)\n".utf8)) }

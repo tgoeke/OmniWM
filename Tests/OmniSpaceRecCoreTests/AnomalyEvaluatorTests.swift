@@ -45,7 +45,7 @@ import Testing
         #expect(seen([w]).first?.display == "1")
     }
 
-    /// OmniWM gives a reason only for windows that it hid, so one that it failed to hide has none.
+    /// OmniSpaceWM gives a reason only for windows that it hid, so one that it failed to hide has none.
     @Test(arguments: ["tiling", "floating"])
     func windowNeverHiddenOnAnInactiveWorkspaceIsLeaked(mode: String) {
         func w(_ frame: Rect = Rect(x: 10, y: 10, width: 800, height: 600), workspace: String = "2", onscreen: Bool = true) -> WindowState {
@@ -104,7 +104,7 @@ import Testing
         #expect(inconclusive(Synthetic.window(1, Rect(x: 10, y: 10, width: 2, height: 600))) == 1)
     }
 
-    @Test func missingOnlyWhenOmniWMSaysVisible() {
+    @Test func missingOnlyWhenOmniSpaceWMSaysVisible() {
         var w = Synthetic.window()
         w.cg = nil
         #expect(kinds([w]) == [.missing])
