@@ -1,13 +1,16 @@
 # osrec
 
-Records the window layout of OmniSpaceWM, so that a layout problem can be diagnosed after it happened. It never records window titles.
-See `DESIGN.md` for how it works.
+> [!WARNING]
+> **Experimental.** `osrec` has passed its own tests, but has never recorded a running OmniSpaceWM.
+
+`osrec` records where the windows of OmniSpaceWM are, so that a layout problem can be examined after it happened. It never records window titles.
+See [DESIGN.md](DESIGN.md) for how it works.
 
 ## Requirements
 
 - macOS 27 or later, and stock Xcode Swift 6.2 or later to build.
-- [OmniSpaceWM](https://github.com/tgoeke/OmniSpaceWM), an unofficial remix of OmniWM, with IPC on. It is off by default: set
-  `ipcEnabled = true` under `general` in the app's settings. `osrec` has never been used with the running app.
+- [OmniSpaceWM](https://github.com/tgoeke/OmniSpaceWM), an unofficial remix of OmniWM, with **Settings > Advanced > Enable IPC**
+  turned on. It is off by default. While it is on, any program running under your account can control OmniSpaceWM and read window titles.
 - The original OmniWM is not recorded, even if it is running.
 - No macOS privacy permission. If macOS ever asks for one, decline it and report it.
 
@@ -26,7 +29,8 @@ mv ~/.local/bin/osrec.new ~/.local/bin/osrec
 
 `install` writes `~/Library/LaunchAgents/works.summitcode.omnispacewm.osrec.plist` and starts recording,
 now and at each login. The agent runs the executable from wherever it was when you ran `install`, so run the copy in
-`~/.local/bin`, not the one in the build folder. It refuses to replace a plist that it did not write.
+`~/.local/bin`, not the one in the build folder. It replaces a plist that has its label and runs `osrec run`, also one
+that you changed, so copy a changed one first. It refuses to replace any other.
 
 ### If you used the recorder under its old name
 
@@ -41,13 +45,15 @@ To go back, run `~/.local/bin/osrec uninstall`, then the old program with `insta
 
 ### Update
 
-Run all the commands under [Install](#install) again. Copying to a new name and then moving it avoids changing the file that is running.
+1. Keep the old program: `cp ~/.local/bin/osrec ~/.local/bin/osrec.old`. If there is an `osrec.old` already, use another name.
+2. In the `osrec` folder that you cloned, run `git pull --ff-only`. If it reports an error, stop.
+3. Run all the commands under [Install](#install) again. Copying to a new name and then moving it avoids changing the file that is running.
 
 ## Use
 
 | Command | Behavior |
 | --- | --- |
-| `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and a snapshot |
+| `osrec mark [--source TEXT]` | Run this when something looks wrong. Adds a marker and, if any evidence is available, a snapshot |
 | `osrec doctor [--hours N] [--json]` | Reports anomalies, by default for the last 24 hours |
 | `osrec status` | Shows whether recording works, and if not, what is missing |
 | `osrec run` | Records in the foreground until Ctrl-C. Only one recorder can run at a time |
@@ -87,7 +93,7 @@ The recorder retries by itself, waiting 1 to 30 seconds between attempts.
 
 ## Roll back
 
-Keep the old executable before updating (`cp ~/.local/bin/osrec ~/.local/bin/osrec.old`). To go back:
+This needs the old program that you kept in step 1 of [Update](#update). If you gave it another name, use that:
 
 ```sh
 mv ~/.local/bin/osrec.old ~/.local/bin/osrec
@@ -97,9 +103,10 @@ mv ~/.local/bin/osrec.old ~/.local/bin/osrec
 ## Remove
 
 ```sh
-~/.local/bin/osrec uninstall   # stops recording and removes the LaunchAgent; keeps the journal
-rm ~/.local/bin/osrec
+~/.local/bin/osrec uninstall && rm ~/.local/bin/osrec
 ```
+
+This stops recording and removes the LaunchAgent, then the program. It keeps the journal. If it reports an error, the program stays.
 
 If you no longer need the journal: in Finder, choose **Go > Go to Folder**, enter `~/Library/Logs/omnispacewm`, and move the
 folder `osrec` to the Trash. Leave `omnispacewm` itself, because our other tools can use it too.
