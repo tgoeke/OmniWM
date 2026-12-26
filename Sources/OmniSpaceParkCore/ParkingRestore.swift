@@ -30,11 +30,26 @@ public struct ParkingRestore {
     private let mac: any ParkingMac
     private let file: SettingsFile
     private let limits: ParkingLimits
+    private let managers: SeenManagers
+
+    /// Every window manager that ran at a look during this run, even if it has quit since. It can have moved windows.
+    @MainActor
+    private final class SeenManagers {
+        private let mac: any ParkingMac
+        private var seen: [WindowManager] = []
+        init(_ mac: any ParkingMac) { self.mac = mac }
+
+        func look() -> [WindowManager] {
+            seen += mac.runningWindowManagers.filter { !seen.contains($0) }
+            return seen
+        }
+    }
 
     /// With a bad settings file, it says what is wrong and uses the defaults.
     public init(on mac: any ParkingMac, settings file: SettingsFile) {
         self.mac = mac
         self.file = file
+        managers = SeenManagers(mac)
         limits = ParkingLimits(file.settings)
     }
 
@@ -73,7 +88,7 @@ public struct ParkingRestore {
         }
 
         var problems = mac.accessProblems
-        problems += mac.runningWindowManagers.map(String.isRunning)
+        problems += managers.look().map(String.isRunning)
         guard problems.isEmpty else { return kept(problems) }
         // Without a list, every window would seem to be closed.
         guard mac.listedWindows() != nil else { return kept(["macOS gave no window list."]) }
@@ -123,8 +138,8 @@ public struct ParkingRestore {
             return kept(["The displays did not become steady within \(limits.waking.plainText), or macOS listed none."])
         }
         // Somebody can have opened one during the wait.
-        let managers = mac.runningWindowManagers
-        guard managers.isEmpty else { return kept(managers.map(String.isRunning)) }
+        let openedEarly = managers.look()
+        guard openedEarly.isEmpty else { return kept(openedEarly.map(String.isRunning)) }
         var mark = mac.sleepMark
         var silent = SilentApplications(request: limits.request)
         var windows = saved.windows.map { window in
@@ -139,6 +154,7 @@ public struct ParkingRestore {
             let wasUnchanged = isUnchanged(displays, like: saved) && watchForLateMoves(
                 &windows, of: saved, on: displays, since: mark, until: parkingEnd + limits.movingLate)
             if wasUnchanged { returnRestless(&windows, since: mark) { mac.lastInput.map { $0 < start } ?? true } }
+            if let report = stoppedByManager() { return report }
             if isUnchanged(displays, like: saved), wasUnchanged, !mac.hasSlept(since: mark) { break }
             // The places were chosen for other displays. After sleep, these get the whole time again.
             if mac.hasSlept(since: mark) { end = mac.awake + limits.waking }
@@ -199,15 +215,17 @@ public struct ParkingRestore {
                     "The saved positions were kept. Run parktest restore again.",
                 ], status: 1)
         }
-        let openedLater = mac.runningWindowManagers
-        guard openedLater.isEmpty else {
-            return ParkingReport(
-                lines: openedLater.map(String.isRunning) + [
-                    "It was opened during restore, so the windows may not be in their place.",
-                    "The saved positions were kept. Run parktest restore again.",
-                ], status: 1)
-        }
-        return report(windows, saved, displays)
+        return stoppedByManager() ?? report(windows, saved, displays)
+    }
+
+    private func stoppedByManager() -> ParkingReport? {
+        let opened = managers.look().map(\.rawValue)
+        guard !opened.isEmpty else { return nil }
+        return ParkingReport(
+            lines: [
+                "\(opened.joined(separator: " and ")) was opened during restore, so it stopped. The windows may not be in their place.",
+                "The saved positions were kept. Quit \(opened.joined(separator: " and ")), and run parktest restore again.",
+            ], status: 1)
     }
 
     /// At every moment since the last look.
@@ -280,7 +298,7 @@ public struct ParkingRestore {
         _ windows: inout [Window], _ chosen: [Int], since mark: SleepMark, while mayMove: () -> Bool = { true }
     ) {
         // A window manager can be opened at any time, and both would move the same windows.
-        func mayGoOn() -> Bool { mac.runningWindowManagers.isEmpty && mayMove() }
+        func mayGoOn() -> Bool { managers.look().isEmpty && mayMove() }
         var silent = SilentApplications(request: limits.request)
         // An application that did not answer before comes last, so that it does not hold up the others.
         let turns = chosen.sorted { one, other in
@@ -308,7 +326,7 @@ public struct ParkingRestore {
             windows[index].selfMoves.forget()
             let start = mac.awake
             do {
-                try mac.put(saved.number, at: target, limits: limits) { mac.state(of: saved).isOpen && mayGoOn() }
+                try mac.put(saved.number, at: target, limits: limits, mayAsk: { managers.look().isEmpty }) { mac.state(of: saved).isOpen && mayGoOn() }
                 _ = look(at: &windows[index])
             } catch {
                 windows[index].state = .noAnswer
@@ -352,7 +370,7 @@ public struct ParkingRestore {
         guard !edge.isEmpty, start < end else { return true }
         mac.say("Watching for windows that macOS moves late. Do not touch anything yet.")
         defer { mac.note(.watchEnded) }
-        while mac.awake < end, !mac.hasSlept(since: mark), mac.runningWindowManagers.isEmpty {
+        while mac.awake < end, !mac.hasSlept(since: mark), managers.look().isEmpty {
             mac.wait(limits.returnPause)
             guard isUnchanged(displays, like: saved) else { return false }
             // Every window, because the displays can change after the owner moved one.

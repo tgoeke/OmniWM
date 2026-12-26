@@ -141,15 +141,18 @@ extension ParkingMac {
     /// Moves a window, and corrects its size if that changed on the way. Stops if the Mac sleeps,
     /// because the displays must be steady first. Says nothing about where the window is afterwards.
     /// `mayCorrect` is asked after each wait, because the owner can have hidden the window meanwhile.
+    /// `mayAsk` is asked right before every request, and without it nothing is asked for.
     /// `noticing` gets every wrong size that it saw.
     func put(
-        _ window: Int, at target: CGRect, limits: ParkingLimits, mayCorrect: () -> Bool = { true },
+        _ window: Int, at target: CGRect, limits: ParkingLimits, mayAsk: () -> Bool = { true }, mayCorrect: () -> Bool = { true },
         noticing: (CGSize) -> Void = { _ in }
     ) throws(NoAnswer) {
         let mark = sleepMark
         func look(at size: CGSize) { if !size.isWithinOnePoint(of: target.size) { noticing(size) } }
+        func place() throws(NoAnswer) { if mayAsk() { try setPosition(target.origin, of: window) } }
+        func resize(to size: CGSize) throws(NoAnswer) { if mayAsk() { try setSize(size, of: window) } }
         if let size = frame(of: window)?.size { look(at: size) }
-        try setPosition(target.origin, of: window)
+        try place()
         // A window in its place with another size is corrected at once, so that nobody sees it change later.
         _ = wait(for: window, limits: limits) { frame in
             look(at: frame.size)
@@ -159,18 +162,18 @@ extension ParkingMac {
         if let arrived { look(at: arrived.size) }
         if let arrived, !arrived.isWithinOnePoint(of: target), !hasSlept(since: mark), mayCorrect() {
             // The size can change on the way to a display with another scale.
-            try setSize(target.size, of: window)
-            try setPosition(target.origin, of: window)
+            try resize(to: target.size)
+            try place()
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
         }
         if let now = frame(of: window), !hasSlept(since: mark), let other = target.size.stepOnTheWay(from: now.size), mayCorrect() {
             // At the edge between two displays, macOS can accept the size and change nothing.
             // It takes another size, and then the right one.
-            try setSize(other, of: window)
+            try resize(to: other)
             _ = wait(for: window, limits: limits) { $0.size != now.size }
             guard !hasSlept(since: mark), mayCorrect() else { return }
-            try setSize(target.size, of: window)
-            try setPosition(target.origin, of: window)
+            try resize(to: target.size)
+            try place()
             _ = wait(for: window, limits: limits) { $0.isWithinOnePoint(of: target) }
         }
     }

@@ -1253,8 +1253,31 @@ import Testing
             crashed.applications.append(app(8, "OmniSpaceWM", id: "works.summitcode.omnispacewm"))
         }
         let report = restore(crashed)
-        #expect(report.status == 1 && report.text.contains("OmniSpaceWM is running"), "\(report.text)")
+        #expect(report.status == 1 && report.text.contains("OmniSpaceWM was opened during restore"), "\(report.text)")
         #expect(crashed.requestCount == 1 && crashed.movedWindows == [1] && crashed.saved == before)
+    }
+
+    /// It can have moved windows, so the saved places are still needed.
+    @Test func staysStoppedAfterTheWindowManagerHasQuit() throws {
+        let crashed = try crash()
+        let before = crashed.saved
+        crashed.onMove = { number in
+            guard number == 1 else { return }
+            crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM"))
+            crashed.after(.milliseconds(1)) { crashed.applications.removeAll { $0.pid == 8 } }
+        }
+        let report = restore(crashed)
+        #expect(report.status == 1 && report.text.contains("OmniWM was opened during restore"), "\(report.text)")
+        #expect(crashed.runningWindowManagers.isEmpty && crashed.movedWindows == [1] && crashed.saved == before)
+    }
+
+    /// A position follows the size at once.
+    @Test func asksForNothingAfterAResizeDuringWhichAWindowManagerIsOpened() throws {
+        let crashed = try crash()
+        crashed.windowsByNumber[1]?.frame = rect(10, 40, 500, 400)
+        crashed.onResize = { _ in crashed.applications.append(app(8, "OmniWM", id: "com.barut.OmniWM")) }
+        #expect(restore(crashed).status == 1)
+        #expect(crashed.actions == [.position(1, notesPlace.origin), .size(1, notesPlace.size)])
     }
 
     // MARK: 11 and other refusals
